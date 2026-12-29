@@ -722,6 +722,10 @@ _idle = 0
 _compat = {}
 _last_stat = None
 _delay = REFRESH_OK_SEC
+_refresh_lock = threading.Lock()
+_manual_refresh_lock = threading.Lock()
+_last_manual_refresh = 0.0
+MANUAL_REFRESH_COOLDOWN_SEC = 10.0
 
 def compatibility():
     global _last_stat, _compat
@@ -776,30 +780,47 @@ def _write_status(result,sources,detail=""):
         path.write_text("\n".join(lines+[json.dumps(report)])+"\n")
 
 def _refresh_once(dsh_query):
-    global _cached_body,_cached_sources,_last_signature,_idle,_delay,_native_samples
-    _native_samples={}
-    dsh,dres=_fetch_dsh_windows(dsh_query)
-    ag,cx,tres=_fetch_t3_limits()
-    relays,rres=_fetch_dsh_relays()
-    sources=[k for k,w in (("dsh-go",dsh),("antigravity",ag),("codex",cx)) if w]
-    sources.extend(f"relay:{r['slug']}" for r in relays)
-    now_ts=int(time.time())
-    try: _annotate_relay_burn(now_ts,relays)
-    except Exception: pass
-    body=json.dumps(_build_payload(dsh,ag,cx,relays),ensure_ascii=False,allow_nan=False).encode("utf-8") if sources else None
-    with _cache_lock:
-        _cached_body=body
-        _cached_sources=sources
-    _idle=min(5,_idle+1) if body==_last_signature else 0
-    _last_signature=body
-    _delay=(60 if _idle<2 else 120 if _idle<5 else 300) if sources else 60
-    if tres=="ok" and not (ag and cx): tres="partial_native"
-    result="ok" if dres==tres=="ok" else f"{dres}|{tres}"
-    if rres not in ("ok","none"): result+=f"|relay_{rres}"
-    if dres!="ok" or not sources: _delay=30
-    try: history(int(time.time()),dsh)
-    except Exception as exc: result+="|history_"+type(exc).__name__
-    _write_status(result,sources,_last_dsh_detail if dres!="ok" else "")
+    with _refresh_lock:
+        global _cached_body,_cached_sources,_last_signature,_idle,_delay,_native_samples
+        _native_samples={}
+        dsh,dres=_fetch_dsh_windows(dsh_query)
+        ag,cx,tres=_fetch_t3_limits()
+        relays,rres=_fetch_dsh_relays()
+        sources=[k for k,w in (("dsh-go",dsh),("antigravity",ag),("codex",cx)) if w]
+        sources.extend(f"relay:{r['slug']}" for r in relays)
+        now_ts=int(time.time())
+        try: _annotate_relay_burn(now_ts,relays)
+        except Exception: pass
+        body=json.dumps(_build_payload(dsh,ag,cx,relays),ensure_ascii=False,allow_nan=False).encode("utf-8") if sources else None
+        with _cache_lock:
+            _cached_body=body
+            _cached_sources=sources
+        _idle=min(5,_idle+1) if body==_last_signature else 0
+        _last_signature=body
+        _delay=(60 if _idle<2 else 120 if _idle<5 else 300) if sources else 60
+        if tres=="ok" and not (ag and cx): tres="partial_native"
+        result="ok" if dres==tres=="ok" else f"{dres}|{tres}"
+        if rres not in ("ok","none"): result+=f"|relay_{rres}"
+        if dres!="ok" or not sources: _delay=30
+        try: history(int(time.time()),dsh)
+        except Exception as exc: result+="|history_"+type(exc).__name__
+        _write_status(result,sources,_last_dsh_detail if dres!="ok" else "")
+
+
+def _maybe_manual_refresh() -> bool:
+    global _last_manual_refresh
+    with _manual_refresh_lock:
+        now_mono = time.monotonic()
+        if _last_manual_refresh > 0.0 and (now_mono - _last_manual_refresh) < MANUAL_REFRESH_COOLDOWN_SEC:
+            return False
+        _last_manual_refresh = now_mono
+    try:
+        _refresh_once(_load_dsh_query())
+    except Exception as exc:
+        try: _write_status("manual_"+type(exc).__name__, _cached_sources)
+        except OSError: pass
+        return False
+    return True
 
 def _refresh_loop():
     global _cached_body,_delay
@@ -819,14 +840,17 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
+        parsed = urllib.parse.urlsplit(self.path)
         if (
             self.headers.get("Host") != f"127.0.0.1:{PORT}"
-            or self.path != ROUTE
+            or parsed.path != ROUTE
             or "Origin" in self.headers
             or "Sec-Fetch-Site" in self.headers
         ):
             self.send_error(404)
             return
+        if urllib.parse.parse_qs(parsed.query).get("fresh") == ["1"]:
+            _maybe_manual_refresh()
         with _cache_lock:
             body = _cached_body
         if body is None:

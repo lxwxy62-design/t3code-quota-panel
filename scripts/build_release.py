@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 INCLUDE_FILES = [
     "README.md", "README.en.md", "LICENSE", "CHANGELOG.md", "VERSION",
-    "plugin.json", "t3x-web.js",
+    "plugin.json", "t3x-web.js", "t3x-server.mjs",
     "update.py", "install.py", "after_exit.py", "all_quota_source.py",
     "quota_cli.py", "quota.js", "test.py", "test_service.py",
 ]

@@ -9,16 +9,16 @@ A compact, native-looking quota card locked to the bottom of the right-side [T3 
 
 ## Features
 
-- **One tidy card** under the project rows: three equal columns with official brand icons, large percentages and slim progress bars.
-- **Expand without losing context**: clicking the chevron turns the bar into compact brand rings; the drawer shows per-window rows (`5h`, `weekly`, `monthly`), usage bars and reset timestamps.
+- **One tidy card** under the project rows: 1–3 columns inline, auto **2×2 balanced grid** for 4 sources, with official brand icons, large percentages and slim progress bars.
+- **Expand with context & pace**: clicking the chevron turns the bar into compact brand rings; an optional **active context progress bar** sits inside the drawer (with auto-compact tick and `/compact` hint at ≥80%), above `5h / weekly / monthly` rows featuring **elapsed-time pace ticks**, exhaustion forecasts, and `N 账号` multi-account badges.
 - **Used / remaining toggle**: segmented switch in the drawer; clicking any percentage also flips the display. Warning colours always follow the *used* ratio (70% orange, 90% red with a subtle pulse, reduced-motion aware).
-- **Observed trends & Cost/Tokens tab**: per-source 24-hour and 7-day charts, falling back to real T3 local activity sparklines when fewer than 2 quota samples exist; drawer **Cost (`花费`)** tab powered by native `useUsage("24h" | "7d")` shows USD cost, total tokens, cache savings/sessions, and per-provider bars.
-- **Routing hints**: prioritises the freshest complete source with the most headroom. Never switches models or accounts automatically.
+- **7-day background trends, relay balance history & Cost/Tokens tab**: read-only `t3x-server.mjs` feeds continuous `~/.t3/dsh-go-quota/samples.json` and `relay_balances.json` curves (WorkBuddy & relays), falling back cleanly to browser samples and T3 local activity sparklines; the **Cost (`花费`)** tab uses native `useUsage("24h" | "7d")`.
+- **Reset-first advice & real refresh**: prioritises windows resetting within 60 min with ≥25% remaining so headroom isn't wasted, avoids fast-burning channels, and wires the refresh button to throttled `?fresh=1` loopback refreshes. Never switches models or accounts automatically.
 - **Multi-protocol relays & real daily burn**: the loopback HTTP source discovers DSH `acp` / `desktop` relays plus optional `~/.t3/dsh-go-quota/relays.json` (`apiKeyEnv` env-var refs only; plaintext `apiKey` ignored), supporting OneAPI/NewAPI/WorkBuddy (`/api/usage/token/`), OpenRouter/Veloera/Sub2API/RikkaHub (`/v1/credits`), DeepSeek official, SiliconFlow, and Moonshot/Kimi, tracking real Beijing-day `今日-<spent>` burn only when balance decreases.
 - **Near-reset highlight**: windows resetting within 30 minutes show a highlighted countdown.
 - **Last-good fallback**: if one source is temporarily empty, the card keeps its last successful reading and marks it with a stale dot and tooltip instead of showing a false `0%`.
 - **Safe, version-pinned installer**: verifies the exact T3 Code build, records a stock `server.asar` backup and rolls back on failed verification.
-- **T3 Code Extensions (T3X) plugin**: ships `plugin.json` + `t3x-web.js`, permanently locked to the bottom of the right thread details card (below Local Checkout and all other sections), plus a right-panel tab and full quota page with no package patch needed.
+- **T3 Code Extensions (T3X) plugin**: ships `plugin.json` + `t3x-web.js` + `t3x-server.mjs`, permanently locked to the bottom of the right thread details card (below Local Checkout and all other sections), plus a right-panel tab and full quota page with no package patch needed.
 
 More screenshots: [trends (light)](screenshots/trends-light.png) · [advice (light)](screenshots/advice-light.png) · [trends (dark)](screenshots/trends-dark.png) · [advice (dark)](screenshots/advice-dark.png)
 
@@ -82,7 +82,8 @@ This route needs no `server.asar` patch. It uses T3 native limits plus any confi
 
 | Component | Role |
 |---|---|
-| `quota.js` | Shadow-DOM quota card mounted inside the T3 Code thread details card |
+| `quota.js`, `t3x-web.js` | Shadow-DOM quota card and T3X UI bridge locked to thread details bottom |
+| `t3x-server.mjs` | Read-only T3X server bridge (7-day samples, relay balance history, throttled `?fresh=1` refresh) |
 | `install.py`, `after_exit.py` | Version-pinned `server.asar` patch, backup, verification and rollback |
 | `all_quota_source.py` | Loopback HTTP quota aggregator on `127.0.0.1:48673` with adaptive sampling |
 | `quota_cli.py` | Read-only CLI for current limits, trends, advice and health (`now`, `24h`, `7d`, `today`, `doctor`) |

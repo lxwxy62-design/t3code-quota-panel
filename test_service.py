@@ -165,6 +165,64 @@ class Service(unittest.TestCase):
         row=cli.summary("7d")["windows"]["dsh-go/weekly"]
         self.assertEqual((row["samples"],row["peak"]),(2,12))
 
+    def test_manual_refresh_throttle_and_headers(self):
+        import urllib.error, urllib.request
+        calls = []
+        def fake_refresh(_query):
+            calls.append(1)
+            with q._cache_lock:
+                q._cached_body = json.dumps({"version": 1, "accounts": [], "n": len(calls)}).encode("utf-8")
+        q._last_manual_refresh = 0.0
+        q._cached_body = b'{"version":1,"accounts":[],"n":0}'
+        with patch.object(q, "ROUTE", "/quota/testroute1234"), \
+             patch.object(q, "_refresh_once", side_effect=fake_refresh), \
+             patch.object(q, "_load_dsh_query", return_value=None), \
+             patch.object(q, "PORT", 0):
+            srv = q.LocalServer(("127.0.0.1", 0), q.Handler)
+            port = srv.server_address[1]
+            with patch.object(q, "PORT", port):
+                import threading
+                th = threading.Thread(target=srv.serve_forever, daemon=True)
+                th.start()
+                try:
+                    # Origin header must be rejected with 404
+                    req_origin = urllib.request.Request(
+                        f"http://127.0.0.1:{port}/quota/testroute1234?fresh=1",
+                        headers={"Host": f"127.0.0.1:{port}", "Origin": "http://evil.local"},
+                    )
+                    with self.assertRaises(urllib.error.HTTPError) as ctx:
+                        urllib.request.urlopen(req_origin, timeout=3)
+                    self.assertEqual(ctx.exception.code, 404)
+                    self.assertEqual(len(calls), 0)
+
+                    # First fresh=1 triggers immediate refresh
+                    req_fresh = urllib.request.Request(
+                        f"http://127.0.0.1:{port}/quota/testroute1234?fresh=1",
+                        headers={"Host": f"127.0.0.1:{port}"},
+                    )
+                    with urllib.request.urlopen(req_fresh, timeout=3) as resp:
+                        self.assertEqual(resp.status, 200)
+                        self.assertEqual(json.loads(resp.read())["n"], 1)
+                    self.assertEqual(len(calls), 1)
+
+                    # Second fresh=1 inside 10s cooldown returns cached 200 without re-refreshing
+                    with urllib.request.urlopen(req_fresh, timeout=3) as resp:
+                        self.assertEqual(resp.status, 200)
+                        self.assertEqual(json.loads(resp.read())["n"], 1)
+                    self.assertEqual(len(calls), 1)
+
+                    # Normal GET works without refreshing
+                    req_norm = urllib.request.Request(
+                        f"http://127.0.0.1:{port}/quota/testroute1234",
+                        headers={"Host": f"127.0.0.1:{port}"},
+                    )
+                    with urllib.request.urlopen(req_norm, timeout=3) as resp:
+                        self.assertEqual(resp.status, 200)
+                    self.assertEqual(len(calls), 1)
+                finally:
+                    srv.shutdown()
+                    srv.server_close()
+
     def test_version(self):
         with self.assertRaises(RuntimeError):
             install.require_compatible(b"unknown build")

@@ -2,18 +2,19 @@
   "id": "t3-quota-panel",
   "apiVersion": 11,
   "name": "T3 额度面板",
-  "version": "0.2.9",
-  "description": "固定在 T3 右侧会话详情卡最底部，支持 28 个 Agent 与中转品牌（Codex/Antigravity/Claude/DSH OpenCode/WorkBuddy/DeepSeek/GLM/Kimi/Qwen/OpenRouter 等），含多协议余额与今日实耗、花费汇总及趋势兜底。",
+  "version": "0.3.0",
+  "description": "固定在 T3 右侧会话详情卡最底部，支持 28 个 Agent 与中转品牌、消耗速率标尺与预计耗尽、后台 7 天连续趋势曲线、WorkBuddy 积分池走势、临近重置防浪费建议、当前会话上下文进度、多账号明细与真刷新。",
   "author": "lxwxy62-design",
   "repository": "https://github.com/lxwxy62-design/t3code-quota-panel",
   "locales": {
     "en": {
       "name": "T3 Quota Panel",
-      "description": "Compact quota card locked to the bottom of the right thread details card. Supports 28 agents and relays with multi-protocol balances, daily burn, Cost/Tokens tab, and local activity trend fallback."
+      "description": "Compact quota card locked to the bottom of the right thread details card. Features 28 agents & relays, pace ticks & exhaustion forecast, 7-day background trends, relay balance history, reset-first advice, active context progress bar, multi-account badges, and real refresh."
     }
   },
-  "permissions": ["ui", "agent"],
+  "permissions": ["ui", "agent", "server"],
   "entries": {
-    "web": ["quota.js", "t3x-web.js"]
+    "web": ["quota.js", "t3x-web.js"],
+    "server": "t3x-server.mjs"
   }
 }

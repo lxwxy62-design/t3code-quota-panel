@@ -150,10 +150,16 @@ function jadeRows(providers=[], sources=[]) {
       const [label, fullLabel] = jadePeriodInfo(w)
       return {
         key: (w.kind || "") + ":" + (w.label || w.id || w.windowDurationMins || ""),
+        wid: String(w.id || ""),
+        kind: String(w.kind || ""),
+        windowDurationMins: w.windowDurationMins,
         label,
         fullLabel,
         value: Math.max(0, Math.min(100, w.usedPercent)),
         reset: Date.parse(w.resetsAt),
+        pace: w.pace === "ahead" || w.pace === "on" || w.pace === "under" ? w.pace : null,
+        timeLeftPercent: Number.isFinite(w.timeLeftPercent) ? Math.max(0, Math.min(100, w.timeLeftPercent)) : null,
+        accounts: Array.isArray(w.accounts) ? w.accounts : [],
       }
     })
     rows.set(key, {
@@ -554,10 +560,41 @@ function jadeMount(host, refresh, usage, opts={}) {
       overflow:hidden;text-overflow:ellipsis;
     }
     .track{
+      position:relative;
       height:5px;border-radius:999px;background:var(--track);
       box-shadow:inset 0 0.5px 1px var(--track-inset);
-      overflow:hidden;min-width:0;
+      overflow:visible;min-width:0;
     }
+    .pace-tick{
+      position:absolute;top:-2px;bottom:-2px;width:1.5px;border-radius:1px;
+      background:var(--fg);opacity:0.5;transform:translateX(-50%);pointer-events:none;z-index:2;
+    }
+    .pace-tick[data-pace="ahead"]{background:var(--tone-warn);opacity:0.95}
+    .pace-tick[data-pace="under"]{background:var(--bar-other);opacity:0.65}
+    .ctx-thresh{
+      position:absolute;top:-1.5px;bottom:-1.5px;width:1.5px;border-radius:1px;
+      background:var(--tone-warn);opacity:0.85;transform:translateX(-50%);pointer-events:none;z-index:2;
+    }
+    .ctx-strip{
+      display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:6px;
+      margin:2px 4px 6px;padding:4px 7px;border-radius:7px;
+      background:var(--bar-bg);border:1px solid var(--bar-edge);font-size:10.5px;line-height:1;
+    }
+    .ctx-label{color:var(--sub);font-weight:500;white-space:nowrap}
+    .ctx-count{color:var(--muted);white-space:nowrap;font-size:10px}
+    .ctx-pct{font-weight:700;color:var(--fg);white-space:nowrap}
+    .ctx-pct.warn{color:var(--warn-fg)}
+    .ctx-pct.hot{color:var(--hot-fg)}
+    .acc-badge{
+      font-size:9.5px;font-weight:600;color:var(--sub);padding:1px 5px;border-radius:99px;
+      background:var(--usage-bg);white-space:nowrap;flex:none;
+    }
+    .pace-note{
+      grid-column:2 / -1;font-size:9.5px;line-height:1.25;color:var(--muted);
+      margin:-1px 0 2px;padding:0 2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+    }
+    .pace-note.ahead{color:var(--warn-fg);font-weight:500}
+    .pace-note.hot{color:var(--hot-fg);font-weight:600}
     .fill{
       height:100%;border-radius:999px;background:var(--tone);
       width:0;max-width:100%;
@@ -675,7 +712,9 @@ function jadeMount(host, refresh, usage, opts={}) {
     .stamp.burn{color:var(--sub);font-weight:500;opacity:0.95}
     .empty-insight{display:flex;flex-direction:column;align-items:center;gap:4px;padding:14px 8px;color:var(--muted);font-size:11px;text-align:center}
     .val{cursor:pointer;border-radius:4px}
+    .val:disabled{opacity:1;cursor:default}
     .val:hover{background:var(--btn-hover)}
+    .val:disabled:hover{background:transparent}
     .refresh-btn.done{color:#21966b}
     .bar .item-top{white-space:nowrap}
     .line .label{white-space:normal;overflow-wrap:anywhere;line-height:1.15}
@@ -759,7 +798,8 @@ function jadeMount(host, refresh, usage, opts={}) {
   let hideZero = store.get(hideZeroKey) !== "0"
   let open = typeof opts.open === "boolean" ? opts.open : store.get(openKey) === "1"
   let settings = false
-  let extra = "", hours = 24, costRange = "24h", usageData = null, remaining = store.get("jade.remaining")==="1"
+  let extra = "", hours = 24, costRange = "24h", usageData = null, extraData = null, remaining = store.get("jade.remaining")==="1"
+  const alertedKeys = new Set()
   const histKey = "jade.history.v1."+(opts.scope||"local")
   const lastGoodKey = "jade.lastGood.v1."+(opts.scope||"local")
   const health = node(drawer,"div","note")
@@ -999,17 +1039,169 @@ function jadeMount(host, refresh, usage, opts={}) {
       node(row, "div", "cost-row-sub", subParts.join(" · "))
     }
   }
+  function jadePeriodMins(w){
+    if(Number.isFinite(w?.windowDurationMins)&&w.windowDurationMins>0)return w.windowDurationMins
+    const lbl=String(w?.label||"")
+    const wid=String(w?.wid||"").toLowerCase()
+    const kind=String(w?.kind||"").toLowerCase()
+    if(lbl==="5 小时"||lbl==="CG 5h"||kind==="session"||/(^|[:_-])(5h|five_hour|rolling)($|[:_-])/.test(wid))return 300
+    if(lbl==="每日"||kind==="daily"||wid.includes("daily"))return 1440
+    if(lbl==="每周"||lbl==="CG 每周"||kind==="weekly"||wid.includes("weekly")||wid.includes("seven_day"))return 10080
+    if(lbl==="每月"||kind==="monthly"||wid.includes("monthly"))return 43200
+    return null
+  }
+  function normWinKey(w){
+    const s=String(w?.wid||w?.label||"").toLowerCase()
+    if(s.includes("3p-5h")||s.includes("3p_5h")||w?.label==="CG 5h")return "3p-5h"
+    if(s.includes("3p-weekly")||s.includes("3p_weekly")||w?.label==="CG 每周")return "3p-weekly"
+    if(s==="primary"||s.includes("weekly")||s.includes("seven_day")||w?.label==="每周")return "weekly"
+    if(s.includes("5h")||s.includes("five_hour")||s.includes("rolling")||s==="session"||w?.label==="5 小时")return "5h"
+    if(s.includes("monthly")||w?.label==="每月")return "monthly"
+    if(s.includes("daily")||w?.label==="每日")return "daily"
+    return s
+  }
+  function fmtHoursCompact(h){
+    if(!Number.isFinite(h)||h<=0)return ""
+    if(h<1)return Math.max(1,Math.round(h*60))+"分"
+    if(h>=48)return (h/24).toFixed(1)+"天"
+    return h.toFixed(1)+"h"
+  }
+  function fmtSimpleNum(v){
+    const n=Number(v)
+    if(!Number.isFinite(n))return "0"
+    if(Math.abs(n-Math.round(n))<0.05)return String(Math.round(n))
+    return n.toFixed(1)
+  }
+  function matchRelaySlug(r){
+    const stats=extraData?.history?.relayStats
+    if(!stats||typeof stats!=="object")return null
+    const keys=Object.keys(stats)
+    if(!keys.length)return null
+    const norm=s=>String(s||"").toLowerCase().replace(/[^a-z0-9]/g,"").replace(/local$/,"")
+    const candidates=[r.key,r.plan,r.name].map(x=>String(x||"").replace(/^dsh:/i,"").replace(/^workbuddy:/i,""))
+    for(const k of keys){
+      const nk=norm(k)
+      if(!nk)continue
+      if(candidates.some(c=>{const nc=norm(c);return nc&&(nc===nk||nc.includes(nk)||nk.includes(nc))}))return k
+    }
+    return null
+  }
+  function computePace(w, rowKey){
+    const now=Date.now()
+    let elapsedPct=null
+    if(Number.isFinite(w.timeLeftPercent)){
+      elapsedPct=Math.max(0,Math.min(100,100-w.timeLeftPercent))
+    }else if(Number.isFinite(w.reset)){
+      const mins=jadePeriodMins(w)
+      if(mins){
+        const frac=1-(w.reset-now)/(mins*60000)
+        elapsedPct=Math.max(0,Math.min(100,frac*100))
+      }
+    }
+    let status=w.pace
+    if(!status && elapsedPct!=null && w.value>0){
+      const diff=w.value-elapsedPct
+      status=diff>12?"ahead":diff<-12?"under":"on"
+    }
+    let etaText="", canLast=false, etaHours=null
+    if((status==="ahead"||w.value>=70) && w.value<100 && Number.isFinite(w.reset) && w.reset>now){
+      const rp=extraData?.history?.recentPoints
+      const pKey=rowKey==="dsh-go"?"dsh:opencode":rowKey
+      const wKey=normWinKey(w)
+      const list=(rp&&(rp[pKey]?.[wKey]||(rowKey==="dsh:opencode"?rp["dsh-go"]?.[wKey]:null)))||[]
+      const recent=list.filter(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])&&p[0]<=now+60000&&now-p[0]<=7200000)
+      if(recent.length>=2){
+        const newest=recent.at(-1)
+        let oldest=null
+        for(const p of recent){
+          const dt=newest[0]-p[0]
+          if(dt>=900000 && dt<=7200000 && newest[1]>p[1]){
+            // ensure no cycle reset dip inside slice
+            const idx=recent.indexOf(p)
+            const dropped=recent.slice(idx).some((pt,i,arr)=>i>0&&pt[1]<arr[i-1][1]-2)
+            if(!dropped){oldest=p;break}
+          }
+        }
+        if(oldest){
+          const dtHr=(newest[0]-oldest[0])/3600000
+          const rate=(newest[1]-oldest[1])/dtHr
+          if(rate>0.01){
+            const hoursToFull=(100-w.value)/rate
+            const hoursToReset=(w.reset-now)/3600000
+            etaHours=hoursToFull
+            if(hoursToFull<hoursToReset){
+              etaText="约"+fmtHoursCompact(hoursToFull)+"耗尽"
+            }else{
+              canLast=true
+            }
+          }
+        }
+      }
+    }
+    return {elapsedPct,status,etaText,canLast,etaHours}
+  }
+  function mergedHistorySamples(startMs){
+    const byBucket=new Map()
+    const local=readSamples().filter(p=>p[0]>=startMs)
+    for(const [t,vals] of local){
+      const b=Math.floor(t/300000)
+      byBucket.set(b,{t,vals,src:"local"})
+    }
+    const bg=Array.isArray(extraData?.history?.samples)?extraData.history.samples:[]
+    let bgCount=0
+    for(const entry of bg){
+      if(!Array.isArray(entry)||!Number.isFinite(entry[0])||!Array.isArray(entry[1]))continue
+      if(entry[0]<startMs)continue
+      bgCount++
+      const b=Math.floor(entry[0]/300000)
+      byBucket.set(b,{t:entry[0],vals:entry[1],src:"bg"})
+    }
+    const sorted=[...byBucket.values()].sort((a,b)=>a.t-b.t).map(x=>[x.t,x.vals])
+    return {samples:sorted,hasBg:bgCount>0}
+  }
   function adviceData(){
     const allFresh=rows.filter(r=>r.items.length&&!stale(r))
-    const pctFresh=allFresh.filter(r=>!isPoolRow(r)).sort((a,b)=>a.value-b.value)
-    const fresh=pctFresh.length?pctFresh:allFresh.sort((a,b)=>a.value-b.value)
-    if(!fresh.length)return {tone:"",title:"暂无新鲜数据",text:"数据缺失、过期或正在刷新，请稍后再查看调度建议。"}
-    const first=fresh[0],last=fresh.at(-1)
-    if(isPoolRow(first))return {tone:"",title:"积分池可用",text:first.name+(first.plan?" "+first.plan:"")+" 当前可用余额 "+balanceAmount(first.items[0])+"。"}
+    const pctFresh=allFresh.filter(r=>!isPoolRow(r))
+    if(!allFresh.length)return {tone:"",title:"暂无新鲜数据",text:"数据缺失、过期或正在刷新，请稍后再查看调度建议。"}
+    if(!pctFresh.length){
+      const first=allFresh.sort((a,b)=>a.value-b.value)[0]
+      const slug=matchRelaySlug(first)
+      const st=slug&&extraData?.history?.relayStats?.[slug]
+      const burnInfo=st&&st.avgDailyBurn>0?"（日均 -"+fmtSimpleNum(st.avgDailyBurn)+"）":""
+      return {tone:"",title:"积分池可用",text:first.name+(first.plan?" "+first.plan:"")+" 当前可用余额 "+balanceAmount(first.items[0])+burnInfo+"。"}
+    }
+    const now=Date.now()
+    const resetCandidates=[]
+    for(const r of pctFresh){
+      if(r.value>=90)continue
+      for(const w of r.items){
+        if(!Number.isFinite(w.reset)||w.reset<=now)continue
+        const remMs=w.reset-now
+        const remPct=100-w.value
+        if(remMs<=3600000 && remPct>=25){
+          resetCandidates.push({r,w,remMs,remPct})
+        }
+      }
+    }
+    if(resetCandidates.length){
+      resetCandidates.sort((a,b)=>b.remPct-a.remPct||a.remMs-b.remMs)
+      const pick=resetCandidates[0]
+      return {
+        tone:"",
+        title:"优先用完即将重置的 "+pick.r.name,
+        text:pick.w.fullLabel+" 还剩 "+pct(pick.remPct)+"，"+countdown(pick.w.reset)+"，建议优先消耗避免浪费。",
+      }
+    }
+    const scored=pctFresh.map(r=>{
+      const hasAhead=r.items.some(w=>computePace(w,r.key).status==="ahead")
+      return {r,hasAhead,score:r.value+(hasAhead?10:0)}
+    }).sort((a,b)=>a.score-b.score||a.r.value-b.r.value)
+    const first=scored[0].r,last=pctFresh.slice().sort((a,b)=>b.value-a.value)[0]
     const w=peak(first)
-    if(first.value>=90)return {tone:"hot",title:"建议等待重置",text:"可用来源均已接近上限，暂时没有更宽裕的选择。"}
+    if(pctFresh.every(r=>r.value>=90))return {tone:"hot",title:"建议等待重置",text:"可用来源均已接近上限，暂时没有更宽裕的选择。"}
     const detail=w?"（"+w.label+"还剩 "+pct(100-w.value)+"）":""
-    const text="按额度优先考虑 "+first.name+detail+"，最紧张周期已用 "+pct(first.value)+"。"
+    const paceTag=scored[0].hasAhead?"（当前增速偏快）":""
+    const text="按额度优先考虑 "+first.name+detail+paceTag+"，最紧张周期已用 "+pct(first.value)+"。"
     if(last.value>=70)return {tone:"warn",title:"优先使用 "+first.name,text:last.name+" 已用 "+pct(last.value)+"。"+text}
     return {tone:"",title:"优先使用 "+first.name,text}
   }
@@ -1034,22 +1226,28 @@ function jadeMount(host, refresh, usage, opts={}) {
       btn.setAttribute("aria-pressed",String(hours===n))
       btn.onclick=()=>{hours=n;details()}
     }
-    const captionNode=node(head,"span","trend-caption","仅面板打开时采样")
     const start=Date.now()-hours*3600000
-    const samples=readSamples().filter(p=>p[0]>=start)
+    const merged=mergedHistorySamples(start)
+    const samples=merged.samples
+    const captionNode=node(head,"span","trend-caption",merged.hasBg?"后台连续采样":"仅面板打开时采样")
     const hasChart=rows.some(r=>{
       let c=0
-      for(const [,vals] of samples){if(vals.some(x=>x?.[0]===r.key&&Number.isFinite(x[1])))c++}
+      const keys=r.key==="dsh-go"||r.key==="dsh:opencode"?["dsh:opencode","dsh-go"]:[r.key]
+      for(const [,vals] of samples){if(vals.some(x=>keys.includes(x?.[0])&&Number.isFinite(x[1])))c++}
       return c>=2
     })
-    if(!hasChart && renderActivityFallback(hours===24?"24h":"7d")){
+    const relayBals=extraData?.history?.relayBalances||{}
+    const hasRelayChart=Object.values(relayBals).some(arr=>Array.isArray(arr)&&arr.filter(p=>Array.isArray(p)&&p[0]>=start&&Number.isFinite(p[1])).length>=2)
+    if(!hasChart && !hasRelayChart && renderActivityFallback(hours===24?"24h":"7d")){
       captionNode.textContent="T3 本地活动"
       return
     }
     for(const r of rows){
+      if(isPoolRow(r))continue
+      const keys=r.key==="dsh-go"||r.key==="dsh:opencode"?["dsh:opencode","dsh-go"]:[r.key]
       const points=[]
       for(const [t,vals] of samples){
-        const point=vals.find(x=>x?.[0]===r.key)
+        const point=vals.find(x=>keys.includes(x?.[0]))
         if(point&&Number.isFinite(point[1]))points.push([t,point[1]])
       }
       const div=node(body,"div","series")
@@ -1059,7 +1257,7 @@ function jadeMount(host, refresh, usage, opts={}) {
       node(name,"span","",r.name)
       node(title,"small","",points.length+" 个样本")
       if(points.length<2){
-        node(div,"div","note",points.length?"等待更多采样":"暂无采样，面板加载超过 1 分钟后会出现曲线")
+        node(div,"div","note",points.length?"等待更多采样":"暂无采样，后台运行超过 1 分钟后会出现曲线")
         continue
       }
       const svg=svgEl("svg",{class:"plot",viewBox:"0 0 240 54",preserveAspectRatio:"none",role:"img","aria-label":r.name+" 已用趋势"})
@@ -1094,6 +1292,51 @@ function jadeMount(host, refresh, usage, opts={}) {
       }
       const latest=points.at(-1)[1], peakV=Math.max(...points.map(x=>x[1]))
       node(div,"div","note",bjDate(points[0][0])+" 起 · 峰值 "+pct(peakV)+" · 最新 "+pct(latest))
+    }
+    for(const [slug,arr] of Object.entries(relayBals)){
+      if(!Array.isArray(arr))continue
+      const pts=arr.filter(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])&&p[0]>=start).sort((a,b)=>a[0]-b[0])
+      if(pts.length<2)continue
+      const pretty=slug.replace(/-local$/i,"").replace(/(^|-)([a-z])/g,(_,sep,ch)=> (sep?" ":"")+ch.toUpperCase()).replace(/^Workbuddy$/i,"WorkBuddy")
+      const div=node(body,"div","series")
+      const title=node(div,"div","series-head")
+      const name=node(title,"strong","")
+      jadeIcon(name,"workbuddy:"+slug,pretty,"workbuddy")
+      node(name,"span","",pretty+" 余额走势")
+      node(title,"small","",pts.length+" 个样本")
+      const vals=pts.map(p=>p[1])
+      const minV=Math.min(...vals), maxV=Math.max(...vals)
+      const pad=Math.max(1,(maxV-minV)*0.15)
+      const lo=Math.max(0,minV-pad), hi=maxV+pad
+      const span=Math.max(1,hi-lo)
+      const svg=svgEl("svg",{class:"plot",viewBox:"0 0 240 54",preserveAspectRatio:"none",role:"img","aria-label":pretty+" 余额走势"})
+      div.append(svg)
+      const color="var(--line-workbuddy)"
+      for(const y of [4,26,48])svg.append(svgEl("path",{d:"M0 "+y+"H240",stroke:"var(--edge-soft)","stroke-width":1}))
+      const defs=svgEl("defs")
+      const gid="jadeR"+agUid+"_"+(++iconCounter)
+      const grad=svgEl("linearGradient",{id:gid,x1:"0",y1:"0",x2:"0",y2:"1"})
+      grad.append(svgEl("stop",{offset:"0%","stop-color":color,"stop-opacity":"0.20"}))
+      grad.append(svgEl("stop",{offset:"100%","stop-color":color,"stop-opacity":"0"}))
+      defs.append(grad);svg.append(defs)
+      const coords=pts.map(([t,v],i)=>{
+        const x=pts.length===1?120:2+(236*(t-start))/(hours*3600000)
+        const y=48-((v-lo)/span)*42
+        return [x,y,t,v]
+      })
+      const line=coords.map(([x,y],i)=>(i?"L":"M")+x.toFixed(1)+" "+y.toFixed(1)).join(" ")
+      const area=line+" L"+coords.at(-1)[0].toFixed(1)+" 48 L"+coords[0][0].toFixed(1)+" 48 Z"
+      svg.append(svgEl("path",{d:area,fill:`url(#${gid})`,stroke:"none"}))
+      svg.append(svgEl("path",{d:line,stroke:color,"stroke-width":1.7,fill:"none","stroke-linejoin":"round","stroke-linecap":"round"}))
+      for(const [x,y,t,v] of coords){
+        const dot=svgEl("circle",{cx:x,cy:y,r:1.7,fill:color,stroke:"var(--bar-bg)","stroke-width":"0.8"})
+        const tip=svgEl("title",{});tip.textContent=bjDate(t)+" · 余额 "+fmtSimpleNum(v)
+        dot.append(tip);svg.append(dot)
+      }
+      const st=extraData?.history?.relayStats?.[slug]
+      const extraNote=st&&st.todayBurn>0?" · 今日-"+fmtSimpleNum(st.todayBurn):""
+      const avgNote=st&&st.avgDailyBurn>0?" · 日均-"+fmtSimpleNum(st.avgDailyBurn):""
+      node(div,"div","note","区间 "+fmtSimpleNum(pts[0][1])+" → "+fmtSimpleNum(pts.at(-1)[1])+extraNote+avgNote)
     }
   }
   let rows = []
@@ -1281,6 +1524,31 @@ function jadeMount(host, refresh, usage, opts={}) {
       return
     }
 
+    const ctx=extraData?.context
+    if(extraData?.showContext!==false && ctx && Number.isFinite(ctx.usedTokens)){
+      const strip=node(body,"div","ctx-strip")
+      node(strip,"span","ctx-label","上下文")
+      const track=node(strip,"div","track")
+      const pctVal=Number.isFinite(ctx.used)?Math.max(0,Math.min(100,ctx.used)):0
+      const fill=node(track,"div","fill"+(pctVal>0?" nonzero":""))
+      fill.style.setProperty("--level",String(pctVal))
+      const tone=pctVal>=90?"var(--tone-hot)":pctVal>=75?"var(--tone-warn)":"var(--dsh-icon)"
+      fill.style.setProperty("--tone",tone)
+      if(Number.isFinite(ctx.threshold)&&Number.isFinite(ctx.maxTokens)&&ctx.maxTokens>0){
+        const thPct=Math.max(2,Math.min(98,(ctx.threshold/ctx.maxTokens)*100))
+        const thTick=node(track,"span","ctx-thresh")
+        thTick.style.left=thPct.toFixed(1)+"%"
+      }
+      const countText=Number.isFinite(ctx.maxTokens)&&ctx.maxTokens>0?fmtTok(ctx.usedTokens)+" / "+fmtTok(ctx.maxTokens):fmtTok(ctx.usedTokens)
+      node(strip,"span","ctx-count",countText)
+      const pCls=pctVal>=90?" hot":pctVal>=75?" warn":""
+      node(strip,"span","ctx-pct"+pCls,Number.isFinite(ctx.used)?ctx.used+"%":"—")
+      const tipParts=["当前会话上下文："+ctx.usedTokens.toLocaleString("zh-CN")+(ctx.maxTokens?" / "+ctx.maxTokens.toLocaleString("zh-CN"):"")+" tokens"]
+      if(ctx.threshold)tipParts.push("自动压缩阈值："+fmtTok(ctx.threshold))
+      if(pctVal>=80)tipParts.push("建议执行 /compact 压缩上下文")
+      strip.title=tipParts.join(" · ")
+    }
+
     const tools=node(body,"div","tools")
     const seg=node(tools,"div","seg")
     seg.setAttribute("role","group")
@@ -1309,8 +1577,11 @@ function jadeMount(host, refresh, usage, opts={}) {
     if(extra==="趋势"){trends();return}
     if(extra==="花费"){costView();return}
     if(extra==="建议")advice()
-    for(const r of rows.filter(r=>r.value>=90&&!stale(r))){
-      node(body,"div","note urgent",r.name+" "+peak(r).label+" 仅剩 "+pct(100-r.value)+" · "+countdown(peak(r).reset))
+    for(const r of rows.filter(r=>r.value>=90&&!stale(r)&&!isPoolRow(r))){
+      const pk=peak(r)
+      const alertKey=r.key+":"+(pk?.reset||"")+":90"
+      alertedKeys.add(alertKey)
+      node(body,"div","note urgent",r.name+" "+pk.label+" 仅剩 "+pct(100-r.value)+" · "+countdown(pk.reset))
     }
     const groups = node(body, "div", "groups")
     for (const [index, r] of rows.entries()) {
@@ -1322,6 +1593,13 @@ function jadeMount(host, refresh, usage, opts={}) {
       if (r.plan) {
         const pl = node(head, "span", "plan", r.plan)
         pl.title = r.name + " · " + r.plan
+      }
+      const multiAccWin = r.items.find(w => Array.isArray(w.accounts) && w.accounts.length > 1)
+      if (multiAccWin) {
+        const badge = node(head, "span", "acc-badge", multiAccWin.accounts.length + " 账号")
+        badge.title = multiAccWin.accounts.map(a =>
+          (a.name || a.id) + (a.plan ? " (" + a.plan + ")" : "") + ": 已用 " + pct(a.usedPercent) + (a.resetsAt ? " · " + countdown(Date.parse(a.resetsAt)) : "")
+        ).join("\n")
       }
       if (!r.items.length) {
         node(head, "span", "badge", "暂不可用")
@@ -1338,6 +1616,10 @@ function jadeMount(host, refresh, usage, opts={}) {
         node(group, "div", "group-empty", "当前未返回额度数据")
         continue
       }
+
+      const showPace = extraData?.showPace !== false
+      const relaySlug = isPoolRow(r) ? matchRelaySlug(r) : null
+      const relayStat = relaySlug ? extraData?.history?.relayStats?.[relaySlug] : null
 
       for (const w of visibleItems) {
         const line = node(group, "div", "line")
@@ -1357,8 +1639,17 @@ function jadeMount(host, refresh, usage, opts={}) {
           value.disabled = true
           value.title = (emptyPool ? "积分池已用尽：" : "积分池可用余额：") + bal
           const stamp = node(line, "span", "stamp" + (burn ? " burn" : ""), burn || (emptyPool ? "已用尽" : "积分池"))
-          stamp.title = burn ? "今日实际消耗：" + burn : (emptyPool ? "当前积分池余额已耗尽" : "当前未设单密钥上限，显示账号池可用积分")
-          line.title = r.name + (r.plan ? " · " + r.plan : "") + " · 可用余额 " + bal + (burn ? " · " + burn : emptyPool ? " · 已用尽" : "")
+          let avgText = ""
+          if (relayStat && relayStat.avgDailyBurn > 0) {
+            const daysLeft = relayStat.latest > 0 ? relayStat.latest / relayStat.avgDailyBurn : 0
+            const daysStr = daysLeft >= 1 ? "约可用 " + daysLeft.toFixed(daysLeft >= 10 ? 0 : 1) + " 天" : "不足 1 天"
+            avgText = "日均 -" + fmtSimpleNum(relayStat.avgDailyBurn) + " · " + daysStr
+          }
+          stamp.title = [burn ? "今日实际消耗：" + burn : (emptyPool ? "当前积分池余额已耗尽" : "当前未设单密钥上限，显示账号池可用积分"), avgText].filter(Boolean).join(" · ")
+          line.title = [r.name + (r.plan ? " · " + r.plan : ""), "可用余额 " + bal, burn || (emptyPool ? "已用尽" : ""), avgText].filter(Boolean).join(" · ")
+          if (showPace && avgText) {
+            node(group, "div", "pace-note", avgText)
+          }
           continue
         }
         const lbl = node(line, "span", "label", cap ? "额度" : w.label)
@@ -1369,6 +1660,12 @@ function jadeMount(host, refresh, usage, opts={}) {
         const fill = node(track, "div", "fill" + (shown > 0 ? " nonzero" : ""))
         fill.style.setProperty("--level", String(shown))
         fill.style.setProperty("--tone", toneVar(w.value, r.key, r.driver, r.name))
+        const paceInfo = showPace ? computePace(w, r.key) : { elapsedPct: null, status: null, etaText: "", canLast: false }
+        if (showPace && paceInfo.elapsedPct != null && paceInfo.elapsedPct > 2 && paceInfo.elapsedPct < 98) {
+          const tick = node(track, "span", "pace-tick")
+          tick.style.left = (remaining ? 100 - paceInfo.elapsedPct : paceInfo.elapsedPct).toFixed(1) + "%"
+          tick.dataset.pace = paceInfo.status || "on"
+        }
         const id = JSON.stringify([r.key,w.fullLabel,w.label])
         const prev = levels.get(id)
         levels.set(id,shown)
@@ -1380,15 +1677,25 @@ function jadeMount(host, refresh, usage, opts={}) {
         value.title="切换已用和剩余"
 
         const stamp = node(line, "span", "stamp" + (isNearReset(w.reset) ? " near-reset" : ""), cap && !Number.isFinite(w.reset) ? cap : compactReset(w.reset))
+        const paceTipParts = []
+        if (showPace && paceInfo.status) {
+          paceTipParts.push(paceInfo.status === "ahead" ? "速率偏快" : paceInfo.status === "under" ? "速率宽裕" : "速率均衡")
+        }
+        if (showPace && paceInfo.etaText) paceTipParts.push(paceInfo.etaText)
+        else if (showPace && paceInfo.canLast) paceTipParts.push("按当前速率可撑到重置")
+        const paceTip = paceTipParts.length ? " · " + paceTipParts.join(" · ") : ""
         if (Number.isFinite(w.reset)) {
           const full = new Date(w.reset).toLocaleString("zh-CN", {timeZone:"Asia/Shanghai"}) + " 北京时间重置"
-          stamp.title = full+" · "+countdown(w.reset)
+          stamp.title = full+" · "+countdown(w.reset)+paceTip
           line.title = w.fullLabel + " · 已用 " + pct(w.value) + " · " + stamp.title
         } else if (cap) {
-          stamp.title = "剩余 / 总额：" + cap
-          line.title = "已用 " + pct(w.value) + " · 剩余/总额 " + cap
+          stamp.title = "剩余 / 总额：" + cap + paceTip
+          line.title = "已用 " + pct(w.value) + " · 剩余/总额 " + cap + paceTip
         } else {
-          line.title = w.fullLabel + " · 已用 " + pct(w.value)
+          line.title = w.fullLabel + " · 已用 " + pct(w.value) + paceTip
+        }
+        if (showPace && (paceInfo.status === "ahead" && paceInfo.etaText) && !isNearReset(w.reset)) {
+          node(group, "div", "pace-note " + (w.value >= 90 ? "hot" : "ahead"), "偏快 · " + paceInfo.etaText)
         }
       }
     }
@@ -1404,7 +1711,7 @@ function jadeMount(host, refresh, usage, opts={}) {
     }
     if (visible.length) {
       bar.classList.remove("empty")
-      bar.style.setProperty("--cols", String(Math.min(3,visible.length)))
+      bar.style.setProperty("--cols", String(visible.length === 4 ? 2 : Math.min(3,visible.length)))
       const nameCounts = new Map()
       for (const [, r] of visible) nameCounts.set(r.name, (nameCounts.get(r.name) || 0) + 1)
       for (const [index, r] of visible) {
@@ -1471,8 +1778,9 @@ function jadeMount(host, refresh, usage, opts={}) {
   syncTheme()
   syncOpen()
   return {
-    update(p, s, u) {
+    update(p, s, u, ex) {
       if (u !== undefined) usageData = u
+      if (ex !== undefined) extraData = ex || null
       const fresh = jadeRows(p, s)
       rows = restoreRows(fresh, rememberRows(fresh))
       sample()
