@@ -1,1 +1,4 @@
-# init
+interface:
+  display_name: "T3 额度"
+  short_description: "查询各工具已用、剩余、重置、趋势和本地组件健康状态"
+  default_prompt: "查询各工具额度、重置时间和调度建议。"
