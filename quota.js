@@ -449,14 +449,29 @@ function jadeMount(host, refresh, usage, opts={}) {
     .shell{width:100%;min-width:0;color:var(--fg)}
 
     .bar{
-      display:grid;grid-template-columns:minmax(0,1fr) 22px;
-      align-items:stretch;gap:3px;width:100%;padding:4px;
-      border-radius:10px;background:var(--bar-bg);border:1px solid var(--bar-edge);
-      box-shadow:inset 0 1px 0 var(--bar-shine),var(--bar-shadow);
+      display:flex;flex-direction:column;gap:5px;width:100%;min-width:0;
     }
+    .bar-head{
+      display:flex;align-items:center;justify-content:space-between;gap:6px;
+      width:100%;height:22px;padding:0 2px;border-radius:6px;color:var(--sub);
+      transition:color 120ms cubic-bezier(0.22,1,0.36,1);
+    }
+    .bar-head:hover{color:var(--fg)}
+    .bar-title{
+      font-size:11px;font-weight:600;line-height:1;letter-spacing:0.01em;color:var(--sub);
+    }
+    .bar-head:hover .bar-title{color:var(--fg)}
+    .bar-chev-pill{
+      display:inline-flex;align-items:center;justify-content:center;
+      width:20px;height:20px;border-radius:6px;color:var(--sub);flex:none;
+      transition:background 120ms cubic-bezier(0.22,1,0.36,1),color 120ms cubic-bezier(0.22,1,0.36,1);
+    }
+    .bar-head:hover .bar-chev-pill{background:var(--item-hover);color:var(--fg)}
     .bar-items{
       display:grid;grid-template-columns:repeat(var(--cols,3),minmax(0,1fr));
-      align-items:stretch;gap:3px;min-width:0;width:100%;
+      align-items:stretch;gap:3px;min-width:0;width:100%;padding:4px;
+      border-radius:10px;background:var(--bar-bg);border:1px solid var(--bar-edge);
+      box-shadow:inset 0 1px 0 var(--bar-shine),var(--bar-shadow);
     }
     .bar.empty .bar-items{display:block}
     .item{
@@ -465,10 +480,10 @@ function jadeMount(host, refresh, usage, opts={}) {
       border:1px solid transparent;
       transition:background 120ms cubic-bezier(0.22,1,0.36,1),border-color 120ms cubic-bezier(0.22,1,0.36,1),transform 140ms ease;
     }
-    .shell[data-open="true"] .bar{
+    .shell[data-open="true"] .bar-items{
       background:transparent;box-shadow:none;border-radius:0;
       border-color:transparent;border-bottom:1px solid var(--edge-soft);
-      padding:2px 2px 6px;margin-bottom:2px;
+      padding:2px 0 6px;
     }
     .shell[data-open="true"] :is(.name,.mini-bar){display:none}
     .item:hover{background:var(--item-hover)}
@@ -478,12 +493,8 @@ function jadeMount(host, refresh, usage, opts={}) {
     .mini-bar{width:38px;height:3.5px;border-radius:4px;margin-top:3.5px;background:var(--track);overflow:hidden}
     .mini-fill{display:block;height:100%;background:var(--tone);border-radius:inherit;width:0;box-shadow:inset 0 0.5px 0 rgba(255,255,255,0.22)}
     .mini-fill.nonzero{width:max(4px,calc(var(--level)*1%))}
-    .shell[data-compact="true"][data-open="false"] .bar{
-      display:grid;grid-template-columns:minmax(0,1fr) 22px;
-      align-items:stretch;gap:3px;padding:3px 4px;border-radius:9px;
-    }
     .shell[data-compact="true"][data-open="false"] .bar-items{
-      display:flex;flex-wrap:wrap;align-items:center;gap:3px;
+      display:flex;flex-wrap:wrap;align-items:center;gap:3px;padding:3px 4px;border-radius:9px;
     }
     .shell[data-compact="true"][data-open="false"] .item{
       flex:1 1 auto;width:auto;min-height:24px;padding:2px 6px;border-radius:6px;
@@ -491,7 +502,6 @@ function jadeMount(host, refresh, usage, opts={}) {
     .shell[data-compact="true"][data-open="false"] :is(.name,.mini-bar){display:none}
     .shell[data-compact="true"][data-open="false"] .item-top{height:20px;gap:4px}
     .shell[data-compact="true"][data-open="false"] .pct{font-size:11.5px}
-    .shell[data-compact="true"][data-open="false"] .chev-btn{width:22px;height:100%;min-height:24px}
     .shell[data-open="true"] .item{min-height:30px;padding:0}
     .shell[data-open="true"] .item-top{height:30px;gap:5px}
     .shell[data-open="true"] .gauge{
@@ -530,12 +540,6 @@ function jadeMount(host, refresh, usage, opts={}) {
     }
 
     .empty-btn:hover{background:var(--item-hover)}
-    .chev-btn{
-      display:flex;align-items:center;justify-content:center;align-self:stretch;
-      width:22px;height:100%;min-height:24px;border-radius:6px;color:var(--sub);
-      transition:background 120ms cubic-bezier(0.22,1,0.36,1),color 120ms cubic-bezier(0.22,1,0.36,1);
-    }
-    .chev-btn:hover{background:var(--item-hover);color:var(--fg)}
     .chev-icon{transition:transform 160ms cubic-bezier(0.22,1,0.36,1)}
     .shell[data-open="true"] .chev-icon{transform:rotate(180deg)}
 
@@ -734,9 +738,7 @@ function jadeMount(host, refresh, usage, opts={}) {
     @container (max-width: 242px){
       section.group{padding:5px 6px}
       .groups{column-gap:5px}
-      .bar{grid-template-columns:minmax(0,1fr) 18px;gap:2px;padding-inline:2px}
-      .bar-items{gap:1px}
-      .chev-btn{width:18px}
+      .bar-items{gap:1px;padding:3px 2px}
       .item{padding-inline:0}
       .item-top,.shell[data-open="true"] .item-top{gap:2px}
       .pct.wide{font-size:10px}
@@ -756,10 +758,6 @@ function jadeMount(host, refresh, usage, opts={}) {
     @container(max-width:205px){
       .shell[data-open="true"] .gauge{width:21px;height:21px}
       .shell[data-open="true"] .pct{font-size:10px}
-    }
-    @container(max-width:185px){
-      .bar:not(.empty){grid-template-columns:minmax(0,1fr)}
-      .bar:not(.empty) .chev-btn{width:100%;height:18px;min-height:18px}
     }
     @media (prefers-reduced-motion: reduce){
       *,*::before,*::after{animation:none!important;transition:none!important}
@@ -1627,10 +1625,19 @@ function jadeMount(host, refresh, usage, opts={}) {
     for (const [index, r] of rows.entries()) {
       if (!isRowHidden(r)) visible.push([index, r])
     }
+    const chev = node(bar, "button", "chev-btn bar-head")
+    chev.type = "button"
+    node(chev, "span", "bar-title", "额度")
+    const chevPill = node(chev, "span", "bar-chev-pill")
+    svgPaths(chevPill, "chev-icon", ["m6 9 6 6 6-6"], 13, 2)
+    chev.onclick = () => {
+      selected = -1
+      setOpen(!open)
+    }
     const itemsWrap = node(bar, "div", "bar-items")
     if (visible.length) {
       bar.classList.remove("empty")
-      const cols = String(visible.length === 4 ? 2 : Math.min(3,visible.length))
+      const cols = String(Math.min(3, visible.length))
       bar.style.setProperty("--cols", cols)
       itemsWrap.style.setProperty("--cols", cols)
       const nameCounts = new Map()
@@ -1678,13 +1685,6 @@ function jadeMount(host, refresh, usage, opts={}) {
       const fb = node(itemsWrap, "button", "empty-btn", rows.length ? "额度明细" : "额度暂不可用")
       fb.type = "button"
       fb.onclick = () => { selected = -1; setOpen(!open) }
-    }
-    const chev = node(bar, "button", "chev-btn")
-    chev.type = "button"
-    svgPaths(chev, "chev-icon", ["m6 9 6 6 6-6"], 14, 2)
-    chev.onclick = () => {
-      selected = -1
-      setOpen(!open)
     }
     syncOpen()
   }

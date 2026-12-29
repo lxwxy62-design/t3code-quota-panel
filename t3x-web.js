@@ -1,4 +1,4 @@
-// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v0.3.2.
+// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v0.3.3.
 // Permanently locked to the bottom of the right thread details card — zero duplicate pages, panels, or sidebar slots.
 // Runs inside the T3X host as function (host) { "use strict"; ... } after quota.js.
 return (function () {

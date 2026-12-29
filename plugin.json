@@ -2,7 +2,7 @@
   "id": "t3-quota-panel",
   "apiVersion": 11,
   "name": "T3 额度面板",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "极简锁定在 T3 右侧会话详情卡最底部：修复 HTTP 镜像重复卡片与 DSH 开关联动，合并「趋势 + 建议」为单个「分析」按钮，微渐变进度条与高光卡片精修，并支持可选紧凑收起胶囊模式。",
   "author": "lxwxy62-design",
   "repository": "https://github.com/lxwxy62-design/t3code-quota-panel",

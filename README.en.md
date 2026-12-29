@@ -9,7 +9,7 @@ A compact, native-looking quota card locked to the bottom of the right-side [T3 
 
 ## Features
 
-- **One tidy card (with optional compact pill mode)**: 1–3 columns inline, auto **2×2 balanced grid** for 4 sources, with hairline inner highlights, subtle micro-gradient fills, and official brand icons. Enable **Compact collapsed mode** in extension settings to shrink it to a single slim icon + value strip.
+- **One tidy card (with optional compact pill mode)**: up to 3 columns side-by-side (3+1 for 4 sources, keeping the same dense horizontal rhythm), with hairline inner highlights, subtle micro-gradient fills, and official brand icons. Enable **Compact collapsed mode** in extension settings to shrink it to a single slim icon + value strip.
 - **Minimal expanded drawer (2-button toolbar)**: clicking the chevron turns the bar into crisp brand rings; the toolbar holds just **`分析`** (merged Advice + Trends) on the left and a single `已用`/`剩余` toggle on the right above clean `5h / weekly / monthly` bars (vertical ticks removed), exhaustion forecasts, and `N 账号` multi-account badges.
 - **Used / remaining toggle**: flip via the single toolbar button or by clicking any percentage. Warning colours always follow the *used* ratio (70% orange, 90% red with a subtle pulse, reduced-motion aware).
 - **Merged Analysis drawer (Advice + 7-day trends)**: shows reset-first routing advice directly above continuous 24h / 7-day quota and WorkBuddy balance curves fed by read-only `t3x-server.mjs`, falling back cleanly to browser samples and T3 local activity sparklines.
