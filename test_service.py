@@ -1,0 +1,129 @@
+import unittest
+import json
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
+import all_quota_source as q
+import install
+import quota_cli as cli
+import time
+
+class Service(unittest.TestCase):
+    def setUp(self):
+        d=tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        for module in (q,cli):
+            ctx=patch.object(module,"ROOT",Path(d.name))
+            ctx.start()
+            self.addCleanup(ctx.stop)
+        q._last_signature=None
+        q._idle=0
+
+    def test_numeric(self):
+        for bad in (None,False,"",float("nan"),float("inf"),-1):
+            self.assertIsNone(q._norm_pct(bad))
+        self.assertEqual(q._norm_pct(0),0)
+        self.assertIsNone(q._fetch_dsh_windows(lambda:{"usage":{"rolling":{}}})[0])
+        doc=dict(accounts=[dict(driver="codex",limits=dict(windows=[{"kind":"weekly"}]))])
+        with patch.object(q.subprocess,"run",return_value=q.subprocess.CompletedProcess([],0,json.dumps(doc))):
+            self.assertFalse(q._fetch_t3_limits()[1])
+
+    def test_cache_and_backoff(self):
+        def source():
+            return dict(usage={"weekly":{"used":0}})
+        with patch.object(q,"_fetch_t3_limits",return_value=([],[],"ok")):
+            for _ in range(6):q._refresh_once(source)
+            self.assertEqual(q._delay,300)
+            self.assertEqual(json.loads(q._cached_body)["accounts"][0]["windows"][0]["usedPercent"],0)
+            q._refresh_once(lambda:dict(usage={"weekly":{"used":2}}))
+            self.assertEqual(q._delay,60)
+            q._refresh_once(None)
+            self.assertIsNone(q._cached_body)
+            self.assertTrue((q.ROOT/"failures.log").exists())
+            report=json.loads((q.ROOT/"failures.log").read_text(encoding="utf8").splitlines()[-1])
+            self.assertIn("missing_quota_py",report["detail"])
+            self.assertLessEqual(q._delay,30)
+        self.assertEqual(cli.read("status.json",{})["sources"],[])
+
+    def test_dsh_failure_detail(self):
+        wins,status=q._fetch_dsh_windows(lambda:{"error":"查询过于频繁，HTTP 429","attempts":3})
+        self.assertIsNone(wins)
+        self.assertEqual(status,"dsh_unavailable")
+        self.assertIn("429",q._last_dsh_detail)
+        self.assertIn("attempts=3",q._last_dsh_detail)
+        wins,status=q._fetch_dsh_windows(lambda:(_ for _ in ()).throw(TimeoutError("slow")))
+        self.assertIsNone(wins)
+        self.assertIn("TimeoutError",q._last_dsh_detail)
+
+    def test_dsh_retry_script(self):
+        script=Path.home()/".dsh/skills/dsh-go-quota/scripts/quota.py"
+        if not script.is_file():
+            self.skipTest("dsh-go-quota script not installed on this machine")
+        import importlib.util
+        from types import SimpleNamespace
+        spec=importlib.util.spec_from_file_location("dsh_quota_retry_test",script)
+        mod=importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        payload={"usage":{
+            "rolling":{"percent":2,"resetsAt":"2026-12-29T17:00:00+08:00","status":"ok"},
+            "weekly":{"percent":3,"resetsAt":"2027-01-04T08:00:00+08:00","status":"ok"},
+            "monthly":{"percent":12,"resetsAt":"2027-01-15T16:00:00+08:00","status":"ok"},
+        }}
+        calls=[]
+        class Response:
+            def __init__(self,code,body=None,headers=None):
+                self.status_code=code
+                self._body=body
+                self.headers=headers or {}
+            def json(self): return self._body
+        def fake_get(*args,**kwargs):
+            calls.append(1)
+            if len(calls)==1: return Response(503)
+            return Response(200,payload)
+        with patch.object(mod,"read_key",return_value="oc_test"), \
+             patch.object(mod.requests,"get",side_effect=fake_get), \
+             patch.object(mod.time,"sleep",lambda s:None):
+            out=mod.query()
+        self.assertEqual(out["attempts"],2)
+        self.assertEqual(out["usage"]["rolling"]["used"],2)
+        calls.clear()
+        with patch.object(mod,"read_key",return_value="oc_test"), \
+             patch.object(mod.requests,"get",side_effect=lambda *a,**k:(calls.append(1) or Response(401))), \
+             patch.object(mod.time,"sleep",lambda s:None):
+            out=mod.query()
+        self.assertEqual(len(calls),1)
+        self.assertIn("HTTP 401",out["error"])
+        calls.clear()
+        with patch.object(mod,"read_key",return_value="oc_test"), \
+             patch.object(mod.requests,"get",side_effect=lambda *a,**k:(calls.append(1) or Response(429,headers={"Retry-After":"0"}))), \
+             patch.object(mod.time,"sleep",lambda s:None):
+            out=mod.query()
+        self.assertEqual(len(calls),3)
+        self.assertIn("HTTP 429",out["error"])
+
+    def test_samples(self):
+        now=int(time.time())
+        w=dict(id="weekly",usedPercent=10)
+        q.history(now-610000,[w])
+        q.history(now-300,[w])
+        q.history(now,[dict(w,usedPercent=12)])
+        row=cli.summary("7d")["windows"]["dsh-go/weekly"]
+        self.assertEqual((row["samples"],row["peak"]),(2,12))
+
+    def test_version(self):
+        with self.assertRaises(RuntimeError):
+            install.require_compatible(b"unknown build")
+        raw=install.target.read_bytes()
+        install.require_compatible(raw)
+        with patch.object(install,"target",q.ROOT/"sample.asar"):
+            install.target.write_bytes(raw)
+            stock=install.find_stock(raw)
+            new=install.build(raw)
+            with patch.object(install,"write_manifest",side_effect=OSError("controlled test")):
+                with self.assertRaises(OSError):
+                    install.switch(raw,new,stock)
+            self.assertEqual(install.target.read_bytes(),raw)
+            install.switch(raw,new,stock)
+            install.verify(stock,install.target.read_bytes())
+            install.replace(install.target,stock,install.sha(new))
+            self.assertEqual(install.sha(install.target.read_bytes()),install.stock_sha)

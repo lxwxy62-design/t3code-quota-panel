@@ -1,0 +1,1063 @@
+// T3 local quota banner (Plan A · native seamless slim bars + official icons & dynamic plans).
+// Uses native T3 quota snapshots. Only UI preferences are persisted.
+function JadeQuota({cwd, sources, env}) {
+  const providers=Se(y(Xl.providersValueAtom(env))??Yi,cwd)
+  const refresh=Jo(Xl.refreshProviders,{reportFailure:false})
+  const request=Z.useRef(refresh)
+  request.current=refresh
+  const ref = Z.useRef(null)
+  Z.useEffect(() => {
+    const view = jadeMount(ref.current,()=>request.current({environmentId:env,input:{limitsOnly:true,fresh:true}}),oF,{scope:String(env)})
+    ref.current.jade = view
+    return view.dispose
+  }, [env])
+  Z.useEffect(() => { ref.current.jade.update(providers, sources) }, [providers,sources,env])
+  return (0,$.jsx)("div",{ref,style:{minWidth:0,width:"100%",flex:"0 1 auto",WebkitAppRegion:"no-drag"}})
+}
+
+function jadeDisplayName(key, raw) {
+  if (key === "codex" || raw === "Codex") return "Codex"
+  if (key === "antigravity" || raw === "Antigravity" || raw === "Gemini") return "Antigravity"
+  if (key === "dsh-go" || raw === "DSH · Go" || raw === "DSH Go" || raw === "DSH") return "DSH"
+  return raw || key || "未知"
+}
+
+function jadePlanLabel(key, rawPlan, sourceLabel, accountLabel) {
+  const name = jadeDisplayName(key, "").toLowerCase()
+  const explicit = String(rawPlan || "").trim()
+  if (explicit && !/^(google|personal|default)\s+account$/i.test(explicit) && !/^api\s*key$/i.test(explicit)) {
+    const cleaned = explicit
+      .replace(/^(chatgpt|claude|openai|dsh)\s+/i, "")
+      .replace(/\s+(subscription|plan|account)$/i, "")
+      .trim()
+    if (cleaned) return cleaned
+  }
+  const candidates = [sourceLabel, accountLabel]
+  for (const src of candidates) {
+    const text = String(src || "").trim()
+    if (!text) continue
+    const parts = text.split(/\s*[·|/:]\s*|\s+-\s+/).map(s => s.trim()).filter(Boolean)
+    if (parts.length < 2) continue
+    const filtered = parts.filter(p => {
+      const low = p.toLowerCase()
+      return low !== name && low !== "dsh" && low !== "codex" && low !== "antigravity"
+    })
+    if (!filtered.length) continue
+    let picked = filtered[filtered.length - 1]
+    if (/^go$/i.test(picked) && filtered.length >= 2) picked = filtered[filtered.length - 2]
+    if (/^go$/i.test(picked)) continue
+    picked = picked.replace(/^opencode\s+go$/i, "OpenCode").trim()
+    if (picked) return picked
+  }
+  return ""
+}
+
+function jadePeriodInfo(w) {
+  const raw = w.windowDurationMins === 300 && w.label === "Session" ? "5 小时" : (w.label || w.kind || "周期")
+  const map = {
+    "5 小时": ["5 小时", "5 小时额度"],
+    "Session": ["短期", "短期额度"],
+    "Weekly": ["每周", "每周额度"],
+    "Monthly": ["每月", "每月额度"],
+    "Claude and GPT session": ["CG 5h", "Claude/GPT 5 小时额度"],
+    "Claude and GPT weekly": ["CG 每周", "Claude/GPT 每周额度"],
+  }
+  return map[raw] || [raw, raw]
+}
+
+function jadeRows(providers=[], sources=[]) {
+  const rows = new Map()
+  function add(key, name, windows, stamp, rawPlan, sourceLabel, accountLabel) {
+    const plan = jadePlanLabel(key, rawPlan, sourceLabel, accountLabel)
+    const prev = rows.get(key)
+    if (prev?.items.length) {
+      if (!prev.plan && plan) prev.plan = plan
+      return
+    }
+    const items = (windows||[]).filter(w=>Number.isFinite(w?.usedPercent)&&w.usedPercent>=0).map(w=>{
+      const [label, fullLabel] = jadePeriodInfo(w)
+      return {
+        key: (w.kind || "") + ":" + (w.label || w.id || w.windowDurationMins || ""),
+        label,
+        fullLabel,
+        value: Math.max(0, Math.min(100, w.usedPercent)),
+        reset: Date.parse(w.resetsAt),
+      }
+    })
+    rows.set(key, {
+      key,
+      name: jadeDisplayName(key, name),
+      plan: plan || prev?.plan || "",
+      items,
+      incomplete:items.length!==(windows||[]).length,
+      stamp: Date.parse(stamp),
+      value: items.length ? Math.max(...items.map(x=>x.value)) : null,
+    })
+  }
+  for (const p of providers) {
+    if (p.enabled === false || (!p.usageLimits && !["antigravity", "codex"].includes(p.driver))) continue
+    const l = p.usageLimits
+    if (p.driver === "dsh-acp" && !l?.windows?.length) continue
+    const name = p.displayName || ({codex:"Codex", antigravity:"Antigravity"})[p.driver] || p.driver
+    add(p.instanceId, name, l?.unavailable ? [] : l?.windows, l?.checkedAt, p.auth?.label || p.plan, "", "")
+  }
+  for (const s of sources) {
+    for (const a of s.accounts||[]) {
+      const l = a.usageLimits
+      if (l) add(s.id+":"+a.id, a.displayName || s.label, l.unavailable ? [] : l.windows, l.checkedAt, a.plan, s.label, a.displayName)
+    }
+    for (const a of s.quotaAccounts||[]) {
+      const mirror = s.id === "dsh-go"
+        ? ({"ag-codex":"codex","dsh-codex":"codex","cx-agy":"antigravity","dsh-agy":"antigravity","ag-dsh-go":"dsh-go","cx-dsh-go":"dsh-go","dsh-go":"dsh-go"})[a.id]
+        : null
+      const targetKey = mirror || s.id+":"+a.id
+      const ownedBySource = targetKey === s.id
+      if (mirror && mirror!=="dsh-go" && rows.has(mirror)) continue
+      add(targetKey, a.label || s.label, s.error ? [] : a.windows, s.checkedAt, a.plan, ownedBySource ? s.label : "", ownedBySource ? a.label : "")
+    }
+    if (s.id === "dsh-go" && !rows.has("dsh-go")) add("dsh-go", "DSH", [], s.checkedAt, "", s.label, "")
+    else if (s.error && !s.quotaAccounts?.length && s.id !== "dsh-go") add(s.id, s.label, [], s.checkedAt, "", s.label, "")
+  }
+  const order = {codex:1, antigravity:2, "dsh-go":3}
+  return [...rows].sort(([a],[b])=>(order[a]||4)-(order[b]||4)).map(([,r])=>r)
+}
+
+const JADE_CODEX_PATH = "M252.794 108.802C289.191 99.0484 326.265 110.305 351.148 135.135C385.113 126.072 422.85 134.862 449.492 161.505C476.136 188.149 484.925 225.888 475.862 259.85V259.854C500.696 284.735 511.95 321.81 502.198 358.207C492.447 394.602 464.161 421.084 430.215 430.217C421.083 464.162 394.603 492.448 358.206 502.199C321.812 511.951 284.734 500.693 259.852 475.864C225.887 484.927 188.15 476.137 161.507 449.495C134.864 422.851 126.073 385.111 135.136 351.149C110.304 326.266 99.0496 289.192 108.801 252.795C118.552 216.4 146.84 189.918 180.784 180.785C189.917 146.841 216.396 118.553 252.794 108.802ZM374.292 407.145C374.292 411.271 372.092 415.086 368.517 417.148L283.723 466.102C302.487 480.585 327.555 486.459 352.217 479.852C386.997 470.532 410.068 439.312 410.555 405.006V317.717C410.555 315.08 409.125 312.621 406.843 311.303L374.292 292.509V407.145ZM251.868 415.897C248.296 417.959 243.893 417.959 240.317 415.897L155.526 366.942C152.366 390.436 159.811 415.08 177.866 433.136H177.863C203.325 458.594 241.896 462.962 271.85 446.232L347.449 402.586C349.735 401.268 351.148 398.8 351.148 396.163V358.579L251.868 415.897ZM368.602 220.628C366.319 219.309 363.474 219.318 361.191 220.637L328.641 239.431L427.921 296.749C431.496 298.811 433.697 302.627 433.697 306.752V404.661C455.622 395.654 473.244 376.881 479.851 352.218C489.169 317.442 473.668 281.85 444.201 264.274L368.602 220.628ZM177.303 206.34C155.377 215.348 137.756 234.122 131.148 258.783C121.832 293.561 137.331 329.153 166.799 346.727L242.398 390.373C244.68 391.692 247.525 391.684 249.807 390.366L282.357 371.572L183.078 314.253C179.504 312.189 177.303 308.375 177.303 304.251V206.34ZM259.849 279.145V331.858L305.5 358.213L351.15 331.858V279.145L305.5 252.789L259.849 279.145ZM327.276 144.9C308.512 130.418 283.445 124.543 258.782 131.15C224.002 140.471 200.931 171.691 200.445 205.995V293.286C200.445 295.923 201.875 298.381 204.158 299.7L236.707 318.493V203.856C236.707 199.731 238.909 195.916 242.483 193.853L327.276 144.9ZM433.137 177.867C407.675 152.407 369.103 148.038 339.149 164.769L263.55 208.415C261.265 209.734 259.852 212.202 259.852 214.838V252.423L359.132 195.105C362.703 193.041 367.108 193.041 370.682 195.105L455.473 244.06C458.635 220.567 451.189 195.922 433.135 177.867H433.137Z"
+const JADE_AG_ARCH_PATH = "M12 1.4C15.1 1.4 17.6 7.5 19.7 14.1C20.9 17.8 22.1 20.1 23.0 21.3C23.6 22.1 22.9 23.0 21.8 22.6C19.6 21.8 18.0 19.4 16.4 16.6C15.1 14.3 13.7 12.7 12 12.7C10.3 12.7 8.9 14.3 7.6 16.6C6.0 19.4 4.4 21.8 2.2 22.6C1.1 23.0 0.4 22.1 1.0 21.3C1.9 20.1 3.1 17.8 4.3 14.1C6.4 7.5 8.9 1.4 12 1.4Z"
+const JADE_DEEPSEEK_PATH = "M23.748 4.482c-.254-.124-.364.113-.512.234-.051.039-.094.09-.137.136-.372.397-.806.657-1.373.626-.829-.046-1.537.214-2.163.848-.133-.782-.575-1.248-1.247-1.548-.352-.156-.708-.311-.955-.65-.172-.241-.219-.51-.305-.774-.055-.16-.11-.323-.293-.35-.2-.031-.278.136-.356.276-.313.572-.434 1.202-.422 1.84.027 1.436.633 2.58 1.838 3.393.137.093.172.187.129.323-.082.28-.18.552-.266.833-.055.179-.137.217-.329.14a5.526 5.526 0 0 1-1.736-1.18c-.857-.828-1.631-1.742-2.597-2.458a11.365 11.365 0 0 0-.689-.471c-.985-.957.13-1.743.388-1.836.27-.098.093-.432-.779-.428-.872.004-1.67.295-2.687.684a3.055 3.055 0 0 1-.465.137 9.597 9.597 0 0 0-2.883-.102c-1.885.21-3.39 1.102-4.497 2.623C.082 8.606-.231 10.684.152 12.85c.403 2.284 1.569 4.175 3.36 5.653 1.858 1.533 3.997 2.284 6.438 2.14 1.482-.085 3.133-.284 4.994-1.86.47.234.962.327 1.78.397.63.059 1.236-.03 1.705-.128.735-.156.684-.837.419-.961-2.155-1.004-1.682-.595-2.113-.926 1.096-1.296 2.746-2.642 3.392-7.003.05-.347.007-.565 0-.845-.004-.17.035-.237.23-.256a4.173 4.173 0 0 0 1.545-.475c1.396-.763 1.96-2.015 2.093-3.517.02-.23-.004-.467-.247-.588zM11.581 18c-2.089-1.642-3.102-2.183-3.52-2.16-.392.024-.321.471-.235.763.09.288.207.486.371.739.114.167.192.416-.113.603-.673.416-1.842-.14-1.897-.167-1.361-.802-2.5-1.86-3.301-3.307-.774-1.393-1.224-2.887-1.298-4.482-.02-.386.093-.522.477-.592a4.696 4.696 0 0 1 1.529-.039c2.132.312 3.946 1.265 5.468 2.774.868.86 1.525 1.887 2.202 2.891.72 1.066 1.494 2.082 2.48 2.914.348.292.625.514.891.677-.802.09-2.14.11-3.054-.614m1-6.44a.306.306 0 0 1 .415-.287.302.302 0 0 1 .2.288.306.306 0 0 1-.31.307.303.303 0 0 1-.304-.308zm3.11 1.596c-.2.081-.399.151-.59.16a1.245 1.245 0 0 1-.798-.254c-.274-.23-.47-.358-.552-.758a1.73 1.73 0 0 1 .016-.588c.07-.327-.008-.537-.239-.727-.187-.156-.426-.199-.688-.199a.559.559 0 0 1-.254-.078.253.253 0 0 1-.247-.311c.035-.164.156-.255.309-.278.411-.063.829.117 1.189.344.426.27.87.525 1.349.721.282.113.435.39.356.686-.066.248-.25.438-.485.535z"
+
+function jadeMount(host, refresh, usage, opts={}) {
+  const doc = host.ownerDocument, win = doc.defaultView
+  const root = host.shadowRoot || host.attachShadow({mode:"open"})
+  root.replaceChildren()
+  const persist = opts.persist !== false
+  const store = {
+    get(k) {
+      if (!persist) return null
+      try { return win.localStorage.getItem(k) } catch { return null }
+    },
+    set(k, v) {
+      if (!persist) return
+      try { win.localStorage.setItem(k, v) } catch {}
+    },
+  }
+  const ns = "http://www.w3.org/2000/svg"
+  const agUid = "jadeAg" + (jadeMount._seq = (jadeMount._seq || 0) + 1)
+  let iconCounter = 0
+
+  function node(parent, tag, cls, text) {
+    const el = doc.createElement(tag)
+    if (cls) el.className = cls
+    if (text != null) el.textContent = text
+    parent.append(el)
+    return el
+  }
+  function svgEl(tag, attrs={}) {
+    const el = doc.createElementNS(ns, tag)
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v))
+    return el
+  }
+  function svgPaths(parent, cls, paths, size=13, strokeW=1.8) {
+    const svg = svgEl("svg", {viewBox:"0 0 24 24", width:size, height:size, fill:"none", stroke:"currentColor", "stroke-width":strokeW, "stroke-linecap":"round", "stroke-linejoin":"round", "aria-hidden":"true", class:cls})
+    for (const d of paths) svg.append(svgEl("path", {d}))
+    parent.append(svg)
+    return svg
+  }
+  function radialGlow(defs, id, cx, cy, r, stops) {
+    const g = svgEl("radialGradient", {id, cx, cy, r})
+    for (const [offset, color, opacity] of stops) {
+      const s = svgEl("stop", {offset, "stop-color":color, "stop-opacity":opacity})
+      g.append(s)
+    }
+    defs.append(g)
+  }
+  function jadeIcon(parent, key, name) {
+    const box = node(parent, "span", "icon-box")
+    box.setAttribute("aria-hidden", "true")
+    const kind = key === "codex" || name === "Codex" ? "codex"
+      : key === "antigravity" || name === "Antigravity" ? "antigravity"
+      : key === "dsh-go" || name === "DSH" ? "dsh-go"
+      : "other"
+    if (kind === "codex") {
+      const svg = svgEl("svg", {viewBox:"100 100 411 411", width:14, height:14, fill:"currentColor", class:"brand-svg"})
+      svg.append(svgEl("path", {d:JADE_CODEX_PATH, "fill-rule":"evenodd", "clip-rule":"evenodd"}))
+      box.append(svg)
+    } else if (kind === "antigravity") {
+      const baseId = agUid + "_" + (++iconCounter)
+      const clipId = baseId + "c"
+      const gGreen = baseId + "g"
+      const gApex = baseId + "a"
+      const gRed = baseId + "r"
+      const svg = svgEl("svg", {viewBox:"0 0 24 24", width:14, height:14, fill:"none", class:"brand-svg"})
+      const defs = svgEl("defs")
+      const cp = svgEl("clipPath", {id:clipId})
+      cp.append(svgEl("path", {d:JADE_AG_ARCH_PATH}))
+      defs.append(cp)
+      radialGlow(defs, gGreen, "26%", "38%", "44%", [["0%","#34A853","1"],["42%","#34A853","0.92"],["100%","#34A853","0"]])
+      radialGlow(defs, gApex, "48%", "8%", "42%", [["0%","#FF981A","1"],["48%","#FBBC05","0.92"],["100%","#FBBC05","0"]])
+      radialGlow(defs, gRed, "72%", "30%", "42%", [["0%","#EA4335","1"],["42%","#F05444","0.92"],["100%","#EA4335","0"]])
+      svg.append(defs)
+      const grp = svgEl("g", {"clip-path":`url(#${clipId})`})
+      grp.append(svgEl("rect", {x:0, y:0, width:24, height:24, fill:"#2F86FF"}))
+      grp.append(svgEl("rect", {x:0, y:0, width:24, height:24, fill:`url(#${gGreen})`}))
+      grp.append(svgEl("rect", {x:0, y:0, width:24, height:24, fill:`url(#${gApex})`}))
+      grp.append(svgEl("rect", {x:0, y:0, width:24, height:24, fill:`url(#${gRed})`}))
+      svg.append(grp)
+      box.append(svg)
+    } else if (kind === "dsh-go") {
+      const svg = svgEl("svg", {viewBox:"0 0 24 24", width:15, height:15, fill:"none", class:"brand-svg"})
+      svg.append(svgEl("path", {d:JADE_DEEPSEEK_PATH, fill:"var(--dsh-icon)"}))
+      box.append(svg)
+    } else {
+      const svg = svgEl("svg", {viewBox:"0 0 24 24", width:13, height:13, fill:"currentColor", class:"brand-svg"})
+      svg.append(svgEl("path", {d:"M12 2.5 14.8 9.2 21.5 12 14.8 14.8 12 21.5 9.2 14.8 2.5 12 9.2 9.2Z"}))
+      box.append(svg)
+    }
+    return box
+  }
+
+  node(root, "style", "", `
+    :host{
+      display:block;box-sizing:border-box;width:100%;min-width:0;
+      padding:8px 0 0;margin-top:6px;border-top:1px solid var(--edge-soft);
+      container-type:inline-size;font-family:inherit;font-variant-numeric:tabular-nums;
+      --fg:#2c2924;--sub:#686058;--muted:#7a7269;
+      --edge-soft:rgba(23,19,10,0.08);
+      --bar-bg:rgba(23,19,10,0.036);
+      --bar-edge:rgba(23,19,10,0.065);
+      --track:rgba(23,19,10,0.105);
+      --track-inset:rgba(23,19,10,0.08);
+      --item-hover:rgba(23,19,10,0.05);
+      --item-active:rgba(23,19,10,0.08);
+      --group-active:rgba(23,19,10,0.036);
+      --warn-fg:#8a4f00;--hot-fg:#a11f30;
+      --btn-hover:rgba(23,19,10,0.09);
+      --btn-active:rgba(23,19,10,0.12);
+      --usage-bg:rgba(23,19,10,0.055);--usage-hover:rgba(23,19,10,0.105);--usage-fg:#2c2924;
+      --bar-codex:#2c2924;--bar-ag:linear-gradient(90deg,#3186ff 0%,#34a853 100%);--bar-dsh:#4d6bfe;--bar-other:#24b45c;
+      --line-codex:#2c2924;--line-ag:#1d9c87;--line-dsh:#4d6bfe;--line-other:#24b45c;
+      --tone-warn:#d8890e;--tone-hot:#e04250;--tone-zero:rgba(23,19,10,0.22);
+      --dsh-icon:#4d6bfe;--accent-check:#4d6bfe;--focus:rgba(77,107,254,0.50);
+      --seg-bg:rgba(23,19,10,0.055);--seg-on:#ffffff;--seg-edge:rgba(23,19,10,0.08);--mode-on:rgba(23,19,10,0.095);
+    }
+    :host([night]){
+      --fg:#f4f3f8;--sub:#b4b1be;--muted:#9895a3;
+      --edge-soft:rgba(255,255,255,0.085);
+      --bar-bg:rgba(255,255,255,0.045);
+      --bar-edge:rgba(255,255,255,0.08);
+      --track:rgba(255,255,255,0.13);
+      --track-inset:rgba(0,0,0,0.32);
+      --item-hover:rgba(255,255,255,0.065);
+      --item-active:rgba(255,255,255,0.11);
+      --group-active:rgba(255,255,255,0.048);
+      --warn-fg:#ffd07a;--hot-fg:#ffb3b8;
+      --btn-hover:rgba(255,255,255,0.12);
+      --btn-active:rgba(255,255,255,0.16);
+      --usage-bg:rgba(255,255,255,0.085);--usage-hover:rgba(255,255,255,0.145);--usage-fg:#f4f3f8;
+      --bar-codex:#e4e2ec;--bar-ag:linear-gradient(90deg,#4da3ff 0%,#3ddc84 100%);--bar-dsh:#758eff;--bar-other:#35d171;
+      --line-codex:#e4e2ec;--line-ag:#55d6ae;--line-dsh:#8ea2ff;--line-other:#4fe08a;
+      --tone-warn:#efaf43;--tone-hot:#ff6976;--tone-zero:rgba(255,255,255,0.24);
+      --dsh-icon:#758eff;--accent-check:#758eff;--focus:rgba(117,142,255,0.55);
+      --seg-bg:rgba(255,255,255,0.085);--seg-on:rgba(255,255,255,0.16);--seg-edge:rgba(255,255,255,0.08);--mode-on:rgba(255,255,255,0.135);
+    }
+    *,*::before,*::after{box-sizing:border-box;font-variant-numeric:tabular-nums;-webkit-app-region:no-drag}
+    :where(button,input){font-family:inherit;color:inherit}
+    button{cursor:pointer;border:0;background:transparent;padding:0}
+    button:focus-visible,input:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+    button:disabled{opacity:0.55;cursor:default}
+
+    .shell{width:100%;min-width:0;color:var(--fg)}
+
+    .bar{
+      display:grid;grid-template-columns:repeat(var(--cols,3),minmax(0,1fr)) 20px;
+      align-items:stretch;gap:3px;width:100%;padding:4px;
+      border-radius:10px;background:var(--bar-bg);border:1px solid var(--bar-edge);
+    }
+    .bar.empty{grid-template-columns:minmax(0,1fr) 20px}
+    .item{
+      display:flex;flex-direction:column;align-items:center;justify-content:center;
+      width:100%;height:100%;min-width:0;min-height:46px;padding:3px 2px;border-radius:7px;
+      transition:background 120ms cubic-bezier(0.22,1,0.36,1);
+    }
+    .shell[data-open="true"] .bar{background:transparent;border-color:transparent}
+    .shell[data-open="true"] :is(.name,.mini-bar){display:none}
+    .item:hover{background:var(--item-hover)}
+    .item.active{background:var(--item-active)}
+    .item-top{display:flex;align-items:center;justify-content:center;gap:4px;height:16px}
+    .gauge{display:contents}
+    .mini-bar{width:34px;height:3px;border-radius:4px;margin-top:3px;background:var(--track);overflow:hidden}
+    .mini-fill{display:block;height:100%;background:var(--tone);border-radius:inherit;width:0}
+    .mini-fill.nonzero{width:max(4px,calc(var(--level)*1%))}
+    .shell[data-open="true"] .item{min-height:30px;padding:0}
+    .shell[data-open="true"] .item-top{height:30px;gap:5px}
+    .shell[data-open="true"] .gauge{
+      width:24px;height:24px;display:grid;place-items:center;
+      position:relative;border-radius:50%;flex:none;animation:jadeRingIn 180ms ease-out
+    }
+    @keyframes jadeRingIn{from{transform:scale(.85);opacity:.65}to{transform:scale(1);opacity:1}}
+    .shell[data-open="true"] .gauge::before,.shell[data-open="true"] .gauge::after{
+      content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none
+    }
+    .gauge::before{background:conic-gradient(var(--ink) var(--progress),var(--track) 0);mask:radial-gradient(closest-side,transparent 77%,black 82%)}
+    .gauge::after{box-shadow:0 0 0 2px var(--ink);opacity:0}
+    .shell[data-open="true"] .gauge.alert::after{animation:jadePulse 3.6s ease-in-out infinite}
+    @keyframes jadePulse{0%,100%{opacity:.04;transform:scale(.98)}50%{opacity:.23;transform:scale(1.07)}}
+    .item:is(:hover,:focus-visible) .gauge{transform:translateY(-1px)}
+    .gauge,.item{transition:transform 140ms ease,background 140ms ease}
+    .item:active{transform:scale(.96)}
+    .icon-box{
+      display:inline-flex;align-items:center;justify-content:center;
+      width:14px;height:14px;flex:none;color:var(--fg);
+    }
+    .brand-svg{display:block;flex:none}
+    .pct{font-size:12px;font-weight:700;line-height:1;color:var(--fg);white-space:nowrap}
+    .pct.zero,.pct.none{color:var(--muted);font-weight:600}
+    .pct.warn{color:var(--warn-fg)}
+    .pct.hot{color:var(--hot-fg)}
+    .name{
+      height:15px;line-height:15px;margin-top:2px;font-size:10.5px;font-weight:500;
+      letter-spacing:-0.01em;color:var(--sub);max-width:100%;
+      overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+    }
+    .empty-btn{
+      display:flex;align-items:center;justify-content:flex-start;gap:6px;
+      padding:6px 8px;min-height:46px;border-radius:7px;font-size:11.5px;color:var(--sub);
+      min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+    }
+
+    .empty-btn:hover{background:var(--item-hover)}
+    .chev-btn{
+      display:flex;align-items:center;justify-content:center;align-self:stretch;
+      width:20px;height:100%;border-radius:6px;color:var(--sub);
+      transition:background 120ms cubic-bezier(0.22,1,0.36,1),color 120ms cubic-bezier(0.22,1,0.36,1);
+    }
+    .chev-btn:hover{background:var(--item-hover);color:var(--fg)}
+    .chev-icon{transition:transform 160ms cubic-bezier(0.22,1,0.36,1)}
+    .shell[data-open="true"] .chev-icon{transform:rotate(180deg)}
+
+    .drawer{
+      padding:6px 0 2px;font-size:12px;line-height:1.35;
+      transform-origin:top center;
+      animation:jadeIn 160ms cubic-bezier(0.22,1,0.36,1);
+    }
+    .drawer[hidden]{display:none}
+    @keyframes jadeIn{
+      from{opacity:0;transform:translateY(-3px)}
+      to{opacity:1;transform:translateY(0)}
+    }
+
+    .groups{display:grid;grid-template-columns:fit-content(60px) minmax(0,1fr) max-content max-content;gap:2px 7px}
+    .groups > *,.group > *{grid-column:1/-1}
+    .groups .group,.groups .line{display:grid;grid-template-columns:subgrid}
+    .groups .line{column-gap:inherit}
+    .groups .group{row-gap:0;column-gap:inherit}
+    section.group{
+      padding:6px 6px;border-radius:8px;
+      transition:background 140ms cubic-bezier(0.22,1,0.36,1);
+    }
+    section.group.selected{background:var(--group-active)}
+    .group-sep{height:1px;background:var(--edge-soft);margin:2px 6px}
+    .group-head{display:flex;align-items:center;gap:6px;height:22px;min-width:0;margin-bottom:3px}
+    .group-name{
+      font-size:12px;font-weight:700;line-height:1.3;color:var(--fg);
+      overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:none;
+    }
+    .plan{
+      font-size:11px;font-weight:400;line-height:1.3;color:var(--muted);opacity:0.85;
+      overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;
+    }
+    .badge{font-size:10.5px;color:var(--muted);white-space:nowrap;flex:none;margin-left:auto}
+    .stale-dot{
+      margin-left:auto;width:6px;height:6px;border-radius:50%;
+      background:var(--tone-warn);opacity:0.75;flex:none;
+    }
+    .group-empty{font-size:11px;color:var(--muted);height:22px;display:flex;align-items:center;padding-left:20px}
+
+    .line{
+      display:grid;
+      align-items:center;gap:5px;height:22px;margin:2px -4px 0;padding:0 4px;
+      border-radius:6px;min-width:0;
+      transition:background 120ms cubic-bezier(0.22,1,0.36,1);
+    }
+    .line:hover{background:var(--item-hover)}
+    .label{
+      font-size:11px;font-weight:500;line-height:1;color:var(--sub);white-space:nowrap;
+      overflow:hidden;text-overflow:ellipsis;
+    }
+    .track{
+      height:5px;border-radius:999px;background:var(--track);
+      box-shadow:inset 0 0.5px 1px var(--track-inset);
+      overflow:hidden;min-width:0;
+    }
+    .fill{
+      height:100%;border-radius:999px;background:var(--tone);
+      width:0;max-width:100%;
+      transition:width 220ms cubic-bezier(0.22,1,0.36,1);
+    }
+    .fill.nonzero{width:max(8px,calc(var(--level) * 1%))}
+    .val{
+      font-size:11.5px;font-weight:700;line-height:1;color:var(--fg);
+      text-align:right;white-space:nowrap;
+    }
+    .val.zero,.val.none{color:var(--muted);font-weight:600}
+    .val.warn{color:var(--warn-fg)}
+    .val.hot{color:var(--hot-fg)}
+    .stamp{
+      font-size:10.5px;line-height:1;color:var(--muted);opacity:0.86;text-align:right;white-space:nowrap;
+      overflow:hidden;text-overflow:ellipsis;
+    }
+
+    .settings{display:flex;flex-direction:column;gap:4px;padding:2px 0}
+    .opt{
+      display:flex;align-items:center;justify-content:space-between;gap:8px;height:28px;
+      font-size:12px;color:var(--fg);padding:0 6px;border-radius:8px;cursor:pointer;
+      transition:background 120ms cubic-bezier(0.22,1,0.36,1);
+    }
+    .opt:hover{background:var(--item-hover)}
+    .opt-left{display:inline-flex;align-items:center;gap:6px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .opt input{accent-color:var(--accent-check);width:14px;height:14px;margin:0;cursor:pointer;flex:none}
+    .opt-sep{height:1px;background:var(--edge-soft);margin:2px 6px}
+
+    .empty-msg{margin:4px 0;padding:8px 4px;text-align:center;font-size:11.5px;color:var(--muted)}
+
+    footer{
+      display:flex;align-items:center;justify-content:space-between;gap:6px;
+      margin-top:8px;padding:8px 6px 0;border-top:1px solid var(--edge-soft);min-width:0;
+    }
+    .meta{
+      font-size:10.5px;color:var(--muted);opacity:0.88;white-space:nowrap;
+      overflow:hidden;text-overflow:ellipsis;min-width:0;
+    }
+    .actions{display:flex;align-items:center;gap:4px;flex:none}
+    .icon-act{
+      display:inline-flex;align-items:center;justify-content:center;
+      width:22px;height:22px;border-radius:99px;color:var(--sub);background:transparent;
+      transition:background 120ms cubic-bezier(0.22,1,0.36,1),color 120ms cubic-bezier(0.22,1,0.36,1);
+    }
+    .icon-act:hover{background:var(--btn-hover);color:var(--fg)}
+    .icon-act.active{background:var(--btn-active);color:var(--fg)}
+    .icon-act.error{color:var(--tone-hot)}
+    .icon-act.spin svg{animation:jadeSpin 700ms linear infinite}
+    @keyframes jadeSpin{to{transform:rotate(360deg)}}
+    .act{
+      display:inline-flex;align-items:center;justify-content:center;gap:4px;
+      height:22px;padding:0 9px;border-radius:99px;font-size:11px;font-weight:600;
+      color:var(--usage-fg);background:var(--usage-bg);white-space:nowrap;line-height:1;
+      transition:background 120ms cubic-bezier(0.22,1,0.36,1);
+    }
+    .act:hover{background:var(--usage-hover)}
+    .tools{display:flex;align-items:center;gap:6px;padding:3px 5px 6px;font-size:11px;min-width:0}
+    .seg{display:inline-flex;align-items:center;gap:1px;padding:2px;border-radius:7px;background:var(--seg-bg);flex:none}
+    .seg button{
+      height:18px;padding:0 7px;border-radius:5px;font-size:10.5px;font-weight:600;line-height:1;
+      color:var(--sub);white-space:nowrap;
+      transition:background 120ms cubic-bezier(0.22,1,0.36,1),color 120ms cubic-bezier(0.22,1,0.36,1),box-shadow 120ms cubic-bezier(0.22,1,0.36,1);
+    }
+    .seg button:hover{color:var(--fg)}
+    .seg button[aria-pressed=true]{background:var(--seg-on);color:var(--fg);box-shadow:0 0 0 1px var(--seg-edge)}
+    .modes{display:inline-flex;align-items:center;gap:2px;margin-left:auto;flex:none}
+    .tools .mode-btn{
+      display:inline-flex;align-items:center;gap:3px;height:22px;padding:0 7px;border-radius:6px;
+      color:var(--sub);font-size:10.5px;font-weight:500;line-height:1;white-space:nowrap;
+      transition:background 120ms cubic-bezier(0.22,1,0.36,1),color 120ms cubic-bezier(0.22,1,0.36,1);
+    }
+    .tools .mode-btn:hover{background:var(--btn-hover);color:var(--fg)}
+    .tools .mode-btn[aria-pressed=true]{background:var(--mode-on);color:var(--fg)}
+    .mode-btn svg{width:12px;height:12px;flex:none;opacity:0.85}
+    .note{font-size:11px;color:var(--sub);line-height:1.5;padding:5px 6px;overflow-wrap:anywhere}
+    .note.urgent{color:var(--hot-fg)}
+    .ranges{padding:2px 5px 6px}
+    .trend-head{display:flex;align-items:center;gap:6px;padding:0 6px 5px}
+    .trend-head .seg{flex:none}
+    .trend-caption{flex:1;min-width:0;font-size:10px;color:var(--muted);line-height:1.45;text-align:right}
+    .plot{display:block;width:100%;height:54px;color:var(--fg);margin-top:5px}
+    .series{margin:5px 6px 8px;padding:8px 9px 7px;border-radius:10px;background:var(--bar-bg);border:1px solid var(--bar-edge)}
+    .series-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
+    .series strong{font-size:11.5px;font-weight:600;display:inline-flex;align-items:center;gap:5px;min-width:0}
+    .series small{color:var(--muted);font-size:10px;white-space:nowrap;flex:none}
+    .series .note{padding:0;margin-top:4px;font-size:10px;color:var(--muted)}
+    .advice{
+      display:flex;align-items:flex-start;gap:8px;margin:3px 2px 8px;padding:9px 10px;
+      border-radius:10px;background:var(--bar-bg);border:1px solid var(--bar-edge);
+    }
+    .advice.warn{border-color:color-mix(in srgb,var(--tone-warn) 30%,transparent)}
+    .advice.hot{border-color:color-mix(in srgb,var(--tone-hot) 32%,transparent)}
+    .advice-icon{
+      width:22px;height:22px;border-radius:50%;display:grid;place-items:center;flex:none;
+      background:var(--usage-bg);color:var(--sub);
+    }
+    .advice.warn .advice-icon{color:var(--warn-fg)}
+    .advice.hot .advice-icon{color:var(--hot-fg)}
+    .advice-body{min-width:0;flex:1}
+    .advice-title{font-size:12px;font-weight:700;line-height:1.35;color:var(--fg)}
+    .advice-text{font-size:11px;line-height:1.5;color:var(--sub);margin-top:2px;overflow-wrap:anywhere}
+    .advice .note{padding:0;margin-top:3px;font-size:10px;color:var(--muted);line-height:1.45}
+    .empty-insight{display:flex;flex-direction:column;align-items:center;gap:4px;padding:14px 8px;color:var(--muted);font-size:11px;text-align:center}
+    .val{cursor:pointer;border-radius:4px}
+    .val:hover{background:var(--btn-hover)}
+    .refresh-btn.done{color:#21966b}
+    .bar .item-top{white-space:nowrap}
+    .line .label{white-space:normal;overflow-wrap:anywhere;line-height:1.15}
+    .line{min-height:22px;height:auto}
+    .group-head{height:auto;min-height:22px;flex-wrap:wrap}
+    .group-name,.plan{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+    .item .name{height:auto;min-height:15px;white-space:normal;overflow-wrap:anywhere}
+    .shell.remaining .pct.wide{font-size:10px}
+
+    @container (max-width: 242px){
+      section.group{padding:5px 6px}
+      .groups{column-gap:5px}
+      .bar{grid-template-columns:repeat(var(--cols,3),minmax(0,1fr)) 16px;gap:1px;padding-inline:1px}
+      .chev-btn{width:16px}
+      .item{padding-inline:0}
+      .item-top,.shell[data-open="true"] .item-top{gap:2px}
+      .pct.wide{font-size:10px}
+      .pct{font-size:11px}
+      .name{font-size:10px}
+      .val{font-size:11px}
+      .stamp{font-size:10px}
+    }
+    @container(max-width:205px){
+      .shell[data-open="true"] .gauge{width:21px;height:21px}
+      .shell[data-open="true"] .pct{font-size:10px}
+    }
+    @container(max-width:185px){
+      .bar:not(.empty){grid-template-columns:repeat(var(--cols,3),minmax(0,1fr))}
+      .bar .chev-btn{grid-column:1/-1;width:100%;height:16px}
+    }
+    @media (prefers-reduced-motion: reduce){
+      *,*::before,*::after{animation:none!important;transition:none!important}
+    }
+  `)
+
+  const shell = node(root, "div", "shell")
+  const bar = node(shell, "div", "bar")
+  bar.setAttribute("role", "region")
+  bar.setAttribute("aria-label", "额度摘要")
+  const drawer = node(shell, "div", "drawer")
+  const body = node(drawer, "div", "body")
+  const foot = node(drawer, "footer", "")
+  const meta = node(foot, "span", "meta")
+  const actions = node(foot, "div", "actions")
+  const reload = node(actions, "button", "icon-act refresh-btn")
+  reload.type = "button"
+  reload.title = "刷新"
+  reload.setAttribute("aria-label", "刷新额度")
+  svgPaths(reload, "", ["M21 12a9 9 0 1 1-2.64-6.36", "M21 3v6h-6"], 13, 1.8)
+  const prefs = node(actions, "button", "icon-act prefs-btn")
+  prefs.type = "button"
+  prefs.title = "设置"
+  prefs.setAttribute("aria-label", "设置")
+  svgPaths(prefs, "", ["M4 6h16", "M4 12h16", "M4 18h16", "M9 4v4", "M15 10v4", "M10 16v4"], 13, 1.8)
+  const more = node(actions, "button", "act primary")
+  more.type = "button"
+  more.title = "查看完整用量与费用"
+  svgPaths(more, "", ["M4 6h16", "M4 12h16", "M4 18h10"], 11, 1.8)
+  node(more, "span", "", "明细")
+
+  const hiddenKey = "t3.jadeQuota.hidden.v1"
+  const hideZeroKey = "t3.jadeQuota.hideZero.v2"
+  const openKey = "t3.jadeQuota.open.v2"
+
+  let hidden = []
+  try {
+    const a = JSON.parse(store.get(hiddenKey))
+    if (Array.isArray(a)) hidden = a.map(x => jadeDisplayName("", x))
+  } catch {}
+  let hideZero = store.get(hideZeroKey) !== "0"
+  let open = typeof opts.open === "boolean" ? opts.open : store.get(openKey) === "1"
+  let settings = false
+  let extra = "", hours = 24, remaining = store.get("jade.remaining")==="1"
+  const histKey = "jade.history.v1."+(opts.scope||"local")
+  const lastGoodKey = "jade.lastGood.v1."+(opts.scope||"local")
+  const health = node(drawer,"div","note")
+  health.setAttribute("role","status")
+  health.hidden=true
+  let okTimer
+  const stale = r => r.cached||!Number.isFinite(r.stamp)||Date.now()-r.stamp>3600000||r.items.some(w=>w.reset<=Date.now())||r.incomplete
+  const peak = r => r.items.find(w=>w.value===r.value)
+  function countdown(reset){
+    if(!Number.isFinite(reset))return "未提供重置时间"
+    const min=Math.ceil((reset-Date.now())/60000)
+    if(min<=0)return "待刷新"
+    return "距重置 "+(min>=1440?Math.floor(min/1440)+"天 ":"")+Math.floor(min%1440/60)+"小时 "+min%60+"分"
+  }
+  function readSamples(){
+    try{
+      const h=JSON.parse(store.get(histKey)||"[]")
+      if(Array.isArray(h))return h.filter(p=>Array.isArray(p)&&p[0]>=Date.now()-604800000&&Array.isArray(p[1]))
+    }catch{}
+    return []
+  }
+  function rememberRows(fresh){
+    let cache={}
+    try{
+      const parsed=JSON.parse(store.get(lastGoodKey)||"{}")
+      if(parsed&&typeof parsed==="object"&&!Array.isArray(parsed))cache=parsed
+    }catch{}
+    const now=Date.now()
+    let changed=false
+    for(const r of fresh){
+      if(r.cached||r.incomplete||!r.items.length)continue
+      if(!Number.isFinite(r.stamp)||now-r.stamp>3600000)continue
+      cache[r.key]={name:r.name,plan:r.plan,value:r.value,stamp:r.stamp,items:r.items}
+      changed=true
+    }
+    for(const k of Object.keys(cache)){
+      const c=cache[k]
+      if(!c||!Array.isArray(c.items)||!c.items.length||!Number.isFinite(c.stamp)||now-c.stamp>86400000){
+        delete cache[k]
+        changed=true
+      }
+    }
+    if(changed){try{store.set(lastGoodKey,JSON.stringify(cache))}catch{}}
+    return cache
+  }
+  function restoreRows(fresh,cache){
+    const now=Date.now()
+    return fresh.map(r=>{
+      if(r.items.length)return r
+      const c=cache[r.key]
+      if(!c||!Array.isArray(c.items)||!c.items.length||!Number.isFinite(c.stamp)||now-c.stamp>86400000)return r
+      const items=c.items.map(w=>({...w,reset:Number.isFinite(w.reset)?w.reset:NaN}))
+      return {...r,items,value:items.length?Math.max(...items.map(x=>x.value)):null,plan:r.plan||c.plan||"",stamp:c.stamp,cached:true}
+    })
+  }
+  function sample(){
+    const now=Date.now(),h=readSamples()
+    const vals=rows.filter(r=>r.items.length&&!stale(r)).map(r=>[r.key,r.value,r.stamp])
+    if(!vals.length||JSON.stringify(vals)===JSON.stringify(h.at(-1)?.[1]))return
+    if(Math.floor(h.at(-1)?.[0]/600000)===Math.floor(now/600000))h.pop()
+    h.push([now,vals])
+    store.set(histKey,JSON.stringify(h.slice(-1009)))
+  }
+  function flip(){
+    remaining=!remaining
+    store.set("jade.remaining",remaining?"1":"0")
+    renderBar()
+    details()
+  }
+  function accessible(r){
+    const w=peak(r)
+    const note = r.cached ? " · 显示上次成功读数" : stale(r) ? " · 需刷新" : ""
+    return r.name+(r.plan?" · "+r.plan:"")+(w?" · "+w.fullLabel+" · 已用 "+pct(w.value)+" · 剩余 "+pct(100-w.value)+" · "+countdown(w.reset):" · 暂不可用")+note
+  }
+  function adviceData(){
+    const fresh=rows.filter(r=>r.items.length&&!stale(r)).sort((a,b)=>a.value-b.value)
+    if(!fresh.length)return {tone:"",title:"暂无新鲜数据",text:"数据缺失、过期或正在刷新，请稍后再查看调度建议。"}
+    const first=fresh[0],last=fresh.at(-1)
+    const w=peak(first)
+    if(first.value>=90)return {tone:"hot",title:"建议等待重置",text:"可用来源均已接近上限，暂时没有更宽裕的选择。"}
+    const detail=w?"（"+w.label+"还剩 "+pct(100-w.value)+"）":""
+    const text="按额度优先考虑 "+first.name+detail+"，最紧张周期已用 "+pct(first.value)+"。"
+    if(last.value>=70)return {tone:"warn",title:"优先使用 "+first.name,text:last.name+" 已用 "+pct(last.value)+"。"+text}
+    return {tone:"",title:"优先使用 "+first.name,text}
+  }
+  function advice(){
+    const a=adviceData()
+    const box=node(body,"div","advice"+(a.tone?" "+a.tone:""))
+    const ic=node(box,"span","advice-icon")
+    svgPaths(ic,"",["M12 3v2","M5.6 5.6 7 7","M18.4 5.6 17 7","M9 14a4 4 0 1 1 6 0c-.7.8-1 1.4-1 2H10c0-.6-.3-1.2-1-2Z","M10 19h4"],13,1.7)
+    const content=node(box,"div","advice-body")
+    node(content,"div","advice-title",a.title)
+    node(content,"div","advice-text note",a.text)
+    node(content,"div","note disclaimer","仅供参考，不会自动切换模型或账号")
+  }
+  function trends(){
+    const head=node(body,"div","trend-head")
+    const controls=node(head,"div","seg ranges")
+    controls.setAttribute("role","group")
+    controls.setAttribute("aria-label","趋势时间范围")
+    for(const [n,label] of [[24,"24 小时"],[168,"7 天"]]){
+      const btn=node(controls,"button","",label)
+      btn.type="button"
+      btn.setAttribute("aria-pressed",String(hours===n))
+      btn.onclick=()=>{hours=n;details()}
+    }
+    node(head,"span","trend-caption","仅面板打开时采样")
+    const start=Date.now()-hours*3600000
+    const samples=readSamples().filter(p=>p[0]>=start)
+    for(const r of rows){
+      const points=[]
+      for(const [t,vals] of samples){
+        const point=vals.find(x=>x?.[0]===r.key)
+        if(point&&Number.isFinite(point[1]))points.push([t,point[1]])
+      }
+      const div=node(body,"div","series")
+      const title=node(div,"div","series-head")
+      const name=node(title,"strong","")
+      jadeIcon(name,r.key,r.name)
+      node(name,"span","",r.name)
+      node(title,"small","",points.length+" 个样本")
+      if(points.length<2){
+        node(div,"div","note",points.length?"等待更多采样":"暂无采样，面板加载超过 1 分钟后会出现曲线")
+        continue
+      }
+      const svg=svgEl("svg",{class:"plot",viewBox:"0 0 240 54",preserveAspectRatio:"none",role:"img","aria-label":r.name+" 已用趋势"})
+      div.append(svg)
+      const color=lineColor(r)
+      for(const y of [4,26,48])svg.append(svgEl("path",{d:"M0 "+y+"H240",stroke:"var(--edge-soft)","stroke-width":1}))
+      const defs=svgEl("defs")
+      const gid="jadeT"+agUid+"_"+(++iconCounter)
+      const grad=svgEl("linearGradient",{id:gid,x1:"0",y1:"0",x2:"0",y2:"1"})
+      grad.append(svgEl("stop",{offset:"0%","stop-color":color,"stop-opacity":"0.18"}))
+      grad.append(svgEl("stop",{offset:"100%","stop-color":color,"stop-opacity":"0"}))
+      defs.append(grad); svg.append(defs)
+      let prev,run=[],runs=[],dots=[]
+      for(const [t,p] of points){
+        const x=2+236*(t-start)/(hours*3600000),y=48-p*.44
+        if(prev&&t-prev.t<21600000&&p>=prev.p&&run.length)run.push([x,y])
+        else{if(run.length>1)runs.push(run);run=[[x,y]]}
+        dots.push([x,y,t,p])
+        prev={t,p}
+      }
+      if(run.length>1)runs.push(run)
+      for(const seg of runs){
+        const line=seg.map((q,i)=>(i?"L":"M")+q[0].toFixed(1)+" "+q[1].toFixed(1)).join(" ")
+        const area=line+" L"+seg.at(-1)[0].toFixed(1)+" 48 L"+seg[0][0].toFixed(1)+" 48 Z"
+        svg.append(svgEl("path",{d:area,fill:`url(#${gid})`,stroke:"none"}))
+        svg.append(svgEl("path",{d:line,stroke:color,"stroke-width":1.7,fill:"none","stroke-linejoin":"round","stroke-linecap":"round"}))
+      }
+      for(const [x,y,t,p] of dots){
+        const dot=svgEl("circle",{cx:x,cy:y,r:1.7,fill:color,stroke:"var(--bar-bg)","stroke-width":"0.8"})
+        const tip=svgEl("title",{}); tip.textContent=bjDate(t)+" · "+pct(p)
+        dot.append(tip);svg.append(dot)
+      }
+      const latest=points.at(-1)[1], peakV=Math.max(...points.map(x=>x[1]))
+      node(div,"div","note",bjDate(points[0][0])+" 起 · 峰值 "+pct(peakV)+" · 最新 "+pct(latest))
+    }
+  }
+  let rows = []
+  let selected = -1
+  const reduced = win.matchMedia("(prefers-reduced-motion: reduce)")
+  const levels = new Map()
+  shell.addEventListener("keydown", e => {
+    if(open && e.key === "Escape"){
+      e.stopPropagation()
+      setOpen(false)
+      bar.querySelector(".chev-btn")?.focus({preventScroll:true})
+    }
+  })
+
+  const toneVar = (v, key) => {
+    if (v == null || v === 0) return "var(--tone-zero)"
+    if (v >= 90) return "var(--tone-hot)"
+    if (v >= 70) return "var(--tone-warn)"
+    if (key === "codex") return "var(--bar-codex)"
+    if (key === "antigravity") return "var(--bar-ag)"
+    if (key === "dsh-go") return "var(--bar-dsh)"
+    return "var(--bar-other)"
+  }
+  const lineColor = r => r.key==="codex"?"var(--line-codex)":r.key==="antigravity"?"var(--line-ag)":r.key==="dsh-go"?"var(--line-dsh)":"var(--line-other)"
+  const pct = v => v === null || !Number.isFinite(v) ? "—" : v === 0 ? "0%" : v > 0 && v < 0.1 ? "<0.1%" : Number(v.toFixed(1)) + "%"
+  const display = v=>remaining&&v!=null?100-v:v
+  const levelClass = v => v >= 90 ? "hot" : v >= 70 ? "warn" : v === 0 ? "zero" : v == null ? "none" : ""
+  const isZeroPlaceholder = w => w.value === 0 && !Number.isFinite(w.reset)
+  const bjDate = t => new Date(t + 28800000).toISOString().slice(5, 16).replace("T", " ").replace("-", "/")
+  const bjTime = t => new Date(t + 28800000).toISOString().slice(11, 16)
+  function compactReset(reset) {
+    if (!Number.isFinite(reset)) return "—"
+    const now = Date.now()
+    if (reset <= now) return "待刷新"
+    const stamp = bjDate(reset)
+    const days = Math.floor((reset + 28800000) / 86400000) - Math.floor((now + 28800000) / 86400000)
+    if (days === 0) return stamp.slice(6)
+    if (days === 1) return "明 " + stamp.slice(6)
+    if (days >= 2 && days < 7) return "周" + "日一二三四五六"[new Date(reset + 28800000).getUTCDay()] + " " + stamp.slice(6)
+    return stamp.slice(0, 5)
+  }
+
+  function syncTheme() {
+    host.toggleAttribute("night", doc.documentElement.classList.contains("dark") || !!host.closest(".dark"))
+  }
+
+  function syncOpen() {
+    shell.dataset.open = String(open)
+    drawer.hidden = !open
+    const chev = bar.querySelector(".chev-btn")
+    if (chev) {
+      chev.setAttribute("aria-expanded", String(open))
+      chev.setAttribute("aria-label", open ? "收起额度" : "展开额度")
+      chev.title = open ? "收起额度" : "展开额度"
+    }
+    Array.from(bar.querySelectorAll(".item")).forEach(el => {
+      el.classList.toggle("active", open && Number(el.dataset.index) === selected)
+    })
+  }
+
+  function setOpen(next) {
+    const keyboard = root.activeElement?.matches(":focus-visible")
+    if(!next)extra=""
+    const before = shell.offsetHeight
+    open = Boolean(next)
+    store.set(openKey, open ? "1" : "0")
+    if (!open) {
+      settings = false
+      selected = -1
+    }
+    syncOpen()
+    if (open) details()
+    if(keyboard) bar.querySelector(".chev-btn")?.focus({preventScroll:true})
+    if(!reduced.matches && before!==shell.offsetHeight){
+      shell.getAnimations().forEach(a=>a.cancel())
+      shell.animate([{height:before+"px",overflow:"clip"},{height:shell.offsetHeight+"px",overflow:"clip"}],{duration:160,easing:"ease-out"})
+    }
+  }
+
+  function resetCheck(){win.clearTimeout(okTimer);reload.classList.remove("done");reload.querySelector(".checkmark")?.remove();reload.querySelector("svg").style.display=""}
+  reload.onclick = async () => {
+    resetCheck()
+    reload.disabled = true
+    reload.classList.remove("error")
+    reload.classList.add("spin")
+    try {
+      await refresh()
+      health.hidden=true
+      reload.title = "刷新"
+      reload.classList.add("done")
+      reload.querySelector("svg").style.display="none"
+      node(reload,"span","checkmark","✓")
+      okTimer=win.setTimeout(resetCheck,1300)
+    } catch {
+      reload.classList.add("error")
+      reload.title = "刷新失败，点击重试"
+      health.hidden=false;health.textContent=reload.title
+    } finally {
+      reload.classList.remove("spin")
+      reload.disabled = false
+    }
+  }
+  prefs.onclick = () => {
+    settings = !settings
+    details()
+  }
+  more.onclick = () => { usage() }
+
+  function details() {
+    body.replaceChildren()
+    prefs.classList.toggle("active", settings)
+    prefs.title = settings ? "返回" : "设置"
+    prefs.setAttribute("aria-label", settings ? "返回" : "设置")
+    const stamps = rows.map(r => r.stamp).filter(Number.isFinite)
+    if (stamps.length) {
+      const last = Math.max(...stamps)
+      meta.textContent = bjTime(last)
+      meta.title = "更新于 " + bjDate(last) + " 北京时间（共 " + rows.length + " 个来源）"
+    } else {
+      meta.textContent = rows.length ? rows.length + " 源" : "—"
+      meta.title = ""
+    }
+
+    if (settings) {
+      const wrap = node(body, "div", "settings")
+      function addOpt(labelText, checked, onChange, iconInfo) {
+        const lbl = node(wrap, "label", "opt")
+        const left = node(lbl, "span", "opt-left")
+        if (iconInfo) jadeIcon(left, iconInfo[0], iconInfo[1])
+        node(left, "span", "", labelText)
+        const inp = node(lbl, "input", "")
+        inp.type = "checkbox"
+        inp.checked = checked
+        inp.setAttribute("aria-label", labelText)
+        inp.onchange = () => onChange(inp.checked)
+      }
+      addOpt("折叠 0% 项", hideZero, v => {
+        hideZero = v
+        store.set(hideZeroKey, hideZero ? "1" : "0")
+      })
+      if (rows.length) {
+        node(wrap, "div", "opt-sep")
+        for (const r of rows) {
+          addOpt("横幅显示 " + r.name, !hidden.includes(r.name), v => {
+            hidden = v ? hidden.filter(x => x !== r.name) : [...new Set([...hidden, r.name])]
+            store.set(hiddenKey, JSON.stringify(hidden))
+            renderBar()
+          }, [r.key, r.name])
+        }
+      }
+      return
+    }
+
+    if (!rows.length) {
+      node(body, "p", "empty-msg", "额度暂不可用")
+      return
+    }
+
+    const tools=node(body,"div","tools")
+    const seg=node(tools,"div","seg")
+    seg.setAttribute("role","group")
+    seg.setAttribute("aria-label","显示已用或剩余")
+    for(const [mode,label,hint] of [["used","已用","按已用比例显示，预警也按已用"],["remaining","剩余","按剩余额度显示，预警仍按已用"]]){
+      const b=node(seg,"button","",label)
+      b.type="button"
+      b.title=hint
+      b.setAttribute("aria-pressed",String(remaining===(mode==="remaining")))
+      b.onclick=()=>{ if(remaining!==(mode==="remaining")) flip() }
+    }
+    const modes=node(tools,"div","modes")
+    for(const [key,label,icon,hint] of [
+      ["趋势","趋势",["M4 17l5-5 3 3 7-8","M16 7h4v4"],"查看 24 小时或 7 天消耗趋势"],
+      ["建议","建议",["M12 3v2","M5.6 5.6 7 7","M18.4 5.6 17 7","M9 14a4 4 0 1 1 6 0c-.7.8-1 1.4-1 2H10c0-.6-.3-1.2-1-2Z","M10 19h4"],"按额度给出参考建议，不会自动切换模型"],
+    ]){
+      const b=node(modes,"button","mode-btn")
+      b.type="button"
+      b.title=hint
+      svgPaths(b,"",icon,12,1.7)
+      node(b,"span","",label)
+      b.setAttribute("aria-pressed",String(extra===key))
+      b.onclick=()=>{extra=extra===key?"":key;details()}
+    }
+    if(extra==="趋势"){trends();return}
+    if(extra==="建议")advice()
+    for(const r of rows.filter(r=>r.value>=90&&!stale(r))){
+      node(body,"div","note urgent",r.name+" "+peak(r).label+" 仅剩 "+pct(100-r.value)+" · "+countdown(peak(r).reset))
+    }
+    const groups = node(body, "div", "groups")
+    for (const [index, r] of rows.entries()) {
+      if (index > 0) node(groups, "div", "group-sep")
+      const group = node(groups, "section", "group" + (selected === index ? " selected" : ""))
+      const head = node(group, "div", "group-head")
+      jadeIcon(head, r.key, r.name)
+      node(head, "span", "group-name", r.name)
+      if (r.plan) {
+        const pl = node(head, "span", "plan", r.plan)
+        pl.title = r.name + " · " + r.plan
+      }
+      if (!r.items.length) {
+        node(head, "span", "badge", "暂不可用")
+      } else if (stale(r)) {
+        const dot = node(head, "span", "stale-dot")
+        dot.title = r.cached ? "额度接口暂不可用，显示 " + bjTime(r.stamp) + " 的上次成功读数" : "数据缺失、过期或已跨重置时间，请刷新"
+        dot.setAttribute("aria-label", dot.title)
+      }
+
+      const activeItems = r.items.filter(w => !isZeroPlaceholder(w))
+      const visibleItems = hideZero && activeItems.length > 0 ? activeItems : r.items
+
+      if (!r.items.length) {
+        node(group, "div", "group-empty", "当前未返回额度数据")
+        continue
+      }
+
+      for (const w of visibleItems) {
+        const line = node(group, "div", "line")
+        const lbl = node(line, "span", "label", w.label)
+        lbl.title = w.fullLabel
+        const cls = levelClass(w.value)
+        const track = node(line, "div", "track")
+        const shown=display(w.value)
+        const fill = node(track, "div", "fill" + (shown > 0 ? " nonzero" : ""))
+        fill.style.setProperty("--level", String(shown))
+        fill.style.setProperty("--tone", toneVar(w.value, r.key))
+        const id = JSON.stringify([r.key,w.fullLabel,w.label])
+        const prev = levels.get(id)
+        levels.set(id,shown)
+        if(prev!=null && prev!==shown && !reduced.matches){
+          fill.animate([prev,shown].map(v=>({width:v>0?"max(8px,"+v+"%)":"0px"})),{duration:250,easing:"ease-out"})
+        }
+        const value=node(line, "button", "val" + (cls ? " " + cls : ""), pct(shown))
+        value.onclick=flip
+        value.title="切换已用和剩余"
+
+        const stamp = node(line, "span", "stamp", compactReset(w.reset))
+        if (Number.isFinite(w.reset)) {
+          const full = new Date(w.reset).toLocaleString("zh-CN", {timeZone:"Asia/Shanghai"}) + " 北京时间重置"
+          stamp.title = full+" · "+countdown(w.reset)
+          line.title = w.fullLabel + " · 已用 " + pct(w.value) + " · " + stamp.title
+        } else {
+          line.title = w.fullLabel + " · 已用 " + pct(w.value)
+        }
+      }
+    }
+  }
+
+  const previousPercent=new Map()
+  function renderBar() {
+    bar.replaceChildren()
+    shell.classList.toggle("remaining",remaining)
+    const visible = []
+    for (const [index, r] of rows.entries()) {
+      if (!hidden.includes(r.name)) visible.push([index, r])
+    }
+    if (visible.length) {
+      bar.classList.remove("empty")
+      bar.style.setProperty("--cols", String(Math.min(3,visible.length)))
+      for (const [index, r] of visible) {
+        const item = node(bar, "button", "item")
+        item.type = "button"
+        item.dataset.index = String(index)
+        const top = node(item, "span", "item-top")
+        const gauge = node(top,"span","gauge"+(r.value>=90?" alert":""))
+        gauge.style.setProperty("--progress",(display(r.value)||0)+"%")
+        gauge.style.setProperty("--ink",r.key==="antigravity" && r.value<70?"var(--line-ag)":toneVar(r.value,r.key))
+        jadeIcon(gauge, r.key, r.name)
+        const cls = levelClass(r.value)
+        const text=pct(display(r.value))
+        const number=node(top, "span", "pct" + (cls ? " " + cls : "") + (text.length>4?" wide":""),text)
+        const oldValue=previousPercent.get(r.key)
+        previousPercent.set(r.key,r.value)
+        if(oldValue!=null && r.value!=null && oldValue!==r.value && !reduced.matches){
+          number.animate([{opacity:.55,transform:"translateY(2px)"},{opacity:1,transform:"translateY(0)"}],{duration:220,easing:"ease-out"})
+        }
+        node(item, "span", "name", r.name)
+        const mini=node(item,"span","mini-bar")
+        const fill=node(mini,"span","mini-fill"+(display(r.value)>0?" nonzero":""))
+        fill.style.setProperty("--level",String(display(r.value)||0))
+        fill.style.setProperty("--tone",toneVar(r.value,r.key))
+        item.title = accessible(r)
+        item.setAttribute("aria-label",item.title)
+        item.onclick = () => {
+          if (open && selected === index && !settings) {
+            setOpen(false)
+          } else {
+            selected = index
+            settings = false
+            extra=""
+            setOpen(true)
+          }
+        }
+      }
+    } else {
+      bar.classList.add("empty")
+      const fb = node(bar, "button", "empty-btn", rows.length ? "额度明细" : "额度暂不可用")
+      fb.type = "button"
+      fb.onclick = () => { selected = -1; setOpen(!open) }
+    }
+    const chev = node(bar, "button", "chev-btn")
+    chev.type = "button"
+    svgPaths(chev, "chev-icon", ["m6 9 6 6 6-6"], 14, 2)
+    chev.onclick = () => {
+      selected = -1
+      setOpen(!open)
+    }
+    syncOpen()
+  }
+
+  const mode = new win.MutationObserver(syncTheme)
+  mode.observe(doc.documentElement, {attributes:true, attributeFilter:["class"]})
+  const timer = win.setInterval(() => {
+    if (open && !settings) details()
+    bar.querySelectorAll(".item").forEach(el=>{const r=rows[Number(el.dataset.index)];if(r)el.title=accessible(r)})
+  }, 60000)
+
+  syncTheme()
+  syncOpen()
+  return {
+    update(p, s) {
+      const fresh = jadeRows(p, s)
+      rows = restoreRows(fresh, rememberRows(fresh))
+      sample()
+      if (selected >= rows.length) selected = -1
+      renderBar()
+      if (open && !settings) details()
+      syncTheme()
+    },
+    setOpen,
+    dispose() {
+      mode.disconnect()
+      win.clearTimeout(okTimer)
+      win.clearInterval(timer)
+      root.replaceChildren()
+    },
+  }
+}
