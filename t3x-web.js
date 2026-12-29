@@ -1,4 +1,4 @@
-// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v0.3.1.
+// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v0.3.2.
 // Permanently locked to the bottom of the right thread details card — zero duplicate pages, panels, or sidebar slots.
 // Runs inside the T3X host as function (host) { "use strict"; ... } after quota.js.
 return (function () {
@@ -172,9 +172,26 @@ return (function () {
     return identity && identity.relay ? identity.relay : "";
   }
 
+  function windowSignature(wins) {
+    return (wins || [])
+      .map((w) => {
+        const u = Number.isFinite(w.usedPercent)
+          ? Math.round(w.usedPercent * 10)
+          : Number.isFinite(w.remainingPercent)
+            ? Math.round((100 - w.remainingPercent) * 10)
+            : -1;
+        const acc0 = Array.isArray(w.accounts) && w.accounts[0] ? w.accounts[0] : null;
+        const reset = (w.refill && w.refill.at) || (acc0 && acc0.resetsAt) || "";
+        return [String(w.kind || ""), String(w.label || "").trim(), u, String(reset)].join("|");
+      })
+      .sort()
+      .join(";;");
+  }
+
   function quotaDataFromHost(state) {
     const providers = [];
     const seen = new Set();
+    const seenMeta = new Map();
     const nativeKeys = new Set();
     const rawGroups = Array.isArray(state && state.groups) ? state.groups : [];
     const sortedGroups = [...rawGroups].sort((a, b) => {
@@ -188,12 +205,19 @@ return (function () {
       const hasDriver = Boolean(String((group && group.driver) || "").trim());
       if (hasDriver) nativeKeys.add(identity.key);
 
+      const rawNameLow = String((group && group.name) || "").trim().toLowerCase();
+      const sig = windowSignature(group && group.windows);
+
       let instanceKey = identity.key;
       let extraSub = "";
       if (seen.has(instanceKey)) {
         const isMirror =
           !hasDriver && (identity.key === "codex" || identity.key === "antigravity" || nativeKeys.has(identity.key));
         if (isMirror) continue;
+        const prevList = seenMeta.get(identity.key) || [];
+        if (!hasDriver && prevList.some((m) => (rawNameLow && m.rawNameLow === rawNameLow) || (sig && m.sig === sig))) {
+          continue;
+        }
         const gid = String((group && group.id) || "").trim();
         const candidateKey = gid ? identity.key + "#" + gid : identity.key + "#" + seen.size;
         if (seen.has(candidateKey)) continue;
@@ -202,6 +226,9 @@ return (function () {
         extraSub = rawName && rawName.toLowerCase() !== identity.name.toLowerCase() ? rawName : gid;
       }
       seen.add(instanceKey);
+      const metaList = seenMeta.get(identity.key) || [];
+      metaList.push({ hasDriver, rawNameLow, sig });
+      seenMeta.set(identity.key, metaList);
 
       const windows = (group.windows || []).map((w) => {
         let used = w.usedPercent;
@@ -343,14 +370,18 @@ return (function () {
       try { host.storage.set(key, val); } catch {}
     }
   }
+  function readBoolPref(key, fallback) {
+    const v = readRawPref(key, fallback);
+    return typeof v === "boolean" ? v : Boolean(fallback);
+  }
   function useBoolPref(key, fallback) {
-    const [val, setVal] = React.useState(() => readRawPref(key, fallback) !== false);
+    const [val, setVal] = React.useState(() => readBoolPref(key, fallback));
     React.useEffect(() => {
-      setVal(readRawPref(key, fallback) !== false);
+      setVal(readBoolPref(key, fallback));
       if (host.storage && typeof host.storage.subscribe === "function") {
         try {
           return host.storage.subscribe(key, () => {
-            setVal(readRawPref(key, fallback) !== false);
+            setVal(readBoolPref(key, fallback));
           });
         } catch {}
       }
@@ -412,12 +443,13 @@ return (function () {
     const history = useSharedHistory();
     const showPace = useBoolPref("showPace", true);
     const hideZero = useBoolPref("hideZero", true);
+    const compactBar = useBoolPref("compactBar", false);
     const hiddenNames = useHiddenNamesPref();
     const [refreshTick, bumpRefresh] = React.useReducer((n) => n + 1, 0);
     const usageBundle = React.useMemo(() => (u24 || u7d ? { "24h": u24, "7d": u7d } : null), [u24, u7d]);
     const extraBundle = React.useMemo(
-      () => ({ history, showPace, hideZero, hidden: hiddenNames }),
-      [history, showPace, hideZero, hiddenNames]
+      () => ({ history, showPace, hideZero, hidden: hiddenNames, compactBar }),
+      [history, showPace, hideZero, hiddenNames, compactBar]
     );
     const mountsRef = React.useRef(null);
     if (!mountsRef.current) mountsRef.current = new Map();
@@ -430,7 +462,15 @@ return (function () {
     extraRef.current = extraBundle;
 
     React.useEffect(() => {
-      setKnownNames(nextData.providers.map((p) => p.displayName));
+      const nameCounts = new Map();
+      for (const p of nextData.providers) {
+        nameCounts.set(p.displayName, (nameCounts.get(p.displayName) || 0) + 1);
+      }
+      setKnownNames(
+        nextData.providers.map((p) =>
+          (nameCounts.get(p.displayName) || 0) > 1 && p.plan ? p.displayName + " " + p.plan : p.displayName
+        )
+      );
     }, [state]);
 
     React.useEffect(() => {
@@ -549,6 +589,7 @@ return (function () {
     const ui = (props && props.ui) || {};
     const showPace = useBoolPref("showPace", true);
     const hideZero = useBoolPref("hideZero", true);
+    const compactBar = useBoolPref("compactBar", false);
     const hiddenNames = useHiddenNamesPref();
     const names = useKnownNames();
 
@@ -575,6 +616,12 @@ return (function () {
           title: "额度面板位置",
           description,
           control: statusText,
+        }),
+        h(ui.Row, {
+          key: "compactBar",
+          title: "紧凑收起模式",
+          description: "收起时仅显示极简图标与数值胶囊条，点击展开完整明细。",
+          control: makeSwitch(compactBar, (v) => writeRawPref("compactBar", v)),
         }),
         h(ui.Row, {
           key: "pace",

@@ -2,25 +2,25 @@
 
 简体中文 | [English](README.en.md)
 
-一个嵌在 [T3 Code](https://t3.codes) 会话详情卡最底部的紧凑额度面板：支持 **28 个 Agent 与中转品牌**（Codex、Antigravity、Claude、DSH OpenCode Go / WorkBuddy、DeepSeek、GLM、MiniMax、Kimi、Qwen、CodeBuddy、Qoder、Gemini CLI、Cline、Amp、Auggie、Goose、Devin、Junie、OpenRouter、SiliconFlow 等），统一显示 `5 小时 / 每周 / 每月`、多协议余额与今日实耗、原生「花费」汇总、趋势兜底和额度调度建议。
+一个嵌在 [T3 Code](https://t3.codes) 会话详情卡最底部的紧凑额度面板：支持 **28 个 Agent 与中转品牌**（Codex、Antigravity、Claude、DSH OpenCode Go / WorkBuddy、DeepSeek、GLM、MiniMax、Kimi、Qwen、CodeBuddy、Qoder、Gemini CLI、Cline、Amp、Auggie、Goose、Devin、Junie、OpenRouter、SiliconFlow 等），统一显示 `5 小时 / 每周 / 每月`、多协议余额与今日实耗、HTTP 镜像自动去重，以及合并后的「分析」抽屉（防浪费建议 + 后台 7 天趋势）。
 
 ![收起与展开卡片（浅色）](screenshots/card-light.png)
 ![收起与展开卡片（深色）](screenshots/card-dark.png)
 
 ## 功能亮点
 
-- **一条克制的卡片**：1–3 源单行等宽、4 源自动 **2×2 均分**，官方品牌图标、大号百分比和细进度条，和 T3 原生项目资料自然衔接。
-- **点击展开（极简 2 排控件）**：顶部横栏原地变成品牌小环，工具栏仅留 `[趋势]` `[建议]` + 右侧单颗 `已用`/`剩余` 切换按钮；下方按来源展示 `5 小时 / 每周 / 每月` 明细、干净圆角细条（已移除竖线刻度）、预计耗尽时间与多账号徽标（`N 账号`）。
+- **一条克制的卡片（支持紧凑收起模式）**：1–3 源单行等宽、4 源自动 **2×2 均分**，带细腻内高光描边、微渐变细条与官方品牌图标；可在扩展设置开启「紧凑收起模式」折为极简图标数值胶囊条。
+- **点击展开（工具栏极致 2 按钮）**：顶部横栏原地变成品牌小环，工具栏仅留左侧 **`分析`**（合并「建议 + 趋势」）与右侧单颗 `已用`/`剩余` 切换按钮；下方按来源展示 `5 小时 / 每周 / 每月` 明细、干净圆角细条（已移除竖线刻度）、预计耗尽时间与多账号徽标（`N 账号`）。
 - **已用 / 剩余切换**：工具栏右侧单颗按钮或点任意百分比都能切换；预警色始终按已用比例计算（70% 橙色、90% 红色轻呼吸，支持减少动态效果）。
-- **后台 7 天真实趋势 + 积分池走势**：新增只读 `t3x-server.mjs` 打通后台 `~/.t3/dsh-go-quota/samples.json` 与 `relay_balances.json`（一打开就有完整 24 小时 / 7 天连续曲线与 WorkBuddy 余额走势），无后台样本时自动回退到浏览器采样与 T3 本地活动曲线。
-- **临近重置防浪费建议 + 真刷新 + 原生用量直达**：距重置 ≤60 分钟且剩余 ≥25% 时优先建议先用完避免浪费，增速偏快渠道自动避让；底部仅留更新时间、节流 `?fresh=1` 刷新按钮与 2 字 **`用量`**（直跳 T3 原生 `#/usage` 页面），所有开关统一收进 **设置 → 扩展 → T3 额度面板**。
+- **「分析」抽屉（建议 + 7 天真实趋势）**：点 **`分析`** 后上半区看「临近重置防浪费」调度建议，下半区紧跟只读 `t3x-server.mjs` 提供的 24 小时 / 7 天连续曲线与 WorkBuddy 积分池走势（无后台样本时自动回退浏览器采样或 T3 本地活动曲线）。
+- **镜像去重 + 独立开关 + 真刷新 + 原生用量直达**：自动去重 HTTP 额度源为多账号上下文输出的镜像条目（避免重复卡片），并在 **设置 → 扩展 → T3 额度面板** 中独立控制 `DSH OpenCode`、`DSH WorkBuddy` 等各来源显隐；底部仅留更新时间、节流 `?fresh=1` 刷新按钮与 2 字 **`用量`**（直跳 T3 原生 `#/usage` 页面）。
 - **多协议中转余额与今日实耗**：本地回环 HTTP 额度源自动发现 DSH `acp` / `desktop` 配置及可选 `~/.t3/dsh-go-quota/relays.json`（仅接受 `apiKeyEnv` 环境变量引用，禁明文 `apiKey`），兼容 OneAPI/NewAPI/WorkBuddy（`/api/usage/token/`）、OpenRouter/Veloera/Sub2API/RikkaHub（`/v1/credits`）、DeepSeek 官方、SiliconFlow、Moonshot/Kimi，并按北京自然日追踪真实 `今日-<耗额>`（仅下降大于 0 时显示）。
 - **临近重置高亮**：距重置 ≤30 分钟显示 `剩 X 分` 强调提示。
 - **上次成功读数兜底**：单个来源暂时为空时保留上次数值并显示提示圆点，不会误显示成 0% 或空白。
 - **版本锁定的安全安装器**：校验原版 T3 构建哈希、自动保留原版备份，校验失败自动回退。
 - **T3 Code Extensions（T3X）插件版**：提供 `plugin.json` + `t3x-web.js` + `t3x-server.mjs`，永久锁定在右侧会话详情卡最底部（紧跟本地工作副本及所有其他项下方），零重复右侧标签页、零重复整页与零左侧栏侵入，无需改包。
 
-更多截图：[趋势（浅色）](screenshots/trends-light.png) · [建议（浅色）](screenshots/advice-light.png) · [趋势（深色）](screenshots/trends-dark.png) · [建议（深色）](screenshots/advice-dark.png)
+更多截图：[分析（浅色）](screenshots/analysis-light.png) · [分析（深色）](screenshots/analysis-dark.png)
 
 ## 兼容性
 
@@ -132,7 +132,7 @@ T3X 插件用户直接点扩展页面的「更新」按钮即可，会按 GitHub
 - `python -B -X utf8 install.py check`：从原版备份构建，4,649 个原生条目未改动，输出新包哈希。
 - `python -B -X utf8 test.py`：8 种宽度（210–360px）× 深浅双模共 16 组，校验对齐、溢出、品牌色、动态套餐名、缓存兜底、趋势与减少动效。
 - `python -B -m unittest -v test_service`：重试、401/429、缓存退避、采样、错误详情与回滚测试。
-- T3X 包装层模拟宿主测试：验证右侧底部锁定、`花费` 标签页、`趋势` 兜底、多中转积分池与无 `"短期"`。
+- T3X 包装层模拟宿主测试：验证右侧底部锁定、10 组实时镜像去重为 4 张卡、`分析` 合并视图、紧凑收起模式、独立 DSH 开关、积分池平衡与无 `"短期"`。
 
 ## 隐私与安全
 

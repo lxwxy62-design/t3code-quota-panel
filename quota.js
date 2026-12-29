@@ -363,7 +363,7 @@ function jadeMount(host, refresh, usage, opts={}) {
       svg.append(svgEl("path", {d:JADE_MUSE_PATH}))
       box.append(svg)
     } else if (kind === "workbuddy" || kind === "relay") {
-      const svg = svgEl("svg", {viewBox:"0 0 24 24", width:13, height:13, fill:"none", stroke:"var(--bar-workbuddy)", "stroke-width":"1.9", "stroke-linecap":"round", "stroke-linejoin":"round", class:"brand-svg"})
+      const svg = svgEl("svg", {viewBox:"0 0 24 24", width:13, height:13, fill:"none", stroke:"var(--line-workbuddy)", "stroke-width":"1.9", "stroke-linecap":"round", "stroke-linejoin":"round", class:"brand-svg"})
       for (const d of JADE_RELAY_PATHS) svg.append(svgEl("path", {d}))
       box.append(svg)
     } else if (Object.prototype.hasOwnProperty.call(JADE_BRAND_GLYPHS, kind)) {
@@ -389,7 +389,9 @@ function jadeMount(host, refresh, usage, opts={}) {
       --fg:#2c2924;--sub:#686058;--muted:#7a7269;
       --edge-soft:rgba(23,19,10,0.08);
       --bar-bg:rgba(23,19,10,0.036);
-      --bar-edge:rgba(23,19,10,0.065);
+      --bar-edge:rgba(23,19,10,0.068);
+      --bar-shine:rgba(255,255,255,0.62);
+      --bar-shadow:0 1px 2px rgba(23,19,10,0.045);
       --track:rgba(23,19,10,0.105);
       --track-inset:rgba(23,19,10,0.08);
       --item-hover:rgba(23,19,10,0.05);
@@ -399,13 +401,14 @@ function jadeMount(host, refresh, usage, opts={}) {
       --btn-hover:rgba(23,19,10,0.09);
       --btn-active:rgba(23,19,10,0.12);
       --usage-bg:rgba(23,19,10,0.055);--usage-hover:rgba(23,19,10,0.105);--usage-fg:#2c2924;
-      --bar-codex:#2c2924;--bar-ag:linear-gradient(90deg,#3186ff 0%,#34a853 100%);--bar-dsh:#4d6bfe;--bar-other:#24b45c;
-      --bar-claude:#d97757;--bar-opencode:#5b9bbd;--opencode-inner:#cfcecd;--bar-grok:#2c2924;--bar-cursor:#6b7280;--bar-pi:#4d9f8a;--bar-copilot:#be62bb;--bar-kiro:#9046ff;--bar-muse:#0866ff;--bar-workbuddy:#0ea5e9;
+      --bar-codex:linear-gradient(90deg,#403c36 0%,#23201c 100%);--bar-ag:linear-gradient(90deg,#3186ff 0%,#2bb673 100%);--bar-dsh:linear-gradient(90deg,#5d79ff 0%,#3c5bfa 100%);--bar-other:#24b45c;
+      --bar-claude:#d97757;--bar-opencode:#5b9bbd;--opencode-inner:#cfcecd;--bar-grok:#2c2924;--bar-cursor:#6b7280;--bar-pi:#4d9f8a;--bar-copilot:#be62bb;--bar-kiro:#9046ff;--bar-muse:#0866ff;--bar-workbuddy:linear-gradient(90deg,#38bdf8 0%,#0284c7 100%);
       --bar-deepseek:#4d6bfe;--bar-glm:#2563eb;--bar-minimax:#e11d48;--bar-kimi:#334155;--bar-qwen:#6d28d9;--bar-codebuddy:#0284c7;--bar-qoder:#0f766e;--bar-gemini:#4285f4;--bar-cline:#475569;--bar-amp:#f59e0b;--bar-auggie:#7c3aed;--bar-goose:#0f766e;--bar-devin:#059669;--bar-junie:#16a34a;--bar-openrouter:#6366f1;--bar-siliconflow:#8b5cf6;
       --line-codex:#2c2924;--line-ag:#1d9c87;--line-dsh:#4d6bfe;--line-other:#24b45c;
       --line-claude:#d97757;--line-opencode:#5b9bbd;--line-grok:#2c2924;--line-cursor:#6b7280;--line-pi:#4d9f8a;--line-copilot:#be62bb;--line-kiro:#9046ff;--line-muse:#0866ff;--line-workbuddy:#0ea5e9;
       --line-deepseek:#4d6bfe;--line-glm:#2563eb;--line-minimax:#e11d48;--line-kimi:#334155;--line-qwen:#6d28d9;--line-codebuddy:#0284c7;--line-qoder:#0f766e;--line-gemini:#4285f4;--line-cline:#475569;--line-amp:#f59e0b;--line-auggie:#7c3aed;--line-goose:#0f766e;--line-devin:#059669;--line-junie:#16a34a;--line-openrouter:#6366f1;--line-siliconflow:#8b5cf6;
-      --tone-warn:#d8890e;--tone-hot:#e04250;--tone-zero:rgba(23,19,10,0.22);
+      --tone-warn:linear-gradient(90deg,#e59a1a 0%,#cc7a00 100%);--tone-hot:linear-gradient(90deg,#ef5360 0%,#d62d3d 100%);
+      --tone-warn-solid:#d8890e;--tone-hot-solid:#e04250;--tone-zero:rgba(23,19,10,0.22);
       --dsh-icon:#4d6bfe;--accent-check:#4d6bfe;--focus:rgba(77,107,254,0.50);
       --seg-bg:rgba(23,19,10,0.055);--seg-on:#ffffff;--seg-edge:rgba(23,19,10,0.08);--mode-on:rgba(23,19,10,0.095);
     }
@@ -414,7 +417,9 @@ function jadeMount(host, refresh, usage, opts={}) {
       --fg:#f4f3f8;--sub:#b4b1be;--muted:#9895a3;
       --edge-soft:rgba(255,255,255,0.085);
       --bar-bg:rgba(255,255,255,0.045);
-      --bar-edge:rgba(255,255,255,0.08);
+      --bar-edge:rgba(255,255,255,0.085);
+      --bar-shine:rgba(255,255,255,0.06);
+      --bar-shadow:0 1px 3px rgba(0,0,0,0.24);
       --track:rgba(255,255,255,0.13);
       --track-inset:rgba(0,0,0,0.32);
       --item-hover:rgba(255,255,255,0.065);
@@ -424,13 +429,14 @@ function jadeMount(host, refresh, usage, opts={}) {
       --btn-hover:rgba(255,255,255,0.12);
       --btn-active:rgba(255,255,255,0.16);
       --usage-bg:rgba(255,255,255,0.085);--usage-hover:rgba(255,255,255,0.145);--usage-fg:#f4f3f8;
-      --bar-codex:#e4e2ec;--bar-ag:linear-gradient(90deg,#4da3ff 0%,#3ddc84 100%);--bar-dsh:#758eff;--bar-other:#35d171;
-      --bar-claude:#d97757;--bar-opencode:#5b9bbd;--opencode-inner:#4b4646;--bar-grok:#e4e2ec;--bar-cursor:#9ca3af;--bar-pi:#4d9f8a;--bar-copilot:#be62bb;--bar-kiro:#9046ff;--bar-muse:#0866ff;--bar-workbuddy:#0ea5e9;
+      --bar-codex:linear-gradient(90deg,#d6d4e0 0%,#f2f1f8 100%);--bar-ag:linear-gradient(90deg,#4da3ff 0%,#3ddc84 100%);--bar-dsh:linear-gradient(90deg,#6c86ff 0%,#8ea2ff 100%);--bar-other:#35d171;
+      --bar-claude:#d97757;--bar-opencode:#5b9bbd;--opencode-inner:#4b4646;--bar-grok:#e4e2ec;--bar-cursor:#9ca3af;--bar-pi:#4d9f8a;--bar-copilot:#be62bb;--bar-kiro:#9046ff;--bar-muse:#0866ff;--bar-workbuddy:linear-gradient(90deg,#0ea5e9 0%,#38bdf8 100%);
       --bar-deepseek:#758eff;--bar-glm:#60a5fa;--bar-minimax:#fb7185;--bar-kimi:#cbd5e1;--bar-qwen:#a78bfa;--bar-codebuddy:#38bdf8;--bar-qoder:#2dd4bf;--bar-gemini:#60a5fa;--bar-cline:#cbd5e1;--bar-amp:#fbbf24;--bar-auggie:#a78bfa;--bar-goose:#2dd4bf;--bar-devin:#34d399;--bar-junie:#4ade80;--bar-openrouter:#818cf8;--bar-siliconflow:#a78bfa;
       --line-codex:#e4e2ec;--line-ag:#55d6ae;--line-dsh:#8ea2ff;--line-other:#4fe08a;
       --line-claude:#d97757;--line-opencode:#5b9bbd;--line-grok:#e4e2ec;--line-cursor:#9ca3af;--line-pi:#4d9f8a;--line-copilot:#be62bb;--line-kiro:#9046ff;--line-muse:#0866ff;--line-workbuddy:#0ea5e9;
       --line-deepseek:#758eff;--line-glm:#60a5fa;--line-minimax:#fb7185;--line-kimi:#cbd5e1;--line-qwen:#a78bfa;--line-codebuddy:#38bdf8;--line-qoder:#2dd4bf;--line-gemini:#60a5fa;--line-cline:#cbd5e1;--line-amp:#fbbf24;--line-auggie:#a78bfa;--line-goose:#2dd4bf;--line-devin:#34d399;--line-junie:#4ade80;--line-openrouter:#818cf8;--line-siliconflow:#a78bfa;
-      --tone-warn:#efaf43;--tone-hot:#ff6976;--tone-zero:rgba(255,255,255,0.24);
+      --tone-warn:linear-gradient(90deg,#e5a030 0%,#f6c05a 100%);--tone-hot:linear-gradient(90deg,#f05462 0%,#ff7b86 100%);
+      --tone-warn-solid:#efaf43;--tone-hot-solid:#ff6976;--tone-zero:rgba(255,255,255,0.24);
       --dsh-icon:#758eff;--accent-check:#758eff;--focus:rgba(117,142,255,0.55);
       --seg-bg:rgba(255,255,255,0.085);--seg-on:rgba(255,255,255,0.16);--seg-edge:rgba(255,255,255,0.08);--mode-on:rgba(255,255,255,0.135);
     }
@@ -443,25 +449,49 @@ function jadeMount(host, refresh, usage, opts={}) {
     .shell{width:100%;min-width:0;color:var(--fg)}
 
     .bar{
-      display:grid;grid-template-columns:repeat(var(--cols,3),minmax(0,1fr)) 20px;
+      display:grid;grid-template-columns:minmax(0,1fr) 22px;
       align-items:stretch;gap:3px;width:100%;padding:4px;
       border-radius:10px;background:var(--bar-bg);border:1px solid var(--bar-edge);
+      box-shadow:inset 0 1px 0 var(--bar-shine),var(--bar-shadow);
     }
-    .bar.empty{grid-template-columns:minmax(0,1fr) 20px}
+    .bar-items{
+      display:grid;grid-template-columns:repeat(var(--cols,3),minmax(0,1fr));
+      align-items:stretch;gap:3px;min-width:0;width:100%;
+    }
+    .bar.empty .bar-items{display:block}
     .item{
       display:flex;flex-direction:column;align-items:center;justify-content:center;
-      width:100%;height:100%;min-width:0;min-height:46px;padding:3px 2px;border-radius:7px;
-      transition:background 120ms cubic-bezier(0.22,1,0.36,1);
+      width:100%;height:100%;min-width:0;min-height:48px;padding:4px 3px;border-radius:7px;
+      border:1px solid transparent;
+      transition:background 120ms cubic-bezier(0.22,1,0.36,1),border-color 120ms cubic-bezier(0.22,1,0.36,1),transform 140ms ease;
     }
-    .shell[data-open="true"] .bar{background:transparent;border-color:transparent}
+    .shell[data-open="true"] .bar{
+      background:transparent;box-shadow:none;border-radius:0;
+      border-color:transparent;border-bottom:1px solid var(--edge-soft);
+      padding:2px 2px 6px;margin-bottom:2px;
+    }
     .shell[data-open="true"] :is(.name,.mini-bar){display:none}
     .item:hover{background:var(--item-hover)}
-    .item.active{background:var(--item-active)}
+    .item.active{background:var(--item-active);border-color:var(--bar-edge);box-shadow:inset 0 1px 0 var(--bar-shine)}
     .item-top{display:flex;align-items:center;justify-content:center;gap:4px;height:16px}
     .gauge{display:contents}
-    .mini-bar{width:34px;height:3px;border-radius:4px;margin-top:3px;background:var(--track);overflow:hidden}
-    .mini-fill{display:block;height:100%;background:var(--tone);border-radius:inherit;width:0}
+    .mini-bar{width:38px;height:3.5px;border-radius:4px;margin-top:3.5px;background:var(--track);overflow:hidden}
+    .mini-fill{display:block;height:100%;background:var(--tone);border-radius:inherit;width:0;box-shadow:inset 0 0.5px 0 rgba(255,255,255,0.22)}
     .mini-fill.nonzero{width:max(4px,calc(var(--level)*1%))}
+    .shell[data-compact="true"][data-open="false"] .bar{
+      display:grid;grid-template-columns:minmax(0,1fr) 22px;
+      align-items:stretch;gap:3px;padding:3px 4px;border-radius:9px;
+    }
+    .shell[data-compact="true"][data-open="false"] .bar-items{
+      display:flex;flex-wrap:wrap;align-items:center;gap:3px;
+    }
+    .shell[data-compact="true"][data-open="false"] .item{
+      flex:1 1 auto;width:auto;min-height:24px;padding:2px 6px;border-radius:6px;
+    }
+    .shell[data-compact="true"][data-open="false"] :is(.name,.mini-bar){display:none}
+    .shell[data-compact="true"][data-open="false"] .item-top{height:20px;gap:4px}
+    .shell[data-compact="true"][data-open="false"] .pct{font-size:11.5px}
+    .shell[data-compact="true"][data-open="false"] .chev-btn{width:22px;height:100%;min-height:24px}
     .shell[data-open="true"] .item{min-height:30px;padding:0}
     .shell[data-open="true"] .item-top{height:30px;gap:5px}
     .shell[data-open="true"] .gauge{
@@ -484,13 +514,13 @@ function jadeMount(host, refresh, usage, opts={}) {
       width:14px;height:14px;flex:none;color:var(--fg);
     }
     .brand-svg{display:block;flex:none}
-    .pct{font-size:12px;font-weight:700;line-height:1;color:var(--fg);white-space:nowrap}
+    .pct{font-size:12.5px;font-weight:700;line-height:1;letter-spacing:-0.02em;color:var(--fg);white-space:nowrap}
     .pct.zero,.pct.none{color:var(--muted);font-weight:600}
     .pct.warn{color:var(--warn-fg)}
     .pct.hot{color:var(--hot-fg)}
     .name{
-      height:15px;line-height:15px;margin-top:2px;font-size:10.5px;font-weight:500;
-      letter-spacing:-0.01em;color:var(--sub);max-width:100%;
+      height:15px;line-height:15px;margin-top:2px;font-size:10px;font-weight:500;
+      letter-spacing:-0.01em;color:var(--sub);opacity:0.88;max-width:100%;
       overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
     }
     .empty-btn{
@@ -502,8 +532,7 @@ function jadeMount(host, refresh, usage, opts={}) {
     .empty-btn:hover{background:var(--item-hover)}
     .chev-btn{
       display:flex;align-items:center;justify-content:center;align-self:stretch;
-      grid-column:-2 / -1;grid-row:1;
-      width:20px;height:100%;border-radius:6px;color:var(--sub);
+      width:22px;height:100%;min-height:24px;border-radius:6px;color:var(--sub);
       transition:background 120ms cubic-bezier(0.22,1,0.36,1),color 120ms cubic-bezier(0.22,1,0.36,1);
     }
     .chev-btn:hover{background:var(--item-hover);color:var(--fg)}
@@ -527,12 +556,12 @@ function jadeMount(host, refresh, usage, opts={}) {
     .groups .line{column-gap:inherit}
     .groups .group{row-gap:0;column-gap:inherit}
     section.group{
-      padding:6px 6px;border-radius:8px;
+      padding:7px 7px;border-radius:8px;
       transition:background 140ms cubic-bezier(0.22,1,0.36,1);
     }
     section.group.selected{background:var(--group-active)}
     .group-sep{height:1px;background:var(--edge-soft);margin:2px 6px}
-    .group-head{display:flex;align-items:center;gap:6px;height:22px;min-width:0;margin-bottom:3px}
+    .group-head{display:flex;align-items:center;gap:6px;height:22px;min-width:0;margin-bottom:4px}
     .group-name{
       font-size:12px;font-weight:700;line-height:1.3;color:var(--fg);
       overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:none;
@@ -544,13 +573,13 @@ function jadeMount(host, refresh, usage, opts={}) {
     .badge{font-size:10.5px;color:var(--muted);white-space:nowrap;flex:none;margin-left:auto}
     .stale-dot{
       margin-left:auto;width:6px;height:6px;border-radius:50%;
-      background:var(--tone-warn);opacity:0.75;flex:none;
+      background:var(--tone-warn-solid);opacity:0.85;flex:none;
     }
     .group-empty{font-size:11px;color:var(--muted);height:22px;display:flex;align-items:center;padding-left:20px}
 
     .line{
       display:grid;
-      align-items:center;gap:5px;height:22px;margin:2px -4px 0;padding:0 4px;
+      align-items:center;gap:5px;min-height:23px;margin:2.5px -4px 0;padding:0 4px;
       border-radius:6px;min-width:0;
       transition:background 120ms cubic-bezier(0.22,1,0.36,1);
     }
@@ -560,7 +589,7 @@ function jadeMount(host, refresh, usage, opts={}) {
       overflow:hidden;text-overflow:ellipsis;
     }
     .track{
-      height:5px;border-radius:999px;background:var(--track);
+      height:5.5px;border-radius:999px;background:var(--track);
       box-shadow:inset 0 0.5px 1px var(--track-inset);
       overflow:hidden;min-width:0;
     }
@@ -576,6 +605,7 @@ function jadeMount(host, refresh, usage, opts={}) {
     .pace-note.hot{color:var(--hot-fg);font-weight:600}
     .fill{
       height:100%;border-radius:999px;background:var(--tone);
+      box-shadow:inset 0 0.5px 0 rgba(255,255,255,0.22);
       width:0;max-width:100%;
       transition:width 220ms cubic-bezier(0.22,1,0.36,1);
     }
@@ -621,7 +651,7 @@ function jadeMount(host, refresh, usage, opts={}) {
     }
     .icon-act:hover{background:var(--btn-hover);color:var(--fg)}
     .icon-act.active{background:var(--btn-active);color:var(--fg)}
-    .icon-act.error{color:var(--tone-hot)}
+    .icon-act.error{color:var(--tone-hot-solid)}
     .icon-act.spin svg{animation:jadeSpin 700ms linear infinite}
     @keyframes jadeSpin{to{transform:rotate(360deg)}}
     .act{
@@ -664,17 +694,18 @@ function jadeMount(host, refresh, usage, opts={}) {
     .trend-head .seg{flex:none}
     .trend-caption{flex:1;min-width:0;font-size:10px;color:var(--muted);line-height:1.45;text-align:right}
     .plot{display:block;width:100%;height:54px;color:var(--fg);margin-top:5px}
-    .series{margin:5px 6px 8px;padding:8px 9px 7px;border-radius:10px;background:var(--bar-bg);border:1px solid var(--bar-edge)}
+    .series{margin:5px 6px 8px;padding:8px 9px 7px;border-radius:10px;background:var(--bar-bg);border:1px solid var(--bar-edge);box-shadow:inset 0 1px 0 var(--bar-shine),var(--bar-shadow)}
     .series-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
     .series strong{font-size:11.5px;font-weight:600;display:inline-flex;align-items:center;gap:5px;min-width:0}
     .series small{color:var(--muted);font-size:10px;white-space:nowrap;flex:none}
     .series .note{padding:0;margin-top:4px;font-size:10px;color:var(--muted)}
     .advice{
-      display:flex;align-items:flex-start;gap:8px;margin:3px 2px 8px;padding:9px 10px;
+      display:flex;align-items:flex-start;gap:8px;margin:2px 6px 8px;padding:9px 10px;
       border-radius:10px;background:var(--bar-bg);border:1px solid var(--bar-edge);
+      box-shadow:inset 0 1px 0 var(--bar-shine),var(--bar-shadow);
     }
-    .advice.warn{border-color:color-mix(in srgb,var(--tone-warn) 30%,transparent)}
-    .advice.hot{border-color:color-mix(in srgb,var(--tone-hot) 32%,transparent)}
+    .advice.warn{border-color:color-mix(in srgb,var(--tone-warn-solid) 30%,transparent)}
+    .advice.hot{border-color:color-mix(in srgb,var(--tone-hot-solid) 32%,transparent)}
     .advice-icon{
       width:22px;height:22px;border-radius:50%;display:grid;place-items:center;flex:none;
       background:var(--usage-bg);color:var(--sub);
@@ -703,8 +734,9 @@ function jadeMount(host, refresh, usage, opts={}) {
     @container (max-width: 242px){
       section.group{padding:5px 6px}
       .groups{column-gap:5px}
-      .bar{grid-template-columns:repeat(var(--cols,3),minmax(0,1fr)) 16px;gap:1px;padding-inline:1px}
-      .chev-btn{width:16px}
+      .bar{grid-template-columns:minmax(0,1fr) 18px;gap:2px;padding-inline:2px}
+      .bar-items{gap:1px}
+      .chev-btn{width:18px}
       .item{padding-inline:0}
       .item-top,.shell[data-open="true"] .item-top{gap:2px}
       .pct.wide{font-size:10px}
@@ -726,8 +758,8 @@ function jadeMount(host, refresh, usage, opts={}) {
       .shell[data-open="true"] .pct{font-size:10px}
     }
     @container(max-width:185px){
-      .bar:not(.empty){grid-template-columns:repeat(var(--cols,3),minmax(0,1fr))}
-      .bar .chev-btn{grid-column:1/-1;grid-row:auto;width:100%;height:16px}
+      .bar:not(.empty){grid-template-columns:minmax(0,1fr)}
+      .bar:not(.empty) .chev-btn{width:100%;height:18px;min-height:18px}
     }
     @media (prefers-reduced-motion: reduce){
       *,*::before,*::after{animation:none!important;transition:none!important}
@@ -773,6 +805,7 @@ function jadeMount(host, refresh, usage, opts={}) {
   } catch {}
   let hideZero = store.get(hideZeroKey) !== "0"
   let open = typeof opts.open === "boolean" ? opts.open : store.get(openKey) === "1"
+  let compactBar = false
   let settings = false
   let extra = "", hours = 24, usageData = null, extraData = null, remaining = store.get("jade.remaining")==="1"
   const alertedKeys = new Set()
@@ -1268,6 +1301,27 @@ function jadeMount(host, refresh, usage, opts={}) {
     if (Object.prototype.hasOwnProperty.call(JADE_BRAND_GLYPHS, k)) return JADE_BRAND_GLYPHS[k].color
     return "var(--bar-other)"
   }
+  const isRowHidden = r => hidden.includes(r.key) || hidden.includes(r.name) || (!!r.plan && hidden.includes(r.name + " " + r.plan))
+  const ringInk = (v, key, driver="", name="") => {
+    if (v == null || v === 0) return "var(--tone-zero)"
+    if (v >= 90) return "var(--tone-hot-solid)"
+    if (v >= 70) return "var(--tone-warn-solid)"
+    const k = jadeBrandKind(key, driver, name)
+    if (k === "codex") return "var(--line-codex)"
+    if (k === "antigravity") return "var(--line-ag)"
+    if (k === "dsh") return "var(--line-dsh)"
+    if (k === "claude") return "var(--line-claude)"
+    if (k === "opencode") return "var(--line-opencode)"
+    if (k === "grok") return "var(--line-grok)"
+    if (k === "cursor") return "var(--line-cursor)"
+    if (k === "pi") return "var(--line-pi)"
+    if (k === "copilot") return "var(--line-copilot)"
+    if (k === "kiro") return "var(--line-kiro)"
+    if (k === "muse") return "var(--line-muse)"
+    if (k === "workbuddy" || k === "relay") return "var(--line-workbuddy)"
+    if (Object.prototype.hasOwnProperty.call(JADE_BRAND_GLYPHS, k)) return "var(--line-" + k + ")"
+    return "var(--line-other)"
+  }
   const lineColor = r => {
     const k = jadeBrandKind(r.key, r.driver, r.name)
     if (k === "codex") return "var(--line-codex)"
@@ -1311,6 +1365,7 @@ function jadeMount(host, refresh, usage, opts={}) {
 
   function syncOpen() {
     shell.dataset.open = String(open)
+    shell.dataset.compact = String(compactBar)
     drawer.hidden = !open
     const chev = bar.querySelector(".chev-btn")
     if (chev) {
@@ -1409,9 +1464,12 @@ function jadeMount(host, refresh, usage, opts={}) {
       })
       if (rows.length) {
         node(wrap, "div", "opt-sep")
+        const nameCounts = new Map()
+        for (const r of rows) nameCounts.set(r.name, (nameCounts.get(r.name) || 0) + 1)
         for (const r of rows) {
-          addOpt("横幅显示 " + r.name, !hidden.includes(r.name), v => {
-            hidden = v ? hidden.filter(x => x !== r.name) : [...new Set([...hidden, r.name])]
+          const toggleLabel = (nameCounts.get(r.name) || 0) > 1 && r.plan ? r.name + " " + r.plan : r.name
+          addOpt("横幅显示 " + toggleLabel, !isRowHidden(r), v => {
+            hidden = v ? hidden.filter(x => x !== toggleLabel && x !== r.name) : [...new Set([...hidden, toggleLabel])]
             store.set(hiddenKey, JSON.stringify(hidden))
             renderBar()
           }, [r.key, r.name, r.driver])
@@ -1427,26 +1485,20 @@ function jadeMount(host, refresh, usage, opts={}) {
 
     const tools=node(body,"div","tools")
     const modes=node(tools,"div","modes")
-    for(const [key,label,icon,hint] of [
-      ["趋势","趋势",["M4 17l5-5 3 3 7-8","M16 7h4v4"],"查看 24 小时或 7 天消耗趋势"],
-      ["建议","建议",["M12 3v2","M5.6 5.6 7 7","M18.4 5.6 17 7","M9 14a4 4 0 1 1 6 0c-.7.8-1 1.4-1 2H10c0-.6-.3-1.2-1-2Z","M10 19h4"],"按额度给出参考建议，不会自动切换模型"],
-    ]){
-      const b=node(modes,"button","mode-btn")
-      b.type="button"
-      b.title=hint
-      svgPaths(b,"",icon,12,1.7)
-      node(b,"span","",label)
-      b.setAttribute("aria-pressed",String(extra===key))
-      b.onclick=()=>{extra=extra===key?"":key;details()}
-    }
+    const analysisBtn=node(modes,"button","mode-btn")
+    analysisBtn.type="button"
+    analysisBtn.title="查看调度建议与 24 小时 / 7 天消耗趋势"
+    svgPaths(analysisBtn,"",["M4 17l5-5 3 3 7-8","M16 7h4v4"],12,1.7)
+    node(analysisBtn,"span","","分析")
+    analysisBtn.setAttribute("aria-pressed",String(extra==="分析"))
+    analysisBtn.onclick=()=>{extra=extra==="分析"?"":"分析";details()}
     const modeFlip=node(tools,"button","mode-flip",remaining?"剩余":"已用")
     modeFlip.type="button"
     modeFlip.title=remaining?"当前显示剩余比例，点击切换已用（预警始终按已用）":"当前显示已用比例，点击切换剩余（预警始终按已用）"
     modeFlip.setAttribute("aria-label","切换已用和剩余")
     modeFlip.setAttribute("aria-pressed",String(remaining))
     modeFlip.onclick=flip
-    if(extra==="趋势"){trends();return}
-    if(extra==="建议")advice()
+    if(extra==="分析"){advice();trends();return}
     for(const r of rows.filter(r=>r.value>=90&&!stale(r)&&!isPoolRow(r))){
       const pk=peak(r)
       const alertKey=r.key+":"+(pk?.reset||"")+":90"
@@ -1570,17 +1622,21 @@ function jadeMount(host, refresh, usage, opts={}) {
   function renderBar() {
     bar.replaceChildren()
     shell.classList.toggle("remaining",remaining)
+    shell.dataset.compact = String(compactBar)
     const visible = []
     for (const [index, r] of rows.entries()) {
-      if (!hidden.includes(r.name)) visible.push([index, r])
+      if (!isRowHidden(r)) visible.push([index, r])
     }
+    const itemsWrap = node(bar, "div", "bar-items")
     if (visible.length) {
       bar.classList.remove("empty")
-      bar.style.setProperty("--cols", String(visible.length === 4 ? 2 : Math.min(3,visible.length)))
+      const cols = String(visible.length === 4 ? 2 : Math.min(3,visible.length))
+      bar.style.setProperty("--cols", cols)
+      itemsWrap.style.setProperty("--cols", cols)
       const nameCounts = new Map()
       for (const [, r] of visible) nameCounts.set(r.name, (nameCounts.get(r.name) || 0) + 1)
       for (const [index, r] of visible) {
-        const item = node(bar, "button", "item")
+        const item = node(itemsWrap, "button", "item")
         item.type = "button"
         item.dataset.index = String(index)
         const poolVal = isPoolRow(r) ? balanceAmount(r.items[0]) : null
@@ -1588,7 +1644,7 @@ function jadeMount(host, refresh, usage, opts={}) {
         const top = node(item, "span", "item-top")
         const gauge = node(top,"span","gauge"+((!poolVal && r.value>=90) || poolEmpty?" alert":""))
         gauge.style.setProperty("--progress",(poolVal?100:(display(r.value)||0))+"%")
-        gauge.style.setProperty("--ink",poolEmpty?"var(--tone-hot)":jadeBrandKind(r.key,r.driver,r.name)==="antigravity" && r.value<70?"var(--line-ag)":toneVar(poolVal?1:r.value,r.key,r.driver,r.name))
+        gauge.style.setProperty("--ink",poolEmpty?"var(--tone-hot-solid)":ringInk(poolVal?1:r.value,r.key,r.driver,r.name))
         jadeIcon(gauge, r.key, r.name, r.driver)
         const cls = poolVal ? (poolEmpty ? "hot" : "") : levelClass(r.value)
         const text = poolVal || pct(display(r.value))
@@ -1619,7 +1675,7 @@ function jadeMount(host, refresh, usage, opts={}) {
       }
     } else {
       bar.classList.add("empty")
-      const fb = node(bar, "button", "empty-btn", rows.length ? "额度明细" : "额度暂不可用")
+      const fb = node(itemsWrap, "button", "empty-btn", rows.length ? "额度明细" : "额度暂不可用")
       fb.type = "button"
       fb.onclick = () => { selected = -1; setOpen(!open) }
     }
@@ -1650,6 +1706,9 @@ function jadeMount(host, refresh, usage, opts={}) {
         if (extraData && typeof extraData.hideZero === "boolean") {
           hideZero = extraData.hideZero
           store.set(hideZeroKey, hideZero ? "1" : "0")
+        }
+        if (extraData && typeof extraData.compactBar === "boolean") {
+          compactBar = extraData.compactBar
         }
         if (extraData && Array.isArray(extraData.hidden)) {
           hidden = extraData.hidden.map(x => jadeDisplayName("", x))

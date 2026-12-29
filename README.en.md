@@ -2,25 +2,25 @@
 
 English | [简体中文](README.md)
 
-A compact, native-looking quota card locked to the bottom of the right-side [T3 Code](https://t3.codes) thread details card: supports **28 agent & relay brands** (Codex, Antigravity, Claude, DSH OpenCode Go / WorkBuddy, DeepSeek, GLM, MiniMax, Kimi, Qwen, CodeBuddy, Qoder, Gemini CLI, Cline, Amp, Auggie, Goose, Devin, Junie, OpenRouter, SiliconFlow, and more) with unified `5h / weekly / monthly` labels, multi-protocol balances with daily burn, native Cost/Tokens tab, trend fallback, and routing hints.
+A compact, native-looking quota card locked to the bottom of the right-side [T3 Code](https://t3.codes) thread details card: supports **28 agent & relay brands** (Codex, Antigravity, Claude, DSH OpenCode Go / WorkBuddy, DeepSeek, GLM, MiniMax, Kimi, Qwen, CodeBuddy, Qoder, Gemini CLI, Cline, Amp, Auggie, Goose, Devin, Junie, OpenRouter, SiliconFlow, and more) with unified `5h / weekly / monthly` labels, multi-protocol balances with daily burn, HTTP mirror deduplication, and a merged **Analysis** drawer (reset-first advice + 7-day trends).
 
 ![Collapsed and expanded card (light)](screenshots/card-light.png)
 ![Collapsed and expanded card (dark)](screenshots/card-dark.png)
 
 ## Features
 
-- **One tidy card** under the project rows: 1–3 columns inline, auto **2×2 balanced grid** for 4 sources, with official brand icons, large percentages and slim progress bars.
-- **Minimal expanded drawer**: clicking the chevron turns the bar into compact brand rings; a single-row toolbar offers `[趋势]` `[建议]` plus a compact `已用`/`剩余` toggle above clean `5h / weekly / monthly` bars (vertical ticks removed), exhaustion forecasts, and `N 账号` multi-account badges.
+- **One tidy card (with optional compact pill mode)**: 1–3 columns inline, auto **2×2 balanced grid** for 4 sources, with hairline inner highlights, subtle micro-gradient fills, and official brand icons. Enable **Compact collapsed mode** in extension settings to shrink it to a single slim icon + value strip.
+- **Minimal expanded drawer (2-button toolbar)**: clicking the chevron turns the bar into crisp brand rings; the toolbar holds just **`分析`** (merged Advice + Trends) on the left and a single `已用`/`剩余` toggle on the right above clean `5h / weekly / monthly` bars (vertical ticks removed), exhaustion forecasts, and `N 账号` multi-account badges.
 - **Used / remaining toggle**: flip via the single toolbar button or by clicking any percentage. Warning colours always follow the *used* ratio (70% orange, 90% red with a subtle pulse, reduced-motion aware).
-- **7-day background trends & relay balance history**: read-only `t3x-server.mjs` feeds continuous `~/.t3/dsh-go-quota/samples.json` and `relay_balances.json` curves (WorkBuddy & relays), falling back cleanly to browser samples and T3 local activity sparklines.
-- **Reset-first advice, real refresh & native usage link**: prioritises windows resetting within 60 min with ≥25% remaining so headroom isn't wasted, avoids fast-burning channels, wires refresh to throttled `?fresh=1` loopback updates, and links straight to T3's native `#/usage` page (all toggles live under **Settings → Extensions → T3 Quota Panel**).
+- **Merged Analysis drawer (Advice + 7-day trends)**: shows reset-first routing advice directly above continuous 24h / 7-day quota and WorkBuddy balance curves fed by read-only `t3x-server.mjs`, falling back cleanly to browser samples and T3 local activity sparklines.
+- **Mirror deduplication, per-relay toggles & native usage link**: deduplicates HTTP quota mirror entries into single cards, separates `DSH OpenCode` and `DSH WorkBuddy` visibility toggles under **Settings → Extensions → T3 Quota Panel**, wires refresh to throttled `?fresh=1` loopback updates, and links straight to T3's native `#/usage` page.
 - **Multi-protocol relays & real daily burn**: the loopback HTTP source discovers DSH `acp` / `desktop` relays plus optional `~/.t3/dsh-go-quota/relays.json` (`apiKeyEnv` env-var refs only; plaintext `apiKey` ignored), supporting OneAPI/NewAPI/WorkBuddy (`/api/usage/token/`), OpenRouter/Veloera/Sub2API/RikkaHub (`/v1/credits`), DeepSeek official, SiliconFlow, and Moonshot/Kimi, tracking real Beijing-day `今日-<spent>` burn only when balance decreases.
 - **Near-reset highlight**: windows resetting within 30 minutes show a highlighted countdown.
 - **Last-good fallback**: if one source is temporarily empty, the card keeps its last successful reading and marks it with a stale dot and tooltip instead of showing a false `0%`.
 - **Safe, version-pinned installer**: verifies the exact T3 Code build, records a stock `server.asar` backup and rolls back on failed verification.
 - **T3 Code Extensions (T3X) plugin**: ships `plugin.json` + `t3x-web.js` + `t3x-server.mjs`, permanently locked to the bottom of the right thread details card (below Local Checkout and all other sections), with zero duplicate pages, panels, or sidebar slots.
 
-More screenshots: [trends (light)](screenshots/trends-light.png) · [advice (light)](screenshots/advice-light.png) · [trends (dark)](screenshots/trends-dark.png) · [advice (dark)](screenshots/advice-dark.png)
+More screenshots: [analysis (light)](screenshots/analysis-light.png) · [analysis (dark)](screenshots/analysis-dark.png)
 
 ## Compatibility
 
@@ -134,7 +134,7 @@ On the tested Windows setup:
 - `python -B -X utf8 install.py check` — builds from the verified stock backup, reports unchanged native entries (4,649) and the new bundle hash.
 - `python -B -X utf8 test.py` — 16 UI layouts (8 widths from 210 to 360 px × light/dark), checks alignment, overflow, brand colours, dynamic plan labels, stale cache fallback, trends and reduced motion.
 - `python -B -m unittest -v test_service` — service retry, 401/429 handling, cache/backoff, sampling, error detail and rollback tests.
-- T3X wrapper mock-host test — verifies bottom-right lock, Cost tab, trend fallback, multi-relay pool balances, and zero legacy labels.
+- T3X wrapper mock-host test — verifies bottom-right lock, 10-group live mirror deduplication down to 4 cards, merged Analysis drawer, compact pill mode, independent DSH toggles, relay pool balances, and zero legacy labels.
 
 The UI tests require a local T3 Code installation for the version test and Playwright for the browser checks.
 

@@ -2,14 +2,14 @@
   "id": "t3-quota-panel",
   "apiVersion": 11,
   "name": "T3 额度面板",
-  "version": "0.3.1",
-  "description": "极简锁定在 T3 右侧会话详情卡最底部（零多余入口、零重复整页与右侧标签），支持 28 个 Agent 与中转品牌、干净细条（已移除竖线刻度）、预计耗尽与日均可用天数、后台 7 天连续趋势与积分池走势、防浪费建议、多账号明细与真刷新。",
+  "version": "0.3.2",
+  "description": "极简锁定在 T3 右侧会话详情卡最底部：修复 HTTP 镜像重复卡片与 DSH 开关联动，合并「趋势 + 建议」为单个「分析」按钮，微渐变进度条与高光卡片精修，并支持可选紧凑收起胶囊模式。",
   "author": "lxwxy62-design",
   "repository": "https://github.com/lxwxy62-design/t3code-quota-panel",
   "locales": {
     "en": {
       "name": "T3 Quota Panel",
-      "description": "Minimal quota card locked to the bottom of the right thread details card (no duplicate page, panel, gear, or bar ticks). 28 agents & relays, exhaustion forecast, 7-day background trends, relay balances, reset-first advice, multi-account badges, real refresh."
+      "description": "Minimal quota card locked to the bottom of the right thread details card: deduplicates HTTP mirror accounts, separates DSH relay toggles, merges Trends & Advice into one Analysis button, refines subtle card highlights & micro-gradient bars, and adds optional compact pill mode."
     }
   },
   "permissions": ["ui", "agent", "server"],
