@@ -127,21 +127,37 @@ class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
         raise urllib.error.HTTPError(req.full_url, code, "redirect blocked", headers, fp)
 
 
+def _parse_num(val) -> float | None:
+    if isinstance(val, bool) or val is None:
+        return None
+    try:
+        n = float(val)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(n) or n < 0:
+        return None
+    return n
+
+
+def _currency_unit(code: str) -> str:
+    c = str(code or "").strip().upper()
+    if c in ("CNY", "RMB", "¥"):
+        return "¥"
+    if c in ("USD", "$"):
+        return "$"
+    return ""
+
+
 def _parse_relay_balance(slug: str, label: str, payload) -> list[dict] | None:
     if not isinstance(payload, dict) or payload.get("code") is False:
         return None
     data = payload.get("data")
     if not isinstance(data, dict):
         return None
-    try:
-        granted = float(data.get("total_granted") or 0)
-        used = float(data.get("total_used") or 0)
-        avail = float(data.get("total_available") or 0)
-    except (TypeError, ValueError):
-        return None
-    if not (math.isfinite(granted) and math.isfinite(used) and math.isfinite(avail)):
-        return None
-    if granted < 0 or used < 0 or avail < 0:
+    granted = _parse_num(data.get("total_granted"))
+    used = _parse_num(data.get("total_used"))
+    avail = _parse_num(data.get("total_available"))
+    if granted is None or used is None or avail is None:
         return None
     is_pool = (bool(data.get("pool_available")) and used == 0 and granted == avail) or (granted == 0 and avail > 0)
     if is_pool:
@@ -153,11 +169,177 @@ def _parse_relay_balance(slug: str, label: str, payload) -> list[dict] | None:
     return None
 
 
+def _parse_relay_entry(slug: str, label: str, payload) -> dict | None:
+    wins = _parse_relay_balance(slug, label, payload)
+    if not wins:
+        return None
+    data = payload.get("data") if isinstance(payload, dict) else {}
+    avail = _parse_num((data or {}).get("total_available"))
+    is_pool = wins[0]["label"].startswith("余额 ")
+    return {"windows": wins, "balance_num": avail if is_pool else None, "unit": ""}
+
+
+def _parse_credits_balance(slug: str, label: str, payload, unit: str = "$") -> dict | None:
+    """Parse OpenRouter (/api/v1/credits) and RikkaHub/Veloera/Sub2API (/v1/credits) payloads."""
+    if not isinstance(payload, dict) or payload.get("code") is False or payload.get("error"):
+        return None
+    data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
+    if not isinstance(data, dict):
+        return None
+    total = _parse_num(data.get("total_credits"))
+    used = _parse_num(data.get("total_usage"))
+    if used is None:
+        used = _parse_num(data.get("used_credits"))
+    rem = _parse_num(data.get("remaining_credits"))
+    if total is not None and (used is not None or rem is not None):
+        if rem is None:
+            rem = max(0.0, total - used)
+        if used is None:
+            used = max(0.0, total - rem)
+        u = _currency_unit(data.get("currency") or unit)
+        if total > 0:
+            used_pct = round(min(100.0, max(0.0, used / total * 100.0)), 1)
+            lbl = f"额度 {u}{_fmt_num(rem)}/{u}{_fmt_num(total)}"
+            return {"windows": [_make_window(f"relay_{slug}_credits", "other", lbl, used_pct)], "balance_num": rem, "unit": u}
+        used_pct = 0.0 if rem > 0 else 100.0
+        return {"windows": [_make_window(f"relay_{slug}_bal", "other", f"余额 {u}{_fmt_num(rem)}", used_pct)], "balance_num": rem, "unit": u}
+    for key in ("available_credits", "credits", "balance", "remaining"):
+        bal = _parse_num(data.get(key))
+        if bal is not None:
+            u = _currency_unit(data.get("currency") or unit)
+            used_pct = 0.0 if bal > 0 else 100.0
+            return {"windows": [_make_window(f"relay_{slug}_bal", "other", f"余额 {u}{_fmt_num(bal)}", used_pct)], "balance_num": bal, "unit": u}
+    return None
+
+
+def _parse_deepseek_balance(slug: str, label: str, payload) -> dict | None:
+    """Parse DeepSeek official /user/balance payload."""
+    if not isinstance(payload, dict):
+        return None
+    infos = payload.get("balance_infos")
+    if not isinstance(infos, list) or not infos:
+        return None
+    chosen = None
+    for item in infos:
+        if isinstance(item, dict) and str(item.get("currency") or "").upper() == "CNY":
+            chosen = item
+            break
+    if chosen is None:
+        chosen = next((i for i in infos if isinstance(i, dict)), None)
+    if not chosen:
+        return None
+    bal = _parse_num(chosen.get("total_balance"))
+    if bal is None:
+        return None
+    unit = _currency_unit(chosen.get("currency") or "CNY") or "¥"
+    used_pct = 0.0 if bal > 0 else 100.0
+    return {"windows": [_make_window(f"relay_{slug}_bal", "other", f"余额 {unit}{_fmt_num(bal)}", used_pct)], "balance_num": bal, "unit": unit}
+
+
+def _parse_siliconflow_balance(slug: str, label: str, payload) -> dict | None:
+    """Parse SiliconFlow /v1/user/info payload."""
+    if not isinstance(payload, dict) or payload.get("code") not in (None, 20000, True):
+        return None
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        return None
+    bal = _parse_num(data.get("totalBalance"))
+    if bal is None:
+        bal = _parse_num(data.get("balance"))
+    if bal is None:
+        return None
+    unit = "¥"
+    used_pct = 0.0 if bal > 0 else 100.0
+    return {"windows": [_make_window(f"relay_{slug}_bal", "other", f"余额 {unit}{_fmt_num(bal)}", used_pct)], "balance_num": bal, "unit": unit}
+
+
+def _parse_moonshot_balance(slug: str, label: str, payload) -> dict | None:
+    """Parse Moonshot/Kimi /v1/users/me/balance payload."""
+    if not isinstance(payload, dict) or payload.get("code") not in (None, 0, True):
+        return None
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        return None
+    bal = _parse_num(data.get("available_balance"))
+    if bal is None:
+        bal = _parse_num(data.get("cash_balance"))
+    if bal is None:
+        return None
+    unit = "¥"
+    used_pct = 0.0 if bal > 0 else 100.0
+    return {"windows": [_make_window(f"relay_{slug}_bal", "other", f"余额 {unit}{_fmt_num(bal)}", used_pct)], "balance_num": bal, "unit": unit}
+
+
+def _infer_relay_protocol(base_url: str, hint: str = "") -> str:
+    h = str(hint or "").strip().lower()
+    if h in ("oneapi", "newapi", "workbuddy", "credits", "openrouter", "deepseek", "siliconflow", "moonshot", "kimi", "auto"):
+        return "kimi" if h == "moonshot" else h
+    host = (urllib.parse.urlparse(base_url).hostname or "").lower()
+    if "openrouter.ai" in host:
+        return "openrouter"
+    if "api.deepseek.com" in host:
+        return "deepseek"
+    if "siliconflow." in host:
+        return "siliconflow"
+    if "moonshot." in host:
+        return "moonshot"
+    return "auto"
+
+
+def _nice_relay_label(pid: str, display: str, base_url: str) -> str:
+    raw = str(display or pid or "").strip()
+    low = (pid + " " + raw + " " + base_url).lower()
+    if "workbuddy" in low:
+        return "WorkBuddy"
+    if "openrouter" in low:
+        return "OpenRouter"
+    if "siliconflow" in low:
+        return "SiliconFlow"
+    if "moonshot" in low or "kimi" in low:
+        return "Kimi"
+    if "deepseek" in low:
+        return "DeepSeek"
+    return raw or "Relay"
+
+
+def _load_user_relays() -> list[dict]:
+    """Load optional ~/.t3/dsh-go-quota/relays.json (env-var refs only; plaintext apiKey is ignored)."""
+    cfg_path = ROOT / "relays.json"
+    if not cfg_path.is_file():
+        return []
+    try:
+        raw = json.loads(cfg_path.read_text(encoding="utf-8-sig"))
+    except Exception:
+        return []
+    items = raw.get("relays") if isinstance(raw, dict) else raw
+    if not isinstance(items, list):
+        return []
+    out: list[dict] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        rid = str(item.get("id") or item.get("slug") or item.get("label") or "").strip()
+        base_url = str(item.get("baseURL") or item.get("baseUrl") or item.get("url") or "").strip()
+        env_name = str(item.get("apiKeyEnv") or "").strip()
+        if not rid or not base_url or not env_name or not _is_safe_relay_url(base_url):
+            continue
+        token = _resolve_env_value(env_name)
+        if not token:
+            continue
+        slug = re.sub(r"[^a-z0-9_-]+", "-", rid.lower()).strip("-") or "relay"
+        label = _nice_relay_label(rid, str(item.get("label") or rid), base_url)
+        root_url = re.sub(r"/v1/?$", "", base_url.rstrip("/"))
+        proto = _infer_relay_protocol(base_url, str(item.get("protocol") or ""))
+        out.append({"slug": slug, "label": label, "root_url": root_url, "token": token, "protocol": proto})
+    return out
+
+
 def _discover_dsh_relays() -> list[dict]:
+    found: dict[str, dict] = {}
     try:
         import yaml  # type: ignore
     except Exception:
-        return []
+        yaml = None
     dsh_dir = Path.home() / ".dsh" / "profiles"
     cfg_path = None
     for prof in ("acp", "desktop"):
@@ -165,46 +347,147 @@ def _discover_dsh_relays() -> list[dict]:
         if cand.is_file():
             cfg_path = cand
             break
-    if cfg_path is None:
-        return []
-    try:
-        doc = yaml.safe_load(cfg_path.read_text(encoding="utf-8-sig")) or {}
-    except Exception:
-        return []
-    found: dict[str, dict] = {}
+    if cfg_path is not None and yaml is not None:
+        try:
+            doc = yaml.safe_load(cfg_path.read_text(encoding="utf-8-sig")) or {}
+        except Exception:
+            doc = {}
 
-    def walk(node):
-        if isinstance(node, dict):
-            provs = node.get("providers")
-            if isinstance(provs, dict):
-                for pid, pcfg in provs.items():
-                    if not isinstance(pid, str) or pid == "opencode-go" or not isinstance(pcfg, dict):
-                        continue
-                    base_url = str(pcfg.get("baseURL") or "").strip()
-                    if not base_url or not _is_safe_relay_url(base_url):
-                        continue
-                    token = ""
-                    if pcfg.get("apiKeyEnv"):
-                        token = _resolve_env_value(str(pcfg["apiKeyEnv"]))
-                    if not token and isinstance(pcfg.get("apiKey"), str):
-                        raw_k = pcfg["apiKey"].strip()
-                        if raw_k and not raw_k.startswith("${"):
-                            token = raw_k
-                    if not token:
-                        continue
-                    display = str(pcfg.get("displayName") or pid).strip()
-                    label = "WorkBuddy" if "workbuddy" in (pid + " " + display).lower() else display
-                    slug = re.sub(r"[^a-z0-9_-]+", "-", pid.lower()).strip("-") or "relay"
-                    root_url = re.sub(r"/v1/?$", "", base_url.rstrip("/"))
-                    found[slug] = {"slug": slug, "label": label, "root_url": root_url, "token": token}
-            for v in node.values():
-                walk(v)
-        elif isinstance(node, list):
-            for x in node:
-                walk(x)
+        def walk(node):
+            if isinstance(node, dict):
+                provs = node.get("providers")
+                if isinstance(provs, dict):
+                    for pid, pcfg in provs.items():
+                        if not isinstance(pid, str) or pid == "opencode-go" or not isinstance(pcfg, dict):
+                            continue
+                        base_url = str(pcfg.get("baseURL") or "").strip()
+                        if not base_url or not _is_safe_relay_url(base_url):
+                            continue
+                        token = ""
+                        if pcfg.get("apiKeyEnv"):
+                            token = _resolve_env_value(str(pcfg["apiKeyEnv"]))
+                        if not token and isinstance(pcfg.get("apiKey"), str):
+                            raw_k = pcfg["apiKey"].strip()
+                            if raw_k and not raw_k.startswith("${"):
+                                token = raw_k
+                        if not token:
+                            continue
+                        display = str(pcfg.get("displayName") or pid).strip()
+                        label = _nice_relay_label(pid, display, base_url)
+                        slug = re.sub(r"[^a-z0-9_-]+", "-", pid.lower()).strip("-") or "relay"
+                        root_url = re.sub(r"/v1/?$", "", base_url.rstrip("/"))
+                        proto = _infer_relay_protocol(base_url, str(pcfg.get("protocol") or ""))
+                        found[slug] = {"slug": slug, "label": label, "root_url": root_url, "token": token, "protocol": proto}
+                for v in node.values():
+                    walk(v)
+            elif isinstance(node, list):
+                for x in node:
+                    walk(x)
 
-    walk(doc)
+        walk(doc)
+    for item in _load_user_relays():
+        found[item["slug"]] = item
     return list(found.values())
+
+
+def _fetch_json_get(opener, url: str, token: str):
+    req = urllib.request.Request(url, headers={"Authorization": "Bearer " + token, "Accept": "application/json"})
+    with opener.open(req, timeout=4) as resp:
+        if resp.status != 200:
+            return None
+        return json.loads(resp.read().decode("utf-8", "replace"))
+
+
+def _fetch_relay_one(opener, r: dict) -> dict | None:
+    root_url = r["root_url"]
+    token = r["token"]
+    slug = r["slug"]
+    label = r["label"]
+    proto = r.get("protocol") or _infer_relay_protocol(root_url)
+    probes = {
+        "openrouter": [("/api/v1/credits", lambda p: _parse_credits_balance(slug, label, p, "$"))],
+        "deepseek": [("/user/balance", lambda p: _parse_deepseek_balance(slug, label, p))],
+        "siliconflow": [("/v1/user/info", lambda p: _parse_siliconflow_balance(slug, label, p))],
+        "moonshot": [("/v1/users/me/balance", lambda p: _parse_moonshot_balance(slug, label, p))],
+        "kimi": [("/v1/users/me/balance", lambda p: _parse_moonshot_balance(slug, label, p))],
+        "credits": [
+            ("/v1/credits", lambda p: _parse_credits_balance(slug, label, p, "")),
+            ("/api/v1/credits", lambda p: _parse_credits_balance(slug, label, p, "")),
+        ],
+        "oneapi": [("/api/usage/token/", lambda p: _parse_relay_entry(slug, label, p))],
+        "newapi": [("/api/usage/token/", lambda p: _parse_relay_entry(slug, label, p))],
+        "workbuddy": [("/api/usage/token/", lambda p: _parse_relay_entry(slug, label, p))],
+        "auto": [
+            ("/api/usage/token/", lambda p: _parse_relay_entry(slug, label, p)),
+            ("/v1/credits", lambda p: _parse_credits_balance(slug, label, p, "")),
+            ("/api/v1/credits", lambda p: _parse_credits_balance(slug, label, p, "")),
+        ],
+    }
+    for path, parser in probes.get(proto, probes["auto"]):
+        try:
+            payload = _fetch_json_get(opener, root_url + path, token)
+            if payload is None:
+                continue
+            parsed = parser(payload)
+            if parsed and parsed.get("windows"):
+                return {
+                    "slug": slug,
+                    "label": label,
+                    "windows": parsed["windows"],
+                    "balance_num": parsed.get("balance_num"),
+                    "unit": parsed.get("unit") or "",
+                }
+        except Exception:
+            continue
+    return None
+
+
+def _annotate_relay_burn(now: int, relays: list[dict]) -> None:
+    """Persist relay balances in relay_balances.json and append real Beijing-day burn when spent > 0."""
+    tracked = [r for r in relays if _parse_num(r.get("balance_num")) is not None]
+    if not tracked:
+        return
+    path = ROOT / "relay_balances.json"
+    try:
+        store = json.loads(path.read_text(encoding="utf8")) if path.exists() else {}
+    except Exception:
+        store = {}
+    if not isinstance(store, dict):
+        store = {}
+    bj_day = (now + 28800) // 86400
+    changed = False
+    for r in tracked:
+        slug = r["slug"]
+        cur = float(r["balance_num"])
+        unit = str(r.get("unit") or "")
+        raw_hist = store.get(slug)
+        hist = [
+            [int(t), float(b)]
+            for t, b in (raw_hist if isinstance(raw_hist, list) else [])
+            if isinstance(t, (int, float)) and _parse_num(b) is not None and now - 604800 <= t <= now
+        ]
+        if not hist or hist[-1][1] != cur or now - hist[-1][0] >= 300:
+            if hist and hist[-1][0] // 60 == now // 60:
+                hist.pop()
+            hist.append([now, cur])
+            store[slug] = hist[-2000:]
+            changed = True
+        today_pts = [b for t, b in hist if (t + 28800) // 86400 == bj_day]
+        if len(today_pts) >= 2:
+            spent = round(today_pts[0] - cur, 2)
+            if spent > 0:
+                for w in r.get("windows") or []:
+                    lbl = str(w.get("label") or "")
+                    if lbl.startswith("余额 ") and " · 今日-" not in lbl:
+                        w["label"] = f"{lbl} · 今日-{unit}{_fmt_num(spent)}"
+                        break
+    if changed:
+        try:
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(store, separators=(",", ":")), encoding="utf8")
+            tmp.replace(path)
+        except OSError:
+            pass
 
 
 def _fetch_dsh_relays() -> tuple[list[dict], str]:
@@ -215,22 +498,11 @@ def _fetch_dsh_relays() -> tuple[list[dict], str]:
     results: list[dict] = []
     errors = 0
     for r in relays_cfg:
-        url = r["root_url"] + "/api/usage/token/"
-        req = urllib.request.Request(url, headers={"Authorization": "Bearer " + r["token"], "Accept": "application/json"})
-        try:
-            with opener.open(req, timeout=4) as resp:
-                if resp.status != 200:
-                    errors += 1
-                    continue
-                payload = json.loads(resp.read().decode("utf-8", "replace"))
-            wins = _parse_relay_balance(r["slug"], r["label"], payload)
-            if wins:
-                results.append({"slug": r["slug"], "label": r["label"], "windows": wins})
-            else:
-                errors += 1
-        except Exception:
+        parsed = _fetch_relay_one(opener, r)
+        if parsed:
+            results.append(parsed)
+        else:
             errors += 1
-            continue
     status = "ok" if results and not errors else ("partial" if results else "unavailable")
     return results, status
 
@@ -511,6 +783,9 @@ def _refresh_once(dsh_query):
     relays,rres=_fetch_dsh_relays()
     sources=[k for k,w in (("dsh-go",dsh),("antigravity",ag),("codex",cx)) if w]
     sources.extend(f"relay:{r['slug']}" for r in relays)
+    now_ts=int(time.time())
+    try: _annotate_relay_burn(now_ts,relays)
+    except Exception: pass
     body=json.dumps(_build_payload(dsh,ag,cx,relays),ensure_ascii=False,allow_nan=False).encode("utf-8") if sources else None
     with _cache_lock:
         _cached_body=body

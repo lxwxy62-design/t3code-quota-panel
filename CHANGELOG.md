@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.8 - 2026-12-29
+
+- `all_quota_source.py` 扩展多协议中转余额解析：新增 OpenRouter（`/api/v1/credits`）、RikkaHub/Veloera/Sub2API（`/v1/credits`、`/api/v1/credits`）、DeepSeek 官方（`/user/balance`）、SiliconFlow（`/v1/user/info`）、Moonshot/Kimi（`/v1/users/me/balance`）；支持可选 `~/.t3/dsh-go-quota/relays.json`（仅接受 `apiKeyEnv` 环境变量引用，忽略明文密钥）。
+- 新增真实积分池今日消耗追踪（独立写入 `relay_balances.json`，不改动 `samples.json` 结构）：仅当北京自然日内实际下降大于 0 时显示 `今日-<耗额>`，绝不编造预测天数或消耗。
+- T3X 面板接入原生 `host.agent.useUsage("24h" | "7d")`，新增抽屉 **「花费」** 标签页（总费用 USD、总 Token、缓存节省/会话数、按 Agent 排行条），并在 **「趋势」** 额度样本不足 2 个时自动展示 T3 本地活动曲线兜底。
+- 新增临近重置高亮（距重置 ≤30 分钟显示 `剩 X 分` 与强调色）；窄宽容器优化 `[已用|剩余]` + `[趋势][花费][建议]` 单行排布。
+- 品牌图标与动态识别扩展至 28 个：新增 DeepSeek、GLM、MiniMax、Kimi、Qwen、CodeBuddy、Qoder、Gemini CLI、Cline、Amp、Auggie、Goose、Devin、Junie、OpenRouter、SiliconFlow（独立 DeepSeek 与 DSH 区分）。
+- 同步更新中英文 README 与深浅双模实拍截图，补充 `test_service.py` 多协议解析与实耗单测。
+
 ## 0.2.7 - 2026-12-29
 
 - 本地采集服务 `all_quota_source.py` 新增动态中转发现：自动读取 DSH `acp` / `desktop` 配置中的 `WorkBuddy` 及兼容 `/api/usage/token/` 的 OneAPI/NewAPI 中转（仅允许 HTTPS 或本机回环 HTTP、禁止重定向、不打印凭据）。

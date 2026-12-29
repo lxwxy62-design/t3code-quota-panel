@@ -2,7 +2,7 @@
 
 English | [简体中文](README.md)
 
-A compact, native-looking quota card locked to the bottom of the right-side [T3 Code](https://t3.codes) thread details card: see **Codex, Antigravity, Claude, DSH (dynamic OpenCode Go, WorkBuddy and OneAPI/NewAPI relay balances), OpenCode, Grok, Grok Build, Pi, GitHub Copilot, Kiro and Muse** with unified `5h / weekly / monthly` labels, reset countdowns, observed trends and routing hints.
+A compact, native-looking quota card locked to the bottom of the right-side [T3 Code](https://t3.codes) thread details card: supports **28 agent & relay brands** (Codex, Antigravity, Claude, DSH OpenCode Go / WorkBuddy, DeepSeek, GLM, MiniMax, Kimi, Qwen, CodeBuddy, Qoder, Gemini CLI, Cline, Amp, Auggie, Goose, Devin, Junie, OpenRouter, SiliconFlow, and more) with unified `5h / weekly / monthly` labels, multi-protocol balances with daily burn, native Cost/Tokens tab, trend fallback, and routing hints.
 
 ![Collapsed and expanded card (light)](screenshots/card-light.png)
 ![Collapsed and expanded card (dark)](screenshots/card-dark.png)
@@ -12,9 +12,10 @@ A compact, native-looking quota card locked to the bottom of the right-side [T3 
 - **One tidy card** under the project rows: three equal columns with official brand icons, large percentages and slim progress bars.
 - **Expand without losing context**: clicking the chevron turns the bar into compact brand rings; the drawer shows per-window rows (`5h`, `weekly`, `monthly`), usage bars and reset timestamps.
 - **Used / remaining toggle**: segmented switch in the drawer; clicking any percentage also flips the display. Warning colours always follow the *used* ratio (70% orange, 90% red with a subtle pulse, reduced-motion aware).
-- **Observed trends**: per-source 24-hour and 7-day cards, built only from real samples while the panel is open; gaps and resets are never interpolated.
+- **Observed trends & Cost/Tokens tab**: per-source 24-hour and 7-day charts, falling back to real T3 local activity sparklines when fewer than 2 quota samples exist; drawer **Cost (`花费`)** tab powered by native `useUsage("24h" | "7d")` shows USD cost, total tokens, cache savings/sessions, and per-provider bars.
 - **Routing hints**: prioritises the freshest complete source with the most headroom. Never switches models or accounts automatically.
-- **Dynamic DSH relays & pool balances**: the loopback HTTP source auto-discovers `WorkBuddy` and OneAPI/NewAPI `/api/usage/token/` relays configured in DSH `acp` / `desktop` profiles (HTTPS or loopback HTTP only, redirects blocked, never logs secrets), showing distinct `DSH OpenCode` / `DSH WorkBuddy` cards and credit pool balances; OpenCode Go retries three times with backoff and respects `Retry-After`.
+- **Multi-protocol relays & real daily burn**: the loopback HTTP source discovers DSH `acp` / `desktop` relays plus optional `~/.t3/dsh-go-quota/relays.json` (`apiKeyEnv` env-var refs only; plaintext `apiKey` ignored), supporting OneAPI/NewAPI/WorkBuddy (`/api/usage/token/`), OpenRouter/Veloera/Sub2API/RikkaHub (`/v1/credits`), DeepSeek official, SiliconFlow, and Moonshot/Kimi, tracking real Beijing-day `今日-<spent>` burn only when balance decreases.
+- **Near-reset highlight**: windows resetting within 30 minutes show a highlighted countdown.
 - **Last-good fallback**: if one source is temporarily empty, the card keeps its last successful reading and marks it with a stale dot and tooltip instead of showing a false `0%`.
 - **Safe, version-pinned installer**: verifies the exact T3 Code build, records a stock `server.asar` backup and rolls back on failed verification.
 - **T3 Code Extensions (T3X) plugin**: ships `plugin.json` + `t3x-web.js`, permanently locked to the bottom of the right thread details card (below Local Checkout and all other sections), plus a right-panel tab and full quota page with no package patch needed.
@@ -132,7 +133,7 @@ On the tested Windows setup:
 - `python -B -X utf8 install.py check` — builds from the verified stock backup, reports unchanged native entries (4,649) and the new bundle hash.
 - `python -B -X utf8 test.py` — 16 UI layouts (8 widths from 210 to 360 px × light/dark), checks alignment, overflow, brand colours, dynamic plan labels, stale cache fallback, trends and reduced motion.
 - `python -B -m unittest -v test_service` — service retry, 401/429 handling, cache/backoff, sampling, error detail and rollback tests.
-- T3X wrapper mock-host test — verifies the extension registers `sidebar.section` + page and renders three groups / six windows without overflow.
+- T3X wrapper mock-host test — verifies bottom-right lock, Cost tab, trend fallback, multi-relay pool balances, and zero legacy labels.
 
 The UI tests require a local T3 Code installation for the version test and Playwright for the browser checks.
 

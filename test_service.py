@@ -64,6 +64,42 @@ class Service(unittest.TestCase):
         self.assertEqual(payload["accounts"][0]["id"],"dsh-relay-workbuddy-local")
         self.assertEqual(payload["accounts"][0]["label"],"DSH · WorkBuddy")
 
+    def test_multi_protocol_relays_and_burn(self):
+        or_res=q._parse_credits_balance("openrouter","OpenRouter",{"data":{"total_credits":25,"total_usage":5}})
+        self.assertEqual(or_res["windows"][0]["label"],"额度 $20/$25")
+        self.assertEqual(or_res["windows"][0]["usedPercent"],20.0)
+        rik_res=q._parse_credits_balance("rikka","Rikka",{"credits":12.5},"$")
+        self.assertEqual(rik_res["windows"][0]["label"],"余额 $12.5")
+        self.assertEqual(rik_res["balance_num"],12.5)
+        ds_res=q._parse_deepseek_balance("ds","DeepSeek",{"is_available":True,"balance_infos":[{"currency":"CNY","total_balance":"18.60"}]})
+        self.assertEqual(ds_res["windows"][0]["label"],"余额 ¥18.6")
+        sf_res=q._parse_siliconflow_balance("sf","SiliconFlow",{"code":20000,"data":{"totalBalance":"42.0"}})
+        self.assertEqual(sf_res["windows"][0]["label"],"余额 ¥42")
+        ms_res=q._parse_moonshot_balance("kimi","Kimi",{"code":0,"data":{"available_balance":9.5}})
+        self.assertEqual(ms_res["windows"][0]["label"],"余额 ¥9.5")
+        # relays.json only resolves apiKeyEnv and ignores plaintext apiKey
+        (q.ROOT/"relays.json").write_text(json.dumps([
+            {"id":"or","label":"OpenRouter","baseURL":"https://openrouter.ai/api/v1","apiKeyEnv":"TEST_OR_KEY"},
+            {"id":"bad","label":"Bad","baseURL":"https://api.example.com/v1","apiKey":"sk-plain-ignored"},
+            {"id":"insecure","label":"No","baseURL":"http://evil.example.com/v1","apiKeyEnv":"TEST_OR_KEY"},
+        ]),encoding="utf8")
+        with patch.object(q,"_resolve_env_value",side_effect=lambda k:"ok_tok" if k=="TEST_OR_KEY" else ""):
+            loaded=q._load_user_relays()
+        self.assertEqual([r["slug"] for r in loaded],["or"])
+        self.assertEqual(loaded[0]["protocol"],"openrouter")
+        # Real Beijing-day burn tracking: spent <= 0 never fabricates burn
+        base_ts=1798502400  # 2026-12-29 08:00:00 CST (same Beijing day)
+        r1=[{"slug":"wb","label":"WorkBuddy","windows":[q._make_window("w","other","余额 5054",0)],"balance_num":5054.0,"unit":""}]
+        q._annotate_relay_burn(base_ts,r1)
+        self.assertEqual(r1[0]["windows"][0]["label"],"余额 5054")
+        r2=[{"slug":"wb","label":"WorkBuddy","windows":[q._make_window("w","other","余额 5042",0)],"balance_num":5042.0,"unit":""}]
+        q._annotate_relay_burn(base_ts+600,r2)
+        self.assertEqual(r2[0]["windows"][0]["label"],"余额 5042 · 今日-12")
+        # Next check with balance unchanged/higher should not fabricate burn
+        r3=[{"slug":"wb","label":"WorkBuddy","windows":[q._make_window("w","other","余额 5100",0)],"balance_num":5100.0,"unit":""}]
+        q._annotate_relay_burn(base_ts+1200,r3)
+        self.assertEqual(r3[0]["windows"][0]["label"],"余额 5100")
+
     def test_dsh_failure_detail(self):
         wins,status=q._fetch_dsh_windows(lambda:{"error":"查询过于频繁，HTTP 429","attempts":3})
         self.assertIsNone(wins)

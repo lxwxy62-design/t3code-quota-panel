@@ -12,6 +12,22 @@ return (function () {
     if (!t) return "";
     if (/^opencode(\s+go)?$/i.test(t)) return "OpenCode";
     if (/^workbuddy(\b.*)?$/i.test(t)) return "WorkBuddy";
+    if (/^codebuddy(\b.*)?$/i.test(t)) return "CodeBuddy";
+    if (/^openrouter(\b.*)?$/i.test(t)) return "OpenRouter";
+    if (/^siliconflow(\b.*)?$/i.test(t)) return "SiliconFlow";
+    if (/^(moonshot|kimi)(\b.*)?$/i.test(t)) return "Kimi";
+    if (/^deepseek(\b.*)?$/i.test(t)) return "DeepSeek";
+    if (/^(glm|zhipu|chatglm)(\b.*)?$/i.test(t)) return "GLM";
+    if (/^minimax(\b.*)?$/i.test(t)) return "MiniMax";
+    if (/^(qwen|dashscope|tongyi)(\b.*)?$/i.test(t)) return "Qwen";
+    if (/^qoder(\b.*)?$/i.test(t)) return "Qoder";
+    if (/^gemini(\s+cli)?$/i.test(t)) return "Gemini CLI";
+    if (/^cline(\b.*)?$/i.test(t)) return "Cline";
+    if (/^amp(\b.*)?$/i.test(t)) return "Amp";
+    if (/^(auggie|augment)(\b.*)?$/i.test(t)) return "Auggie";
+    if (/^goose(\b.*)?$/i.test(t)) return "Goose";
+    if (/^devin(\b.*)?$/i.test(t)) return "Devin";
+    if (/^junie(\b.*)?$/i.test(t)) return "Junie";
     return t;
   }
 
@@ -33,6 +49,22 @@ return (function () {
       if (lowDriver === "kiro") return { key: "kiro", driver: "kiro", name: "Kiro", relay: "" };
       if (lowDriver === "muse") return { key: "muse", driver: "muse", name: "Muse", relay: "" };
       if (lowDriver === "workbuddy") return { key: "workbuddy", driver: "workbuddy", name: "WorkBuddy", relay: "" };
+      if (lowDriver === "deepseek") return { key: "deepseek", driver: "deepseek", name: "DeepSeek", relay: "" };
+      if (lowDriver === "glm" || lowDriver === "zhipu") return { key: "glm", driver: "glm", name: "GLM", relay: "" };
+      if (lowDriver === "minimax") return { key: "minimax", driver: "minimax", name: "MiniMax", relay: "" };
+      if (lowDriver === "kimi" || lowDriver === "moonshot") return { key: "kimi", driver: "kimi", name: "Kimi", relay: "" };
+      if (lowDriver === "qwen") return { key: "qwen", driver: "qwen", name: "Qwen", relay: "" };
+      if (lowDriver === "codebuddy") return { key: "codebuddy", driver: "codebuddy", name: "CodeBuddy", relay: "" };
+      if (lowDriver === "qoder") return { key: "qoder", driver: "qoder", name: "Qoder", relay: "" };
+      if (lowDriver === "gemini" || lowDriver === "geminicli") return { key: "gemini", driver: "gemini", name: "Gemini CLI", relay: "" };
+      if (lowDriver === "cline") return { key: "cline", driver: "cline", name: "Cline", relay: "" };
+      if (lowDriver === "amp") return { key: "amp", driver: "amp", name: "Amp", relay: "" };
+      if (lowDriver === "auggie" || lowDriver === "augment") return { key: "auggie", driver: "auggie", name: "Auggie", relay: "" };
+      if (lowDriver === "goose") return { key: "goose", driver: "goose", name: "Goose", relay: "" };
+      if (lowDriver === "devin") return { key: "devin", driver: "devin", name: "Devin", relay: "" };
+      if (lowDriver === "junie") return { key: "junie", driver: "junie", name: "Junie", relay: "" };
+      if (lowDriver === "openrouter") return { key: "openrouter", driver: "openrouter", name: "OpenRouter", relay: "" };
+      if (lowDriver === "siliconflow") return { key: "siliconflow", driver: "siliconflow", name: "SiliconFlow", relay: "" };
     }
 
     const parts = rawName.split(/\s*[·|]\s*/).map((s) => s.trim()).filter(Boolean);
@@ -90,6 +122,29 @@ return (function () {
       kiro: ["kiro", "kiro", "Kiro"],
       muse: ["muse", "muse", "Muse"],
       "muse code": ["muse", "muse", "Muse"],
+      deepseek: ["deepseek", "deepseek", "DeepSeek"],
+      glm: ["glm", "glm", "GLM"],
+      zhipu: ["glm", "glm", "GLM"],
+      chatglm: ["glm", "glm", "GLM"],
+      minimax: ["minimax", "minimax", "MiniMax"],
+      kimi: ["kimi", "kimi", "Kimi"],
+      moonshot: ["kimi", "kimi", "Kimi"],
+      qwen: ["qwen", "qwen", "Qwen"],
+      tongyi: ["qwen", "qwen", "Qwen"],
+      dashscope: ["qwen", "qwen", "Qwen"],
+      codebuddy: ["codebuddy", "codebuddy", "CodeBuddy"],
+      qoder: ["qoder", "qoder", "Qoder"],
+      gemini: ["gemini", "gemini", "Gemini CLI"],
+      "gemini cli": ["gemini", "gemini", "Gemini CLI"],
+      cline: ["cline", "cline", "Cline"],
+      amp: ["amp", "amp", "Amp"],
+      auggie: ["auggie", "auggie", "Auggie"],
+      augment: ["auggie", "auggie", "Auggie"],
+      goose: ["goose", "goose", "Goose"],
+      devin: ["devin", "devin", "Devin"],
+      junie: ["junie", "junie", "Junie"],
+      openrouter: ["openrouter", "openrouter", "OpenRouter"],
+      siliconflow: ["siliconflow", "siliconflow", "SiliconFlow"],
     };
     if (Object.prototype.hasOwnProperty.call(standalone, first)) {
       const [key, driver, name] = standalone[first];
@@ -158,8 +213,22 @@ return (function () {
     }
   }
 
+  function useSafeUsage(range) {
+    if (host.agent && typeof host.agent.useUsage === "function") {
+      try {
+        return host.agent.useUsage(range);
+      } catch (e) {
+        return null;
+      }
+    }
+    return null;
+  }
+
   function QuotaSurface(props) {
     const state = host.agent.useLimits();
+    const u24 = useSafeUsage("24h");
+    const u7d = useSafeUsage("7d");
+    const usageBundle = React.useMemo(() => (u24 || u7d ? { "24h": u24, "7d": u7d } : null), [u24, u7d]);
     const ref = React.useRef(null);
     const view = React.useRef(null);
     const isExpanded = props.scope === "t3x-page" || props.scope === "t3x-panel";
@@ -182,17 +251,22 @@ return (function () {
     React.useEffect(() => {
       if (!view.current) return;
       const data = quotaDataFromHost(state);
-      view.current.update(data.providers, data.sources);
-    }, [state]);
+      view.current.update(data.providers, data.sources, usageBundle);
+    }, [state, usageBundle]);
     return h("div", { ref, style: { minWidth: 0, width: "100%", flex: "0 1 auto" } });
   }
 
   function DetailsCardHost() {
     const state = host.agent.useLimits();
+    const u24 = useSafeUsage("24h");
+    const u7d = useSafeUsage("7d");
+    const usageBundle = React.useMemo(() => (u24 || u7d ? { "24h": u24, "7d": u7d } : null), [u24, u7d]);
     const mountsRef = React.useRef(null);
     if (!mountsRef.current) mountsRef.current = new Map();
     const dataRef = React.useRef(null);
+    const usageRef = React.useRef(null);
     dataRef.current = quotaDataFromHost(state);
+    usageRef.current = usageBundle;
 
     React.useEffect(() => {
       const mounts = mountsRef.current;
@@ -246,9 +320,10 @@ return (function () {
           } else if (entry.slot.parentNode !== targetParent || targetParent.lastElementChild !== entry.slot) {
             targetParent.appendChild(entry.slot);
           }
-          if (entry.lastData !== data) {
-            entry.view.update(data.providers, data.sources);
+          if (entry.lastData !== data || entry.lastUsage !== usageRef.current) {
+            entry.view.update(data.providers, data.sources, usageRef.current);
             entry.lastData = data;
+            entry.lastUsage = usageRef.current;
           }
         }
       }
@@ -284,13 +359,15 @@ return (function () {
 
     React.useEffect(() => {
       const data = dataRef.current || { providers: [], sources: [] };
+      const usage = usageRef.current;
       for (const entry of mountsRef.current.values()) {
         if (entry && entry.view && typeof entry.view.update === "function") {
-          entry.view.update(data.providers, data.sources);
+          entry.view.update(data.providers, data.sources, usage);
           entry.lastData = data;
+          entry.lastUsage = usage;
         }
       }
-    }, [state]);
+    }, [state, usageBundle]);
 
     return null;
   }
