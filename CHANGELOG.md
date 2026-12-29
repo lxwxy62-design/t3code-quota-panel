@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.6 - 2026-12-29
+
+- 修复 Antigravity 等 5 小时滚动窗口在 T3X 下显示「短期」的问题，统一映射为「5 小时」（支持 `session` / `5h` / `five_hour` / `rolling` / `daily` / `weekly` / `seven_day` / `monthly` 及 Cursor 专用窗口）。
+- 动态支持 T3 全部原生 Agent 与中转来源（Codex、Antigravity、Claude、DSH、OpenCode、Grok、Cursor/Grok Build、Pi、GitHub Copilot、Kiro、Muse、WorkBuddy 及通用中转），内置官方图标与品牌配色；超过 3 项时顶部折叠按钮自动固定在右上角。
+- DSH 副标改为按实际中转节点动态显示（如 `OpenCode`、`WorkBuddy` 或其他中转名），不再写死 OpenCode，也不再与原生 OpenCode 混淆。
+- 延续 `v0.2.5` 的右侧会话详情卡最底部永久锁定（紧跟「本地工作副本」及所有其他项之后，无左侧栏挂载）。
+
 ## 0.2.5 - 2026-12-29
 
 - 将 T3X 额度面板显示位置永久锁定在**右侧会话详情卡最底部**（紧跟「本地工作副本」及所有其他显示项下方），并持续保持为容器最后一个子元素；其他区块新增或变化时自动维持在最底部。

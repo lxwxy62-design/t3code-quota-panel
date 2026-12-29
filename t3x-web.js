@@ -7,39 +7,100 @@ return (function () {
   const SLOT_ATTR = "data-t3x-quota-slot";
   const ITEMS_SELECTOR = ".group\\/details-items";
 
+  function normalizeRelayToken(raw) {
+    const t = String(raw || "").trim();
+    if (!t) return "";
+    if (/^opencode(\s+go)?$/i.test(t)) return "OpenCode";
+    if (/^workbuddy(\b.*)?$/i.test(t)) return "WorkBuddy";
+    return t;
+  }
+
   function groupIdentity(group) {
-    const rawId = String(group.id || group.name || "group");
-    const name = String(group.name || "");
-    const driver = String(group.driver || "");
-    const low = (name + " " + driver + " " + rawId).toLowerCase();
-    if (low.includes("antigravity")) return { key: "antigravity", driver: "antigravity", name: "Antigravity" };
-    if (low.includes("codex")) return { key: "codex", driver: "codex", name: "Codex" };
-    if (low.includes("opencode") || low.includes("dsh")) return { key: "dsh-go", driver: "dsh-go", name: "DSH" };
-    return { key: rawId, driver, name: name || driver || rawId };
+    const rawDriver = String((group && group.driver) || "").trim();
+    const lowDriver = rawDriver.toLowerCase();
+    const rawName = String((group && group.name) || "").trim();
+    const rawId = String((group && group.id) || rawName || "group").trim();
+
+    if (lowDriver) {
+      if (lowDriver === "codex") return { key: "codex", driver: "codex", name: "Codex", relay: "" };
+      if (lowDriver === "antigravity") return { key: "antigravity", driver: "antigravity", name: "Antigravity", relay: "" };
+      if (lowDriver === "claudeagent" || lowDriver === "claude") return { key: "claude", driver: "claudeAgent", name: "Claude", relay: "" };
+      if (lowDriver === "opencode") return { key: "opencode", driver: "opencode", name: "OpenCode", relay: "" };
+      if (lowDriver === "grok") return { key: "grok", driver: "grok", name: rawName || "Grok", relay: "" };
+      if (lowDriver === "cursor") return { key: "cursor", driver: "cursor", name: rawName || "Grok Build", relay: "" };
+      if (lowDriver === "pi") return { key: "pi", driver: "pi", name: "Pi", relay: "" };
+      if (lowDriver === "githubcopilot" || lowDriver === "copilot") return { key: "githubCopilot", driver: "githubCopilot", name: "Copilot", relay: "" };
+      if (lowDriver === "kiro") return { key: "kiro", driver: "kiro", name: "Kiro", relay: "" };
+      if (lowDriver === "muse") return { key: "muse", driver: "muse", name: "Muse", relay: "" };
+      if (lowDriver === "workbuddy") return { key: "workbuddy", driver: "workbuddy", name: "WorkBuddy", relay: "" };
+    }
+
+    const parts = rawName.split(/\s*[·|]\s*/).map((s) => s.trim()).filter(Boolean);
+    const tail = (parts[parts.length - 1] || "").toLowerCase();
+    if (tail === "codex") return { key: "codex", driver: "codex", name: "Codex", relay: "" };
+    if (tail === "antigravity") return { key: "antigravity", driver: "antigravity", name: "Antigravity", relay: "" };
+
+    if (parts.some((p) => /^dsh\b/i.test(p))) {
+      const seenRelay = new Set();
+      const relaySegs = [];
+      for (const p of parts) {
+        const cleaned = p.replace(/^dsh\s*[·|:/\\-]?\s*/i, "").trim();
+        if (!cleaned || /^dsh$/i.test(cleaned) || /^go$/i.test(cleaned)) continue;
+        const norm = normalizeRelayToken(cleaned);
+        if (!norm || /^go$/i.test(norm)) continue;
+        const lk = norm.toLowerCase();
+        if (seenRelay.has(lk)) continue;
+        seenRelay.add(lk);
+        relaySegs.push(norm);
+      }
+      const relay = relaySegs.join(" · ");
+      return { key: "dsh:" + (relay ? relay.toLowerCase() : "default"), driver: "dsh", name: "DSH", relay };
+    }
+
+    if (parts.some((p) => /^workbuddy\b/i.test(p))) {
+      const rest = parts.filter((p) => !/^workbuddy$/i.test(p)).map(normalizeRelayToken).filter(Boolean);
+      const relay = rest.join(" · ");
+      return { key: "workbuddy:" + (relay ? relay.toLowerCase() : "default"), driver: "workbuddy", name: "WorkBuddy", relay };
+    }
+
+    const first = (parts[0] || rawName || rawId).toLowerCase();
+    const standalone = {
+      claude: ["claude", "claudeAgent", "Claude"],
+      "claude code": ["claude", "claudeAgent", "Claude"],
+      opencode: ["opencode", "opencode", "OpenCode"],
+      "opencode go": ["opencode", "opencode", "OpenCode"],
+      grok: ["grok", "grok", "Grok"],
+      cursor: ["cursor", "cursor", "Grok Build"],
+      "grok build": ["cursor", "cursor", "Grok Build"],
+      pi: ["pi", "pi", "Pi"],
+      copilot: ["githubCopilot", "githubCopilot", "Copilot"],
+      "github copilot": ["githubCopilot", "githubCopilot", "Copilot"],
+      kiro: ["kiro", "kiro", "Kiro"],
+      muse: ["muse", "muse", "Muse"],
+      "muse code": ["muse", "muse", "Muse"],
+    };
+    if (Object.prototype.hasOwnProperty.call(standalone, first)) {
+      const [key, driver, name] = standalone[first];
+      const relay = parts.slice(1).map(normalizeRelayToken).filter((x) => x && x.toLowerCase() !== first).join(" · ");
+      return { key, driver, name, relay };
+    }
+
+    const name = parts[0] || rawName || rawId || "Relay";
+    const relay = parts.slice(1).map(normalizeRelayToken).filter(Boolean).join(" · ");
+    return { key: "relay:" + (name + ":" + relay).toLowerCase(), driver: "relay", name, relay };
   }
 
   function quotaPlan(identity, group) {
     const rawWindows = Array.isArray(group && group.windows) ? group.windows : [];
     for (const w of rawWindows) {
       const accs = Array.isArray(w && w.accounts) ? w.accounts : [];
-      const found = accs.find((a) => a && typeof a.plan === "string" && a.plan.trim());
+      const found = accs.find((a) => {
+        const p = a && typeof a.plan === "string" ? a.plan.trim() : "";
+        return p && !/^(google|personal|default)\s+account$/i.test(p);
+      });
       if (found) return found.plan.trim();
     }
-    const name = String(group.name || "").trim();
-    if (!name) return "";
-    if (identity.key === "dsh-go") {
-      if (/opencode/i.test(name)) return "OpenCode";
-      const cleaned = name.replace(/^dsh\s*[·|:/\\-]?\s*/i, "").trim();
-      return cleaned && !/^go$/i.test(cleaned) ? cleaned : "";
-    }
-    if (identity.key === "codex" || identity.key === "antigravity") {
-      const parts = name.split(/\s*[·|]\s*/).map((s) => s.trim()).filter(Boolean);
-      if (parts.length > 1) {
-        const rest = parts.filter((p) => !/^(codex|antigravity|dsh)$/i.test(p));
-        return rest.join(" · ");
-      }
-    }
-    return "";
+    return identity && identity.relay ? identity.relay : "";
   }
 
   function quotaDataFromHost(state) {
@@ -58,6 +119,7 @@ return (function () {
           id: w.id || w.kind || w.label || "window",
           kind: w.kind || "other",
           label: w.label || "",
+          windowDurationMins: w.windowDurationMins,
           usedPercent: used,
           resetsAt,
         };

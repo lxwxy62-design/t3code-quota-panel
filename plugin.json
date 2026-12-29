@@ -2,14 +2,14 @@
   "id": "t3-quota-panel",
   "apiVersion": 11,
   "name": "T3 额度面板",
-  "version": "0.2.5",
-  "description": "固定显示在 T3 右侧会话详情卡最底部（本地工作副本及所有其他项下方），汇总 Codex、Antigravity、OpenCode Go 的额度、剩余百分比、重置时间、真实趋势与调度建议，本地优先、无遥测。",
+  "version": "0.2.6",
+  "description": "固定显示在 T3 右侧会话详情卡最底部（本地工作副本及所有其他项下方），动态支持 Codex、Antigravity、Claude、DSH（按实际中转显示）、OpenCode、Grok、Grok Build、Pi、Copilot、Kiro、Muse、WorkBuddy 等全部 Agent 与中转源，统一 5 小时/每周/每月周期标签，本地优先、无遥测。",
   "author": "lxwxy62-design",
   "repository": "https://github.com/lxwxy62-design/t3code-quota-panel",
   "locales": {
     "en": {
       "name": "T3 Quota Panel",
-      "description": "Compact Codex, Antigravity and OpenCode Go quota card locked to the very bottom of the right-side thread details card (below Local Checkout and all other sections). Local-first, no telemetry."
+      "description": "Compact quota card locked to the bottom of the right thread details card (below Local Checkout and all other sections), supporting all T3 agents and dynamic DSH/relay sources with unified 5h/weekly/monthly labels. Local-first, no telemetry."
     }
   },
   "permissions": ["ui", "agent"],
