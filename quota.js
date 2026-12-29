@@ -240,6 +240,7 @@ function jadeMount(host, refresh, usage, opts={}) {
       --dsh-icon:#4d6bfe;--accent-check:#4d6bfe;--focus:rgba(77,107,254,0.50);
       --seg-bg:rgba(23,19,10,0.055);--seg-on:#ffffff;--seg-edge:rgba(23,19,10,0.08);--mode-on:rgba(23,19,10,0.095);
     }
+    :host([data-flush-top]){border-top:none;margin-top:0;padding-top:4px;}
     :host([night]){
       --fg:#f4f3f8;--sub:#b4b1be;--muted:#9895a3;
       --edge-soft:rgba(255,255,255,0.085);

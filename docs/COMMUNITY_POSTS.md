@@ -19,32 +19,33 @@
 
 `https://github.com/lxwxy62-design/t3code-quota-panel/releases/latest`
 
-## 二、GitHub Release v0.2.3 文案
+## 二、GitHub Release v0.2.4 文案
 
 **标题**：
 
-> v0.2.3 — T3 额度面板：修复 T3X 扩展权限、重置倒计时与套餐显示
+> v0.2.4 — T3 额度面板：默认显示在右侧会话详情卡，支持位置切换与右侧面板标签页
 
 **正文**：
 
 ```markdown
-T3 额度面板 v0.2.3：重点修复 **T3 Code Extensions（T3X）真实宿主兼容性**，并继续支持 **原版 T3 Code 线程内卡片**。
+T3 额度面板 v0.2.4：把 T3X 扩展默认显示位置改回**右侧会话详情卡顶部**，不再占用左侧会话列表，并支持在设置里随时切换。
 
 ![浅色效果](https://raw.githubusercontent.com/lxwxy62-design/t3code-quota-panel/main/screenshots/card-light.png)
 ![深色效果](https://raw.githubusercontent.com/lxwxy62-design/t3code-quota-panel/main/screenshots/card-dark.png)
 
-### v0.2.3 修复与改进
-- 修复 `plugin.json` 缺少 `"agent"` 权限导致真实 T3X 宿主拦截 `host.agent.useLimits()` 的问题
-- 修复单账号及 HTTP 额度来源（如 OpenCode Go）下 `w.refill` 为 `null` 导致的重置倒计时与套餐名缺失问题，改为自动回退读取 `w.accounts[].resetsAt` 与 `a.plan`
-- T3X 独立额度页挂载时默认展开完整明细且点击详情不再重复跳转自身；扩展入口返回清理函数，停用时干净注销侧栏与页面
-- 修复 `test_service.py` 跨目录运行导入失败与直接执行无输出的问题；Release CI 新增 T3X 严格模式编译与 `"agent"` 权限校验
+### v0.2.4 更新
+- T3X 默认显示位置改为**右侧会话详情卡顶部**（左侧栏默认隐藏，不占空间）
+- 新增**右侧面板标签页「额度」**（默认展开完整明细）
+- 新增扩展设置项，可随时切换：`右侧会话详情卡（默认）` / `左侧栏` / `左右两侧同时显示`
+- 切会话、切位置或停用扩展时自动清理旧实例与 DOM 节点，无残留
+- `quota.js` 新增 `data-flush-top` 样式规则，贴齐右侧详情卡顶部且不影响原版线程内卡片
 
 ### 安装方式一：T3X 扩展市场
 1. 打开 T3 Code Extensions → **Settings → Extensions → Browse**，搜索 `T3 Quota Panel`（本仓库带 `t3code-extension` 话题），或粘贴仓库地址。
-2. 安装并确认来源；侧栏出现紧凑额度卡，点「明细」打开完整页面。
+2. 已安装用户只需在 **设置 → 扩展 → 点右上角「刷新」→ 点「更新」** 即可热更新到 `v0.2.4`。
 
 ### 安装方式二：原版 T3 Code 线程内卡片
-1. 下载 `t3code-quota-panel-v0.2.3.zip` 和 `SHA256SUMS.txt`，校验后解压。
+1. 下载 `t3code-quota-panel-v0.2.4.zip` 和 `SHA256SUMS.txt`，校验后解压。
 2. 完全关闭 T3 Code。
 3. 可选：`powershell -ExecutionPolicy Bypass -File scripts\setup-quota-source.ps1` 配置本地额度聚合服务。
 4. 在解压目录运行 `python install.py check`，再运行 `python install.py install`。
@@ -110,7 +111,7 @@ T3 额度面板 v0.2.3：重点修复 **T3 Code Extensions（T3X）真实宿主�
 
 - [ ] 仓库归属 `lxwxy62-design`（对应 lxwxy62@gmail.com）
 - [ ] 仓库简介、Website、Topics（含 `t3code-extension`）
-- [ ] Release v0.2.3 资产：`t3code-quota-panel-v0.2.3.zip` + `SHA256SUMS.txt`
+- [ ] Release v0.2.4 资产：`t3code-quota-panel-v0.2.4.zip` + `SHA256SUMS.txt`
 - [ ] GitHub Actions Release 构建成功
 - [ ] T3 Code Ideas 讨论帖（中文为主）
 - [ ] 如需删除旧账号 Discussion #68391，请在旧账号 `annff001-bit` 下手动删除
