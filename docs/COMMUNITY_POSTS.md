@@ -19,35 +19,32 @@
 
 `https://github.com/lxwxy62-design/t3code-quota-panel/releases/latest`
 
-## 二、GitHub Release v0.2.2 文案
+## 二、GitHub Release v0.2.3 文案
 
 **标题**：
 
-> v0.2.2 — T3 额度面板：Codex / Antigravity / OpenCode Go 一卡总览（T3X 扩展 + 原版卡片）
+> v0.2.3 — T3 额度面板：修复 T3X 扩展权限、重置倒计时与套餐显示
 
 **正文**：
 
 ```markdown
-T3 额度面板 v0.2.2：同时支持 **T3 Code Extensions（T3X）扩展市场** 与 **原版 T3 Code 线程内卡片**。
+T3 额度面板 v0.2.3：重点修复 **T3 Code Extensions（T3X）真实宿主兼容性**，并继续支持 **原版 T3 Code 线程内卡片**。
 
 ![浅色效果](https://raw.githubusercontent.com/lxwxy62-design/t3code-quota-panel/main/screenshots/card-light.png)
 ![深色效果](https://raw.githubusercontent.com/lxwxy62-design/t3code-quota-panel/main/screenshots/card-dark.png)
 
-### 亮点
-- 一屏汇总 **Codex / Antigravity / OpenCode Go** 三端额度、剩余百分比、重置倒计时和品牌小环
-- **真实趋势与建议**：24 小时 / 7 天真实采样趋势，断档不补线；只按新鲜完整数据给调度建议，绝不自动切换模型
-- **T3X 扩展市场版**：`plugin.json` + `t3x-web.js` 提供侧栏额度卡和完整额度页，在 T3X 设置 → Extensions → Browse 搜索 `T3 额度面板` 或 `T3 Quota Panel` 即可安装
-- **原版线程内卡片版**（Windows，T3 Code Beta 0.1.18）：版本锁定安装器，自动备份原版、校验失败回滚
-- OpenCode Go 额度读取失败自动重试 3 次并遵守 429 退避；上游短暂异常时保留上次成功读数并明确标记缓存
-- 远程更新：`python update.py check` / `python update.py download`，T3X 用户直接点扩展的更新按钮
-- 无遥测，凭据只保留在本机
+### v0.2.3 修复与改进
+- 修复 `plugin.json` 缺少 `"agent"` 权限导致真实 T3X 宿主拦截 `host.agent.useLimits()` 的问题
+- 修复单账号及 HTTP 额度来源（如 OpenCode Go）下 `w.refill` 为 `null` 导致的重置倒计时与套餐名缺失问题，改为自动回退读取 `w.accounts[].resetsAt` 与 `a.plan`
+- T3X 独立额度页挂载时默认展开完整明细且点击详情不再重复跳转自身；扩展入口返回清理函数，停用时干净注销侧栏与页面
+- 修复 `test_service.py` 跨目录运行导入失败与直接执行无输出的问题；Release CI 新增 T3X 严格模式编译与 `"agent"` 权限校验
 
 ### 安装方式一：T3X 扩展市场
 1. 打开 T3 Code Extensions → **Settings → Extensions → Browse**，搜索 `T3 Quota Panel`（本仓库带 `t3code-extension` 话题），或粘贴仓库地址。
 2. 安装并确认来源；侧栏出现紧凑额度卡，点「明细」打开完整页面。
 
 ### 安装方式二：原版 T3 Code 线程内卡片
-1. 下载 `t3code-quota-panel-v0.2.2.zip` 和 `SHA256SUMS.txt`，校验后解压。
+1. 下载 `t3code-quota-panel-v0.2.3.zip` 和 `SHA256SUMS.txt`，校验后解压。
 2. 完全关闭 T3 Code。
 3. 可选：`powershell -ExecutionPolicy Bypass -File scripts\setup-quota-source.ps1` 配置本地额度聚合服务。
 4. 在解压目录运行 `python install.py check`，再运行 `python install.py install`。
@@ -113,7 +110,7 @@ T3 额度面板 v0.2.2：同时支持 **T3 Code Extensions（T3X）扩展市场*
 
 - [ ] 仓库归属 `lxwxy62-design`（对应 lxwxy62@gmail.com）
 - [ ] 仓库简介、Website、Topics（含 `t3code-extension`）
-- [ ] Release v0.2.2 资产：`t3code-quota-panel-v0.2.2.zip` + `SHA256SUMS.txt`
+- [ ] Release v0.2.3 资产：`t3code-quota-panel-v0.2.3.zip` + `SHA256SUMS.txt`
 - [ ] GitHub Actions Release 构建成功
 - [ ] T3 Code Ideas 讨论帖（中文为主）
 - [ ] 如需删除旧账号 Discussion #68391，请在旧账号 `annff001-bit` 下手动删除

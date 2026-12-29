@@ -20,8 +20,9 @@ jobs:
           node-version: "22"
       - name: Static checks
         run: |
-          python -m py_compile update.py install.py after_exit.py all_quota_source.py quota_cli.py scripts/build_release.py
+          python -m py_compile update.py install.py after_exit.py all_quota_source.py quota_cli.py scripts/build_release.py test_service.py
           node --check quota.js
+          node -e "const fs=require('fs');const m=JSON.parse(fs.readFileSync('plugin.json','utf8'));if(!Array.isArray(m.permissions)||!m.permissions.includes('agent'))throw new Error('missing agent permission');new Function('host',\"'use strict';\n\"+fs.readFileSync('quota.js','utf8')+'\n;\n'+fs.readFileSync('t3x-web.js','utf8'));"
       - name: Build release package
         run: python scripts/build_release.py
       - name: Create GitHub Release

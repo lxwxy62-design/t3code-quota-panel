@@ -2,6 +2,10 @@ import unittest
 import json
 import tempfile
 from pathlib import Path
+import sys
+_HERE = str(Path(__file__).resolve().parent)
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
 from unittest.mock import patch
 import all_quota_source as q
 import install
@@ -127,3 +131,6 @@ class Service(unittest.TestCase):
             install.verify(stock,install.target.read_bytes())
             install.replace(install.target,stock,install.sha(new))
             self.assertEqual(install.sha(install.target.read_bytes()),install.stock_sha)
+
+if __name__ == "__main__":
+    unittest.main()

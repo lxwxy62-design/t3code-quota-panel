@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.3 - 2026-12-29
+
+- 修复 T3X 扩展清单缺少 `"agent"` 权限导致 `host.agent.useLimits()` 在真实 T3X 宿主中被拦截的问题。
+- 修复单账号与 HTTP 额度来源（如 OpenCode Go）下 `w.refill` 为 `null` 导致重置倒计时空白的问题，改为自动回退读取 `w.accounts[].resetsAt` 与 `a.plan` 套餐标签。
+- T3X 独立额度页挂载时默认展开完整明细，避免重复触发页面跳转；扩展入口返回清理函数，停用时干净注销侧栏与页面。
+- 修复 `test_service.py` 跨目录运行导入失败及直接执行无输出的问题；CI 静态检查补充 T3X 严格模式编译与 `"agent"` 权限校验。
+
 ## 0.2.2 - 2026-12-29
 
 - 迁移发布账号到 `lxwxy62-design`，更新仓库、Release、T3X 及 Skill 链接。

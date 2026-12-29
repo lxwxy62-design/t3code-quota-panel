@@ -1,6 +1,6 @@
 // T3 Code Extensions (T3X) wrapper for T3 Quota Panel.
 // Runs inside the T3X host as function (host) { ... } after quota.js.
-(function () {
+return (function () {
   if (typeof host === "undefined" || !host || !host.agent || typeof host.register !== "function") return;
   const React = host.React;
   const h = host.h;
@@ -17,6 +17,12 @@
   }
 
   function quotaPlan(identity, group) {
+    const rawWindows = Array.isArray(group && group.windows) ? group.windows : [];
+    for (const w of rawWindows) {
+      const accs = Array.isArray(w && w.accounts) ? w.accounts : [];
+      const found = accs.find((a) => a && typeof a.plan === "string" && a.plan.trim());
+      if (found) return found.plan.trim();
+    }
     const name = String(group.name || "").trim();
     if (!name) return "";
     if (identity.key === "dsh-go") {
@@ -44,12 +50,14 @@
       const windows = (group.windows || []).map((w) => {
         let used = w.usedPercent;
         if (!Number.isFinite(used) && Number.isFinite(w.remainingPercent)) used = 100 - w.remainingPercent;
+        const accs = Array.isArray(w.accounts) ? w.accounts : [];
+        const resetsAt = (w.refill && w.refill.at) || (accs.find((a) => a && a.resetsAt) || {}).resetsAt || null;
         return {
           id: w.id || w.kind || w.label || "window",
           kind: w.kind || "other",
           label: w.label || "",
           usedPercent: used,
-          resetsAt: (w.refill && w.refill.at) || null,
+          resetsAt,
         };
       }).filter((w) => Number.isFinite(w.usedPercent) && w.usedPercent >= 0);
       const plan = quotaPlan(identity, group);
@@ -70,9 +78,12 @@
     const state = host.agent.useLimits();
     const ref = React.useRef(null);
     const view = React.useRef(null);
-    const openDetails = () => {
-      try { host.pages.open("home"); } catch (e) {}
-    };
+    const isPage = props.scope === "t3x-page";
+    const openDetails = isPage
+      ? () => {}
+      : () => {
+          try { host.pages.open("home"); } catch (e) {}
+        };
     React.useEffect(() => {
       const instance = jadeMount(
         ref.current,
@@ -80,6 +91,7 @@
         openDetails,
         { persist: true, scope: props.scope || "t3x" }
       );
+      if (isPage && instance && typeof instance.setOpen === "function") instance.setOpen(true);
       view.current = instance;
       return () => { instance.dispose(); view.current = null; };
     }, []);
@@ -91,13 +103,18 @@
     return h("div", { ref, style: { minWidth: 0, width: "100%", flex: "0 1 auto" } });
   }
 
-  host.register("sidebar.section", () => h(QuotaSurface, { scope: "t3x-sidebar" }), { order: 0 });
+  const offSidebar = host.register("sidebar.section", () => h(QuotaSurface, { scope: "t3x-sidebar" }), { order: 0 });
+  let offPage = null;
   try {
-    host.pages.register({
+    offPage = host.pages.register({
       id: "home",
       title: () => host.t("额度面板", "Quota Panel"),
       Component: () => h(QuotaSurface, { scope: "t3x-page" }),
       width: "readable",
     });
   } catch (e) {}
+  return function () {
+    try { if (typeof offSidebar === "function") offSidebar(); } catch (e) {}
+    try { if (typeof offPage === "function") offPage(); } catch (e) {}
+  };
 })();

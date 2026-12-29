@@ -2,7 +2,7 @@
   "id": "t3-quota-panel",
   "apiVersion": 11,
   "name": "T3 额度面板",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "在 T3 侧栏汇总 Codex、Antigravity、OpenCode Go 的额度、剩余百分比、重置时间、真实趋势与调度建议，本地优先、无遥测。",
   "author": "lxwxy62-design",
   "repository": "https://github.com/lxwxy62-design/t3code-quota-panel",
@@ -12,7 +12,7 @@
       "description": "Compact Codex, Antigravity and OpenCode Go quota card for T3 Code: remaining limits, reset countdowns, observed trends and fresh-data-only routing hints. Local-first, no telemetry."
     }
   },
-  "permissions": ["ui"],
+  "permissions": ["ui", "agent"],
   "entries": {
     "web": ["quota.js", "t3x-web.js"]
   }
