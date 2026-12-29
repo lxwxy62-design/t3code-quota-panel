@@ -46,7 +46,7 @@ If you use [T3 Code Extensions](https://github.com/ZiHao256/t3code-extensions):
 
 1. Open **Settings → Extensions → Browse**, search `T3 Quota Panel` (this repository is listed under the `t3code-extension` GitHub topic) or paste this repository URL.
 2. Click **Install** and confirm the source.
-3. A compact quota card appears in the sidebar section; click its 明细 button to open the full quota page. T3X's update button checks this repository's releases.
+3. The compact quota card is permanently locked to the bottom of the right thread details card (below Local Checkout and all other sections). Click `明细` for the full page, or add the **Quota** tab via `+` in the right panel. T3X's Update button checks this repository's releases.
 
 This route needs no `server.asar` patch. It uses T3 native limits plus any configured loopback HTTP quota source; for the cross-provider summary add the HTTP source in step 6 below.
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.9 - 2026-12-29
+
+- 修复积分池余额归零（`余额 0` 且 `usedPercent === 100`）时未被识别为积分池导致显示异常的问题，耗尽时自动高亮红色并显示「已用尽」。
+- 修复「趋势」页回退展示 T3 本地活动曲线时右上角提示文字仍为「仅面板打开时采样」的问题，改为「T3 本地活动」，并同步更新 `trends-light.png` / `trends-dark.png`。
+- 修正中英文 README 安装方式 A 说明（右侧会话详情卡最底部永久锁定 + 右侧面板标签页 + 独立页，不再提及侧栏）。
+
 ## 0.2.8 - 2026-12-29
 
 - `all_quota_source.py` 扩展多协议中转余额解析：新增 OpenRouter（`/api/v1/credits`）、RikkaHub/Veloera/Sub2API（`/v1/credits`、`/api/v1/credits`）、DeepSeek 官方（`/user/balance`）、SiliconFlow（`/v1/user/info`）、Moonshot/Kimi（`/v1/users/me/balance`）；支持可选 `~/.t3/dsh-go-quota/relays.json`（仅接受 `apiKeyEnv` 环境变量引用，忽略明文密钥）。

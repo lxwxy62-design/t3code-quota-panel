@@ -836,7 +836,7 @@ function jadeMount(host, refresh, usage, opts={}) {
   }
   const balanceAmount = w => {
     const m = /^余额\s+([^·]+?)(?:\s*·\s*今日-.+)?$/.exec(String(w?.label || "").trim())
-    return m && w.value === 0 && !Number.isFinite(w.reset) ? m[1].trim() : null
+    return m && (w.value === 0 || w.value === 100) && !Number.isFinite(w.reset) ? m[1].trim() : null
   }
   const balanceBurn = w => {
     const m = /^余额\s+[^·]+?\s*·\s*(今日-.+)$/.exec(String(w?.label || "").trim())
@@ -1034,7 +1034,7 @@ function jadeMount(host, refresh, usage, opts={}) {
       btn.setAttribute("aria-pressed",String(hours===n))
       btn.onclick=()=>{hours=n;details()}
     }
-    node(head,"span","trend-caption","仅面板打开时采样")
+    const captionNode=node(head,"span","trend-caption","仅面板打开时采样")
     const start=Date.now()-hours*3600000
     const samples=readSamples().filter(p=>p[0]>=start)
     const hasChart=rows.some(r=>{
@@ -1042,7 +1042,10 @@ function jadeMount(host, refresh, usage, opts={}) {
       for(const [,vals] of samples){if(vals.some(x=>x?.[0]===r.key&&Number.isFinite(x[1])))c++}
       return c>=2
     })
-    if(!hasChart && renderActivityFallback(hours===24?"24h":"7d")) return
+    if(!hasChart && renderActivityFallback(hours===24?"24h":"7d")){
+      captionNode.textContent="T3 本地活动"
+      return
+    }
     for(const r of rows){
       const points=[]
       for(const [t,vals] of samples){
@@ -1342,19 +1345,20 @@ function jadeMount(host, refresh, usage, opts={}) {
         const cap = cappedRatio(w)
         if (bal) {
           const burn = balanceBurn(w)
+          const emptyPool = w.value >= 100
           const lbl = node(line, "span", "label", "余额")
           lbl.title = "积分池可用余额"
           const track = node(line, "div", "track")
           const fill = node(track, "div", "fill nonzero")
           fill.style.setProperty("--level", "100")
-          fill.style.setProperty("--tone", toneVar(1, r.key, r.driver, r.name))
-          const value = node(line, "button", "val", bal)
+          fill.style.setProperty("--tone", emptyPool ? "var(--tone-hot)" : toneVar(1, r.key, r.driver, r.name))
+          const value = node(line, "button", "val" + (emptyPool ? " hot" : ""), bal)
           value.type = "button"
           value.disabled = true
-          value.title = "积分池可用余额：" + bal
-          const stamp = node(line, "span", "stamp" + (burn ? " burn" : ""), burn || "积分池")
-          stamp.title = burn ? "今日实际消耗：" + burn : "当前未设单密钥上限，显示账号池可用积分"
-          line.title = r.name + (r.plan ? " · " + r.plan : "") + " · 可用余额 " + bal + (burn ? " · " + burn : "")
+          value.title = (emptyPool ? "积分池已用尽：" : "积分池可用余额：") + bal
+          const stamp = node(line, "span", "stamp" + (burn ? " burn" : ""), burn || (emptyPool ? "已用尽" : "积分池"))
+          stamp.title = burn ? "今日实际消耗：" + burn : (emptyPool ? "当前积分池余额已耗尽" : "当前未设单密钥上限，显示账号池可用积分")
+          line.title = r.name + (r.plan ? " · " + r.plan : "") + " · 可用余额 " + bal + (burn ? " · " + burn : emptyPool ? " · 已用尽" : "")
           continue
         }
         const lbl = node(line, "span", "label", cap ? "额度" : w.label)
@@ -1408,12 +1412,13 @@ function jadeMount(host, refresh, usage, opts={}) {
         item.type = "button"
         item.dataset.index = String(index)
         const poolVal = isPoolRow(r) ? balanceAmount(r.items[0]) : null
+        const poolEmpty = !!poolVal && r.value >= 100
         const top = node(item, "span", "item-top")
-        const gauge = node(top,"span","gauge"+(!poolVal && r.value>=90?" alert":""))
+        const gauge = node(top,"span","gauge"+((!poolVal && r.value>=90) || poolEmpty?" alert":""))
         gauge.style.setProperty("--progress",(poolVal?100:(display(r.value)||0))+"%")
-        gauge.style.setProperty("--ink",jadeBrandKind(r.key,r.driver,r.name)==="antigravity" && r.value<70?"var(--line-ag)":toneVar(poolVal?1:r.value,r.key,r.driver,r.name))
+        gauge.style.setProperty("--ink",poolEmpty?"var(--tone-hot)":jadeBrandKind(r.key,r.driver,r.name)==="antigravity" && r.value<70?"var(--line-ag)":toneVar(poolVal?1:r.value,r.key,r.driver,r.name))
         jadeIcon(gauge, r.key, r.name, r.driver)
-        const cls = poolVal ? "" : levelClass(r.value)
+        const cls = poolVal ? (poolEmpty ? "hot" : "") : levelClass(r.value)
         const text = poolVal || pct(display(r.value))
         const number=node(top, "span", "pct" + (cls ? " " + cls : "") + (text.length>4?" wide":""),text)
         const oldValue=previousPercent.get(r.key)
@@ -1426,8 +1431,8 @@ function jadeMount(host, refresh, usage, opts={}) {
         const mini=node(item,"span","mini-bar")
         const fill=node(mini,"span","mini-fill"+((poolVal || display(r.value)>0)?" nonzero":""))
         fill.style.setProperty("--level",String(poolVal?100:(display(r.value)||0)))
-        fill.style.setProperty("--tone",toneVar(poolVal?1:r.value,r.key,r.driver,r.name))
-        item.title = poolVal ? (r.name + (r.plan ? " · " + r.plan : "") + " · 余额 " + poolVal) : accessible(r)
+        fill.style.setProperty("--tone",poolEmpty?"var(--tone-hot)":toneVar(poolVal?1:r.value,r.key,r.driver,r.name))
+        item.title = poolVal ? (r.name + (r.plan ? " · " + r.plan : "") + " · 余额 " + poolVal + (poolEmpty ? "（已用尽）" : "")) : accessible(r)
         item.setAttribute("aria-label",item.title)
         item.onclick = () => {
           if (open && selected === index && !settings) {

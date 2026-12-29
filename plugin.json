@@ -2,7 +2,7 @@
   "id": "t3-quota-panel",
   "apiVersion": 11,
   "name": "T3 额度面板",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "description": "固定在 T3 右侧会话详情卡最底部，支持 28 个 Agent 与中转品牌（Codex/Antigravity/Claude/DSH OpenCode/WorkBuddy/DeepSeek/GLM/Kimi/Qwen/OpenRouter 等），含多协议余额与今日实耗、花费汇总及趋势兜底。",
   "author": "lxwxy62-design",
   "repository": "https://github.com/lxwxy62-design/t3code-quota-panel",
