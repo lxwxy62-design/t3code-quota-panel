@@ -1,4 +1,5 @@
-// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v0.3.0.
+// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v0.3.1.
+// Permanently locked to the bottom of the right thread details card — zero duplicate pages, panels, or sidebar slots.
 // Runs inside the T3X host as function (host) { "use strict"; ... } after quota.js.
 return (function () {
   if (typeof host === "undefined" || !host || !host.agent || typeof host.register !== "function") return;
@@ -253,55 +254,32 @@ return (function () {
     return { providers, sources: [], notices: (state && state.notices) || [] };
   }
 
-  function normalizeContext(raw) {
-    if (!raw || typeof raw.usedTokens !== "number" || !Number.isFinite(raw.usedTokens) || raw.usedTokens < 0) {
-      return null;
+  // Known source display names pub-sub so unified T3 extension settings can toggle each source.
+  let knownNames = [];
+  const knownNamesListeners = new Set();
+  function setKnownNames(next) {
+    const uniq = [];
+    const seen = new Set();
+    for (const n of next || []) {
+      const s = String(n || "").trim();
+      if (!s || seen.has(s)) continue;
+      seen.add(s);
+      uniq.push(s);
     }
-    const maxTokens =
-      typeof raw.maxTokens === "number" && Number.isFinite(raw.maxTokens) && raw.maxTokens > 0 ? raw.maxTokens : null;
-    const rawPct =
-      maxTokens !== null && typeof raw.usedPercentage === "number" && Number.isFinite(raw.usedPercentage)
-        ? raw.usedPercentage
-        : maxTokens !== null
-          ? (raw.usedTokens / maxTokens) * 100
-          : null;
-    const used = rawPct !== null ? Math.round(Math.max(0, Math.min(100, rawPct))) : null;
-    const threshold =
-      typeof raw.autoCompactThreshold === "number" &&
-      Number.isFinite(raw.autoCompactThreshold) &&
-      raw.autoCompactThreshold > 0
-        ? raw.autoCompactThreshold
-        : null;
-    return { usedTokens: raw.usedTokens, maxTokens, used, threshold };
-  }
-
-  // Lightweight shared context store fed by chat.overlay (never mutates composer or sidebar DOM).
-  let currentContext = null;
-  let contextOwner = 0;
-  let contextSeq = 0;
-  const contextListeners = new Set();
-  function setSharedContext(ownerId, nextCtx) {
-    contextOwner = ownerId;
-    const prevSig = JSON.stringify(currentContext);
-    const nextSig = JSON.stringify(nextCtx);
-    if (prevSig === nextSig) return;
-    currentContext = nextCtx;
-    for (const fn of contextListeners) {
-      try { fn(currentContext); } catch (e) {}
+    if (JSON.stringify(knownNames) === JSON.stringify(uniq)) return;
+    knownNames = uniq;
+    for (const fn of knownNamesListeners) {
+      try { fn(knownNames); } catch (e) {}
     }
   }
-  function clearSharedContext(ownerId) {
-    if (contextOwner !== ownerId) return;
-    setSharedContext(0, null);
-  }
-  function useSharedContext() {
-    const [ctx, setCtx] = React.useState(currentContext);
+  function useKnownNames() {
+    const [list, setList] = React.useState(knownNames);
     React.useEffect(() => {
-      contextListeners.add(setCtx);
-      setCtx(currentContext);
-      return () => { contextListeners.delete(setCtx); };
+      knownNamesListeners.add(setList);
+      setList(knownNames);
+      return () => { knownNamesListeners.delete(setList); };
     }, []);
-    return ctx;
+    return list;
   }
 
   // Lightweight shared background history store fed by t3x-server.mjs.
@@ -350,8 +328,8 @@ return (function () {
     return hist;
   }
 
-  // Safe storage helpers for feature toggles.
-  function readPref(key, fallback) {
+  // Safe storage helpers for unified settings.
+  function readRawPref(key, fallback) {
     if (host.storage && typeof host.storage.get === "function") {
       try {
         const v = host.storage.get(key, fallback);
@@ -360,19 +338,19 @@ return (function () {
     }
     return fallback;
   }
-  function writePref(key, val) {
+  function writeRawPref(key, val) {
     if (host.storage && typeof host.storage.set === "function") {
       try { host.storage.set(key, val); } catch {}
     }
   }
-  function usePref(key, fallback) {
-    const [val, setVal] = React.useState(() => readPref(key, fallback) !== false);
+  function useBoolPref(key, fallback) {
+    const [val, setVal] = React.useState(() => readRawPref(key, fallback) !== false);
     React.useEffect(() => {
-      setVal(readPref(key, fallback) !== false);
+      setVal(readRawPref(key, fallback) !== false);
       if (host.storage && typeof host.storage.subscribe === "function") {
         try {
           return host.storage.subscribe(key, () => {
-            setVal(readPref(key, fallback) !== false);
+            setVal(readRawPref(key, fallback) !== false);
           });
         } catch {}
       }
@@ -380,25 +358,31 @@ return (function () {
     }, [key, fallback]);
     return val;
   }
+  function normalizeHiddenNames(val) {
+    return Array.isArray(val) ? val.map((x) => String(x || "").trim()).filter(Boolean) : [];
+  }
+  function useHiddenNamesPref() {
+    const [val, setVal] = React.useState(() => normalizeHiddenNames(readRawPref("hiddenNames", [])));
+    React.useEffect(() => {
+      setVal(normalizeHiddenNames(readRawPref("hiddenNames", [])));
+      if (host.storage && typeof host.storage.subscribe === "function") {
+        try {
+          return host.storage.subscribe("hiddenNames", () => {
+            setVal(normalizeHiddenNames(readRawPref("hiddenNames", [])));
+          });
+        } catch {}
+      }
+      return undefined;
+    }, []);
+    return val;
+  }
 
-  function ContextBridge(props) {
-    const ownerRef = React.useRef(0);
-    if (!ownerRef.current) ownerRef.current = ++contextSeq;
-    const embedded = !!(props && props.embedded);
-    const ctx = props ? props.context : null;
-    const ctxKey = ctx
-      ? [ctx.usedTokens, ctx.maxTokens, ctx.usedPercentage, ctx.autoCompactThreshold].join("|")
-      : "";
-    React.useEffect(() => {
-      if (embedded) return;
-      setSharedContext(ownerRef.current, normalizeContext(ctx));
-    }, [embedded, ctxKey]);
-    React.useEffect(() => {
-      if (embedded) return;
-      const myId = ownerRef.current;
-      return () => clearSharedContext(myId);
-    }, [embedded]);
-    return null;
+  function openNativeUsagePage() {
+    try {
+      if (typeof location !== "undefined" && location.hash !== "#/usage") {
+        location.hash = "#/usage";
+      }
+    } catch (e) {}
   }
 
   function removeAllDetailsSlots() {
@@ -420,71 +404,34 @@ return (function () {
     return null;
   }
 
-  function QuotaSurface(props) {
-    const state = host.agent.useLimits();
-    const u24 = useSafeUsage("24h");
-    const u7d = useSafeUsage("7d");
-    const history = useSharedHistory();
-    const context = useSharedContext();
-    const showContext = usePref("showContext", true);
-    const showPace = usePref("showPace", true);
-    const [refreshTick, bumpRefresh] = React.useReducer((n) => n + 1, 0);
-    const usageBundle = React.useMemo(() => (u24 || u7d ? { "24h": u24, "7d": u7d } : null), [u24, u7d]);
-    const extraBundle = React.useMemo(
-      () => ({ history, context, showContext, showPace }),
-      [history, context, showContext, showPace]
-    );
-    const ref = React.useRef(null);
-    const view = React.useRef(null);
-    const isExpanded = props.scope === "t3x-page" || props.scope === "t3x-panel";
-    const openDetails = isExpanded
-      ? () => {}
-      : () => {
-          try { host.pages.open("home"); } catch (e) {}
-        };
-    React.useEffect(() => {
-      const doRefresh = async () => {
-        await performSharedRefresh();
-        bumpRefresh();
-      };
-      const instance = jadeMount(ref.current, doRefresh, openDetails, {
-        persist: true,
-        scope: props.scope || "t3x",
-      });
-      if (isExpanded && instance && typeof instance.setOpen === "function") instance.setOpen(true);
-      view.current = instance;
-      return () => { instance.dispose(); view.current = null; };
-    }, []);
-    React.useEffect(() => {
-      if (!view.current) return;
-      const data = quotaDataFromHost(state);
-      view.current.update(data.providers, data.sources, usageBundle, extraBundle);
-    }, [state, usageBundle, extraBundle, refreshTick]);
-    return h("div", { ref, style: { minWidth: 0, width: "100%", flex: "0 1 auto" } });
-  }
-
   function DetailsCardHost() {
     const state = host.agent.useLimits();
+    // Retained strictly as T3 local-activity fallback for Trends when background samples < 2.
     const u24 = useSafeUsage("24h");
     const u7d = useSafeUsage("7d");
     const history = useSharedHistory();
-    const context = useSharedContext();
-    const showContext = usePref("showContext", true);
-    const showPace = usePref("showPace", true);
+    const showPace = useBoolPref("showPace", true);
+    const hideZero = useBoolPref("hideZero", true);
+    const hiddenNames = useHiddenNamesPref();
     const [refreshTick, bumpRefresh] = React.useReducer((n) => n + 1, 0);
     const usageBundle = React.useMemo(() => (u24 || u7d ? { "24h": u24, "7d": u7d } : null), [u24, u7d]);
     const extraBundle = React.useMemo(
-      () => ({ history, context, showContext, showPace }),
-      [history, context, showContext, showPace]
+      () => ({ history, showPace, hideZero, hidden: hiddenNames }),
+      [history, showPace, hideZero, hiddenNames]
     );
     const mountsRef = React.useRef(null);
     if (!mountsRef.current) mountsRef.current = new Map();
     const dataRef = React.useRef(null);
     const usageRef = React.useRef(null);
     const extraRef = React.useRef(null);
-    dataRef.current = quotaDataFromHost(state);
+    const nextData = quotaDataFromHost(state);
+    dataRef.current = nextData;
     usageRef.current = usageBundle;
     extraRef.current = extraBundle;
+
+    React.useEffect(() => {
+      setKnownNames(nextData.providers.map((p) => p.displayName));
+    }, [state]);
 
     React.useEffect(() => {
       const mounts = mountsRef.current;
@@ -502,9 +449,6 @@ return (function () {
         return;
       }
 
-      const openDetails = () => {
-        try { host.pages.open("home"); } catch (e) {}
-      };
       const doRefresh = async () => {
         await performSharedRefresh();
         bumpRefresh();
@@ -536,7 +480,11 @@ return (function () {
             slot.appendChild(inner);
             targetParent.appendChild(slot);
 
-            const view = jadeMount(inner, doRefresh, openDetails, { persist: true, scope: "t3x-details" });
+            const view = jadeMount(inner, doRefresh, openNativeUsagePage, {
+              persist: true,
+              scope: "t3x-details",
+              hideSettingsBtn: true,
+            });
             entry = { slot, inner, view, lastData: null, lastUsage: null, lastExtra: null };
             mounts.set(card, entry);
           } else if (entry.slot.parentNode !== targetParent || targetParent.lastElementChild !== entry.slot) {
@@ -599,24 +547,24 @@ return (function () {
 
   function QuotaSettings(props) {
     const ui = (props && props.ui) || {};
-    const showContext = usePref("showContext", true);
-    const showPace = usePref("showPace", true);
+    const showPace = useBoolPref("showPace", true);
+    const hideZero = useBoolPref("hideZero", true);
+    const hiddenNames = useHiddenNamesPref();
+    const names = useKnownNames();
+
     const statusText = h(
       "span",
       { style: { fontSize: "12px", opacity: 0.85, whiteSpace: "nowrap" } },
       "右侧底部（已锁定）"
     );
-    const description = "已固定在右侧会话详情卡最底部（本地工作副本及所有其他项下方），不会显示在左侧栏。";
-    const makeSwitch = (key, checked) =>
+    const description = "已固定在右侧会话详情卡最底部（本地工作副本及所有其他项下方），不会显示在左侧栏或多余入口。";
+    const makeSwitch = (checked, onToggle) =>
       ui.Switch
-        ? h(ui.Switch, {
-            checked,
-            onCheckedChange: (val) => writePref(key, !!val),
-          })
+        ? h(ui.Switch, { checked, onCheckedChange: (val) => onToggle(!!val) })
         : h("input", {
             type: "checkbox",
             checked,
-            onChange: (ev) => writePref(key, !!(ev && ev.target && ev.target.checked)),
+            onChange: (ev) => onToggle(!!(ev && ev.target && ev.target.checked)),
           });
 
     const rows = [];
@@ -629,18 +577,34 @@ return (function () {
           control: statusText,
         }),
         h(ui.Row, {
-          key: "ctx",
-          title: "显示当前会话上下文",
-          description: "在展开抽屉顶部展示当前主会话上下文占比、上限与自动压缩阈值（仅收在右侧底部卡内）。",
-          control: makeSwitch("showContext", showContext),
-        }),
-        h(ui.Row, {
           key: "pace",
           title: "显示消耗速率与预警",
-          description: "在额度进度条上显示时间基准刻度线、预计耗尽时间及积分池日均可用天数。",
-          control: makeSwitch("showPace", showPace),
+          description: "增速偏快时显示预计耗尽时间，积分池显示真实日均可用天数。",
+          control: makeSwitch(showPace, (v) => writeRawPref("showPace", v)),
+        }),
+        h(ui.Row, {
+          key: "hideZero",
+          title: "折叠 0% 项",
+          description: "当某个渠道同时有已使用窗口时，自动隐藏 0% 的空闲窗口。",
+          control: makeSwitch(hideZero, (v) => writeRawPref("hideZero", v)),
         })
       );
+      for (const name of names) {
+        const visible = !hiddenNames.includes(name);
+        rows.push(
+          h(ui.Row, {
+            key: "show:" + name,
+            title: "横幅显示 " + name,
+            description: "控制顶部摘要横幅是否显示 " + name + "。",
+            control: makeSwitch(visible, (nextVisible) => {
+              const next = nextVisible
+                ? hiddenNames.filter((x) => x !== name)
+                : [...new Set([...hiddenNames, name])];
+              writeRawPref("hiddenNames", next);
+            }),
+          })
+        );
+      }
       if (ui.Section) {
         return h(ui.Section, { title: "显示与功能" }, ...rows);
       }
@@ -655,40 +619,12 @@ return (function () {
   }
 
   const offApp = host.register("app", () => h(DetailsCardHost, null));
-  let offOverlay = null;
-  try {
-    offOverlay = host.register("chat.overlay", ContextBridge);
-  } catch (e) {}
-  let offPanel = null;
-  if (host.panels && typeof host.panels.register === "function") {
-    try {
-      offPanel = host.panels.register({
-        id: "quota",
-        title: () => host.t("额度", "Quota"),
-        Component: () => h(QuotaSurface, { scope: "t3x-panel" }),
-      });
-    } catch (e) {}
-  }
-  let offPage = null;
-  if (host.pages && typeof host.pages.register === "function") {
-    try {
-      offPage = host.pages.register({
-        id: "home",
-        title: () => host.t("额度面板", "Quota Panel"),
-        Component: () => h(QuotaSurface, { scope: "t3x-page" }),
-        width: "readable",
-      });
-    } catch (e) {}
-  }
   if (typeof host.settings === "function") {
     try { host.settings(QuotaSettings); } catch (e) {}
   }
 
   return function () {
     try { if (typeof offApp === "function") offApp(); } catch (e) {}
-    try { if (typeof offOverlay === "function") offOverlay(); } catch (e) {}
-    try { if (typeof offPanel === "function") offPanel(); } catch (e) {}
-    try { if (typeof offPage === "function") offPage(); } catch (e) {}
     removeAllDetailsSlots();
   };
 })();

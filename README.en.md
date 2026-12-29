@@ -10,15 +10,15 @@ A compact, native-looking quota card locked to the bottom of the right-side [T3 
 ## Features
 
 - **One tidy card** under the project rows: 1–3 columns inline, auto **2×2 balanced grid** for 4 sources, with official brand icons, large percentages and slim progress bars.
-- **Expand with context & pace**: clicking the chevron turns the bar into compact brand rings; an optional **active context progress bar** sits inside the drawer (with auto-compact tick and `/compact` hint at ≥80%), above `5h / weekly / monthly` rows featuring **elapsed-time pace ticks**, exhaustion forecasts, and `N 账号` multi-account badges.
-- **Used / remaining toggle**: segmented switch in the drawer; clicking any percentage also flips the display. Warning colours always follow the *used* ratio (70% orange, 90% red with a subtle pulse, reduced-motion aware).
-- **7-day background trends, relay balance history & Cost/Tokens tab**: read-only `t3x-server.mjs` feeds continuous `~/.t3/dsh-go-quota/samples.json` and `relay_balances.json` curves (WorkBuddy & relays), falling back cleanly to browser samples and T3 local activity sparklines; the **Cost (`花费`)** tab uses native `useUsage("24h" | "7d")`.
-- **Reset-first advice & real refresh**: prioritises windows resetting within 60 min with ≥25% remaining so headroom isn't wasted, avoids fast-burning channels, and wires the refresh button to throttled `?fresh=1` loopback refreshes. Never switches models or accounts automatically.
+- **Minimal expanded drawer**: clicking the chevron turns the bar into compact brand rings; a single-row toolbar offers `[趋势]` `[建议]` plus a compact `已用`/`剩余` toggle above clean `5h / weekly / monthly` bars (vertical ticks removed), exhaustion forecasts, and `N 账号` multi-account badges.
+- **Used / remaining toggle**: flip via the single toolbar button or by clicking any percentage. Warning colours always follow the *used* ratio (70% orange, 90% red with a subtle pulse, reduced-motion aware).
+- **7-day background trends & relay balance history**: read-only `t3x-server.mjs` feeds continuous `~/.t3/dsh-go-quota/samples.json` and `relay_balances.json` curves (WorkBuddy & relays), falling back cleanly to browser samples and T3 local activity sparklines.
+- **Reset-first advice, real refresh & native usage link**: prioritises windows resetting within 60 min with ≥25% remaining so headroom isn't wasted, avoids fast-burning channels, wires refresh to throttled `?fresh=1` loopback updates, and links straight to T3's native `#/usage` page (all toggles live under **Settings → Extensions → T3 Quota Panel**).
 - **Multi-protocol relays & real daily burn**: the loopback HTTP source discovers DSH `acp` / `desktop` relays plus optional `~/.t3/dsh-go-quota/relays.json` (`apiKeyEnv` env-var refs only; plaintext `apiKey` ignored), supporting OneAPI/NewAPI/WorkBuddy (`/api/usage/token/`), OpenRouter/Veloera/Sub2API/RikkaHub (`/v1/credits`), DeepSeek official, SiliconFlow, and Moonshot/Kimi, tracking real Beijing-day `今日-<spent>` burn only when balance decreases.
 - **Near-reset highlight**: windows resetting within 30 minutes show a highlighted countdown.
 - **Last-good fallback**: if one source is temporarily empty, the card keeps its last successful reading and marks it with a stale dot and tooltip instead of showing a false `0%`.
 - **Safe, version-pinned installer**: verifies the exact T3 Code build, records a stock `server.asar` backup and rolls back on failed verification.
-- **T3 Code Extensions (T3X) plugin**: ships `plugin.json` + `t3x-web.js` + `t3x-server.mjs`, permanently locked to the bottom of the right thread details card (below Local Checkout and all other sections), plus a right-panel tab and full quota page with no package patch needed.
+- **T3 Code Extensions (T3X) plugin**: ships `plugin.json` + `t3x-web.js` + `t3x-server.mjs`, permanently locked to the bottom of the right thread details card (below Local Checkout and all other sections), with zero duplicate pages, panels, or sidebar slots.
 
 More screenshots: [trends (light)](screenshots/trends-light.png) · [advice (light)](screenshots/advice-light.png) · [trends (dark)](screenshots/trends-dark.png) · [advice (dark)](screenshots/advice-dark.png)
 
@@ -46,7 +46,7 @@ If you use [T3 Code Extensions](https://github.com/ZiHao256/t3code-extensions):
 
 1. Open **Settings → Extensions → Browse**, search `T3 Quota Panel` (this repository is listed under the `t3code-extension` GitHub topic) or paste this repository URL.
 2. Click **Install** and confirm the source.
-3. The compact quota card is permanently locked to the bottom of the right thread details card (below Local Checkout and all other sections). Click `明细` for the full page, or add the **Quota** tab via `+` in the right panel. T3X's Update button checks this repository's releases.
+3. The compact quota card is permanently locked to the bottom of the right thread details card (below Local Checkout and all other sections). Click **`用量`** to open T3's native `#/usage` page; all toggles live under **Settings → Extensions → T3 Quota Panel**. T3X's Update button checks this repository's releases.
 
 This route needs no `server.asar` patch. It uses T3 native limits plus any configured loopback HTTP quota source; for the cross-provider summary add the HTTP source in step 6 below.
 

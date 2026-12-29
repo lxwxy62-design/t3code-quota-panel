@@ -560,31 +560,10 @@ function jadeMount(host, refresh, usage, opts={}) {
       overflow:hidden;text-overflow:ellipsis;
     }
     .track{
-      position:relative;
       height:5px;border-radius:999px;background:var(--track);
       box-shadow:inset 0 0.5px 1px var(--track-inset);
-      overflow:visible;min-width:0;
+      overflow:hidden;min-width:0;
     }
-    .pace-tick{
-      position:absolute;top:-2px;bottom:-2px;width:1.5px;border-radius:1px;
-      background:var(--fg);opacity:0.5;transform:translateX(-50%);pointer-events:none;z-index:2;
-    }
-    .pace-tick[data-pace="ahead"]{background:var(--tone-warn);opacity:0.95}
-    .pace-tick[data-pace="under"]{background:var(--bar-other);opacity:0.65}
-    .ctx-thresh{
-      position:absolute;top:-1.5px;bottom:-1.5px;width:1.5px;border-radius:1px;
-      background:var(--tone-warn);opacity:0.85;transform:translateX(-50%);pointer-events:none;z-index:2;
-    }
-    .ctx-strip{
-      display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:6px;
-      margin:2px 4px 6px;padding:4px 7px;border-radius:7px;
-      background:var(--bar-bg);border:1px solid var(--bar-edge);font-size:10.5px;line-height:1;
-    }
-    .ctx-label{color:var(--sub);font-weight:500;white-space:nowrap}
-    .ctx-count{color:var(--muted);white-space:nowrap;font-size:10px}
-    .ctx-pct{font-weight:700;color:var(--fg);white-space:nowrap}
-    .ctx-pct.warn{color:var(--warn-fg)}
-    .ctx-pct.hot{color:var(--hot-fg)}
     .acc-badge{
       font-size:9.5px;font-weight:600;color:var(--sub);padding:1px 5px;border-radius:99px;
       background:var(--usage-bg);white-space:nowrap;flex:none;
@@ -661,7 +640,7 @@ function jadeMount(host, refresh, usage, opts={}) {
     }
     .seg button:hover{color:var(--fg)}
     .seg button[aria-pressed=true]{background:var(--seg-on);color:var(--fg);box-shadow:0 0 0 1px var(--seg-edge)}
-    .modes{display:inline-flex;align-items:center;gap:2px;margin-left:auto;flex:none}
+    .modes{display:inline-flex;align-items:center;gap:2px;flex:none}
     .tools .mode-btn{
       display:inline-flex;align-items:center;gap:3px;height:22px;padding:0 7px;border-radius:6px;
       color:var(--sub);font-size:10.5px;font-weight:500;line-height:1;white-space:nowrap;
@@ -670,6 +649,14 @@ function jadeMount(host, refresh, usage, opts={}) {
     .tools .mode-btn:hover{background:var(--btn-hover);color:var(--fg)}
     .tools .mode-btn[aria-pressed=true]{background:var(--mode-on);color:var(--fg)}
     .mode-btn svg{width:12px;height:12px;flex:none;opacity:0.85}
+    .tools .mode-flip{
+      margin-left:auto;display:inline-flex;align-items:center;justify-content:center;
+      height:20px;padding:0 8px;border-radius:6px;font-size:10.5px;font-weight:600;line-height:1;
+      color:var(--sub);background:var(--seg-bg);border:1px solid var(--seg-edge);white-space:nowrap;flex:none;
+      transition:background 120ms cubic-bezier(0.22,1,0.36,1),color 120ms cubic-bezier(0.22,1,0.36,1);
+    }
+    .tools .mode-flip:hover{background:var(--btn-hover);color:var(--fg)}
+    .tools .mode-flip[aria-pressed=true]{background:var(--mode-on);color:var(--fg)}
     .note{font-size:11px;color:var(--sub);line-height:1.5;padding:5px 6px;overflow-wrap:anywhere}
     .note.urgent{color:var(--hot-fg)}
     .ranges{padding:2px 5px 6px}
@@ -698,19 +685,8 @@ function jadeMount(host, refresh, usage, opts={}) {
     .advice-title{font-size:12px;font-weight:700;line-height:1.35;color:var(--fg)}
     .advice-text{font-size:11px;line-height:1.5;color:var(--sub);margin-top:2px;overflow-wrap:anywhere}
     .advice .note{padding:0;margin-top:3px;font-size:10px;color:var(--muted);line-height:1.45}
-    .cost-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:2px 6px 8px}
-    .cost-kpi{padding:7px 6px;border-radius:8px;background:var(--bar-bg);border:1px solid var(--bar-edge);min-width:0}
-    .cost-kpi small{display:block;font-size:9.5px;color:var(--muted);line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .cost-kpi strong{display:block;margin-top:2px;font-size:12px;font-weight:700;color:var(--fg);line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .cost-list{display:flex;flex-direction:column;gap:5px;padding:0 6px 4px}
-    .cost-row{display:flex;flex-direction:column;gap:3px;padding:5px 7px;border-radius:8px;background:var(--bar-bg);border:1px solid var(--bar-edge)}
-    .cost-row-head{display:flex;align-items:center;gap:5px;min-width:0}
-    .cost-row-name{font-size:11px;font-weight:600;color:var(--fg);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .cost-row-val{margin-left:auto;font-size:11px;font-weight:700;color:var(--fg);white-space:nowrap;flex:none}
-    .cost-row-sub{font-size:9.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .stamp.near-reset{color:var(--dsh-icon);font-weight:600;opacity:1}
     .stamp.burn{color:var(--sub);font-weight:500;opacity:0.95}
-    .empty-insight{display:flex;flex-direction:column;align-items:center;gap:4px;padding:14px 8px;color:var(--muted);font-size:11px;text-align:center}
     .val{cursor:pointer;border-radius:4px}
     .val:disabled{opacity:1;cursor:default}
     .val:hover{background:var(--btn-hover)}
@@ -740,9 +716,6 @@ function jadeMount(host, refresh, usage, opts={}) {
       .seg button{padding:0 5px;font-size:10px}
       .tools .mode-btn{padding:0 4px;font-size:10px;gap:2px}
       .mode-btn svg{width:11px;height:11px}
-      .cost-grid{gap:3px;margin-inline:2px}
-      .cost-kpi{padding:5px 4px}
-      .cost-kpi strong{font-size:11px}
     }
     @container (max-width: 225px){
       .tools .mode-btn svg{display:none}
@@ -775,16 +748,19 @@ function jadeMount(host, refresh, usage, opts={}) {
   reload.title = "刷新"
   reload.setAttribute("aria-label", "刷新额度")
   svgPaths(reload, "", ["M21 12a9 9 0 1 1-2.64-6.36", "M21 3v6h-6"], 13, 1.8)
-  const prefs = node(actions, "button", "icon-act prefs-btn")
-  prefs.type = "button"
-  prefs.title = "设置"
-  prefs.setAttribute("aria-label", "设置")
-  svgPaths(prefs, "", ["M4 6h16", "M4 12h16", "M4 18h16", "M9 4v4", "M15 10v4", "M10 16v4"], 13, 1.8)
+  const hideSettingsBtn = opts.hideSettingsBtn === true
+  const prefs = hideSettingsBtn ? null : node(actions, "button", "icon-act prefs-btn")
+  if (prefs) {
+    prefs.type = "button"
+    prefs.title = "设置"
+    prefs.setAttribute("aria-label", "设置")
+    svgPaths(prefs, "", ["M4 6h16", "M4 12h16", "M4 18h16", "M9 4v4", "M15 10v4", "M10 16v4"], 13, 1.8)
+  }
   const more = node(actions, "button", "act primary")
   more.type = "button"
-  more.title = "查看完整用量与费用"
+  more.title = "打开 T3 原生用量与费用页"
   svgPaths(more, "", ["M4 6h16", "M4 12h16", "M4 18h10"], 11, 1.8)
-  node(more, "span", "", "明细")
+  node(more, "span", "", "用量")
 
   const hiddenKey = "t3.jadeQuota.hidden.v1"
   const hideZeroKey = "t3.jadeQuota.hideZero.v2"
@@ -798,7 +774,7 @@ function jadeMount(host, refresh, usage, opts={}) {
   let hideZero = store.get(hideZeroKey) !== "0"
   let open = typeof opts.open === "boolean" ? opts.open : store.get(openKey) === "1"
   let settings = false
-  let extra = "", hours = 24, costRange = "24h", usageData = null, extraData = null, remaining = store.get("jade.remaining")==="1"
+  let extra = "", hours = 24, usageData = null, extraData = null, remaining = store.get("jade.remaining")==="1"
   const alertedKeys = new Set()
   const histKey = "jade.history.v1."+(opts.scope||"local")
   const lastGoodKey = "jade.lastGood.v1."+(opts.scope||"local")
@@ -959,85 +935,6 @@ function jadeMount(host, refresh, usage, opts={}) {
     }
     node(div, "div", "note", "额度样本不足 2 个，先展示 " + (rangeKey === "24h" ? "24 小时" : "7 天") + " T3 本地活动" + (totalCost > 0 ? "（" + fmtUsd(totalCost) + "）" : ""))
     return true
-  }
-  function costView() {
-    const head = node(body, "div", "trend-head")
-    const controls = node(head, "div", "seg ranges")
-    controls.setAttribute("role", "group")
-    controls.setAttribute("aria-label", "花费时间范围")
-    for (const [rk, label] of [["24h", "24 小时"], ["7d", "7 天"]]) {
-      const btn = node(controls, "button", "", label)
-      btn.type = "button"
-      btn.setAttribute("aria-pressed", String(costRange === rk))
-      btn.onclick = () => { costRange = rk; details() }
-    }
-    node(head, "span", "trend-caption", "按 T3 本地用量估算")
-    const entry = usageData && usageData[costRange]
-    if (!entry || entry.status === "loading") {
-      node(body, "div", "empty-insight", entry ? "正在汇总本地用量..." : "当前宿主未提供用量汇总")
-      return
-    }
-    if (entry.status !== "ready" || !entry.summary) {
-      node(body, "div", "empty-insight", entry.error || "暂无本地花费数据")
-      return
-    }
-    const sum = entry.summary
-    const buckets = Array.isArray(sum.buckets) ? sum.buckets : []
-    const sources = Array.isArray(sum.sources) ? sum.sources : []
-    const provMeta = sum.providers || {}
-    let totalCost = 0, totalSave = 0, totalTok = 0
-    const byProv = new Map()
-    for (const b of buckets) {
-      const tok = bucketTokens(b)
-      const cost = Number(b.costUsd) || 0
-      const save = Number(b.cacheSavingsUsd) || 0
-      totalCost += cost; totalSave += save; totalTok += tok
-      const p = b.provider || "other"
-      const cur = byProv.get(p) || { id: p, cost: 0, tok: 0, save: 0, sessions: 0 }
-      cur.cost += cost; cur.tok += tok; cur.save += save
-      byProv.set(p, cur)
-    }
-    const totalSessions = sources.reduce((s, x) => s + (Number(x.distinctSessions) || 0), 0)
-    for (const x of sources) {
-      const cur = byProv.get(x.provider)
-      if (cur) cur.sessions = Number(x.distinctSessions) || 0
-    }
-    const kpis = node(body, "div", "cost-grid")
-    for (const [lbl, val] of [
-      ["总费用", fmtUsd(totalCost)],
-      ["总 Token", fmtTok(totalTok)],
-      [totalSave > 0 ? "缓存节省" : "会话数", totalSave > 0 ? fmtUsd(totalSave) : String(totalSessions)],
-    ]) {
-      const card = node(kpis, "div", "cost-kpi")
-      node(card, "small", "", lbl)
-      node(card, "strong", "", val)
-    }
-    const items = [...byProv.values()].sort((a, b) => (b.cost - a.cost) || (b.tok - a.tok))
-    if (!items.length) {
-      node(body, "div", "empty-insight", "该时间段暂无用量记录")
-      return
-    }
-    const maxMetric = Math.max(...items.map(x => totalCost > 0 ? x.cost : x.tok), 1)
-    const list = node(body, "div", "cost-list")
-    for (const item of items) {
-      const metaP = provMeta[item.id] || {}
-      const drv = metaP.driver || item.id
-      const displayName = jadeDisplayName(item.id, metaP.name || item.id)
-      const row = node(list, "div", "cost-row")
-      const rhead = node(row, "div", "cost-row-head")
-      jadeIcon(rhead, item.id, displayName, drv)
-      node(rhead, "span", "cost-row-name", displayName)
-      node(rhead, "span", "cost-row-val", totalCost > 0 ? fmtUsd(item.cost) : fmtTok(item.tok))
-      const track = node(row, "div", "track")
-      const fill = node(track, "div", "fill nonzero")
-      const ratio = ((totalCost > 0 ? item.cost : item.tok) / maxMetric) * 100
-      fill.style.setProperty("--level", String(Math.max(4, Math.min(100, ratio))))
-      fill.style.setProperty("--tone", toneVar(1, item.id, drv, displayName))
-      const subParts = [fmtTok(item.tok) + " tok"]
-      if (item.sessions > 0) subParts.push(item.sessions + " 会话")
-      if (item.save > 0) subParts.push("省 " + fmtUsd(item.save))
-      node(row, "div", "cost-row-sub", subParts.join(" · "))
-    }
   }
   function jadePeriodMins(w){
     if(Number.isFinite(w?.windowDurationMins)&&w.windowDurationMins>0)return w.windowDurationMins
@@ -1468,17 +1365,21 @@ function jadeMount(host, refresh, usage, opts={}) {
       reload.disabled = false
     }
   }
-  prefs.onclick = () => {
-    settings = !settings
-    details()
+  if (prefs) {
+    prefs.onclick = () => {
+      settings = !settings
+      details()
+    }
   }
   more.onclick = () => { usage() }
 
   function details() {
     body.replaceChildren()
-    prefs.classList.toggle("active", settings)
-    prefs.title = settings ? "返回" : "设置"
-    prefs.setAttribute("aria-label", settings ? "返回" : "设置")
+    if (prefs) {
+      prefs.classList.toggle("active", settings)
+      prefs.title = settings ? "返回" : "设置"
+      prefs.setAttribute("aria-label", settings ? "返回" : "设置")
+    }
     const stamps = rows.map(r => r.stamp).filter(Number.isFinite)
     if (stamps.length) {
       const last = Math.max(...stamps)
@@ -1524,46 +1425,10 @@ function jadeMount(host, refresh, usage, opts={}) {
       return
     }
 
-    const ctx=extraData?.context
-    if(extraData?.showContext!==false && ctx && Number.isFinite(ctx.usedTokens)){
-      const strip=node(body,"div","ctx-strip")
-      node(strip,"span","ctx-label","上下文")
-      const track=node(strip,"div","track")
-      const pctVal=Number.isFinite(ctx.used)?Math.max(0,Math.min(100,ctx.used)):0
-      const fill=node(track,"div","fill"+(pctVal>0?" nonzero":""))
-      fill.style.setProperty("--level",String(pctVal))
-      const tone=pctVal>=90?"var(--tone-hot)":pctVal>=75?"var(--tone-warn)":"var(--dsh-icon)"
-      fill.style.setProperty("--tone",tone)
-      if(Number.isFinite(ctx.threshold)&&Number.isFinite(ctx.maxTokens)&&ctx.maxTokens>0){
-        const thPct=Math.max(2,Math.min(98,(ctx.threshold/ctx.maxTokens)*100))
-        const thTick=node(track,"span","ctx-thresh")
-        thTick.style.left=thPct.toFixed(1)+"%"
-      }
-      const countText=Number.isFinite(ctx.maxTokens)&&ctx.maxTokens>0?fmtTok(ctx.usedTokens)+" / "+fmtTok(ctx.maxTokens):fmtTok(ctx.usedTokens)
-      node(strip,"span","ctx-count",countText)
-      const pCls=pctVal>=90?" hot":pctVal>=75?" warn":""
-      node(strip,"span","ctx-pct"+pCls,Number.isFinite(ctx.used)?ctx.used+"%":"—")
-      const tipParts=["当前会话上下文："+ctx.usedTokens.toLocaleString("zh-CN")+(ctx.maxTokens?" / "+ctx.maxTokens.toLocaleString("zh-CN"):"")+" tokens"]
-      if(ctx.threshold)tipParts.push("自动压缩阈值："+fmtTok(ctx.threshold))
-      if(pctVal>=80)tipParts.push("建议执行 /compact 压缩上下文")
-      strip.title=tipParts.join(" · ")
-    }
-
     const tools=node(body,"div","tools")
-    const seg=node(tools,"div","seg")
-    seg.setAttribute("role","group")
-    seg.setAttribute("aria-label","显示已用或剩余")
-    for(const [mode,label,hint] of [["used","已用","按已用比例显示，预警也按已用"],["remaining","剩余","按剩余额度显示，预警仍按已用"]]){
-      const b=node(seg,"button","",label)
-      b.type="button"
-      b.title=hint
-      b.setAttribute("aria-pressed",String(remaining===(mode==="remaining")))
-      b.onclick=()=>{ if(remaining!==(mode==="remaining")) flip() }
-    }
     const modes=node(tools,"div","modes")
     for(const [key,label,icon,hint] of [
       ["趋势","趋势",["M4 17l5-5 3 3 7-8","M16 7h4v4"],"查看 24 小时或 7 天消耗趋势"],
-      ["花费","花费",["M12 3v18","M16.5 7.5c0-1.9-2-3-4.5-3s-4.5 1.1-4.5 3 2 2.7 4.5 3 4.5 1.1 4.5 3-2 3-4.5 3-4.5-1.1-4.5-3"],"查看 T3 本地费用与 Token 汇总"],
       ["建议","建议",["M12 3v2","M5.6 5.6 7 7","M18.4 5.6 17 7","M9 14a4 4 0 1 1 6 0c-.7.8-1 1.4-1 2H10c0-.6-.3-1.2-1-2Z","M10 19h4"],"按额度给出参考建议，不会自动切换模型"],
     ]){
       const b=node(modes,"button","mode-btn")
@@ -1574,8 +1439,13 @@ function jadeMount(host, refresh, usage, opts={}) {
       b.setAttribute("aria-pressed",String(extra===key))
       b.onclick=()=>{extra=extra===key?"":key;details()}
     }
+    const modeFlip=node(tools,"button","mode-flip",remaining?"剩余":"已用")
+    modeFlip.type="button"
+    modeFlip.title=remaining?"当前显示剩余比例，点击切换已用（预警始终按已用）":"当前显示已用比例，点击切换剩余（预警始终按已用）"
+    modeFlip.setAttribute("aria-label","切换已用和剩余")
+    modeFlip.setAttribute("aria-pressed",String(remaining))
+    modeFlip.onclick=flip
     if(extra==="趋势"){trends();return}
-    if(extra==="花费"){costView();return}
     if(extra==="建议")advice()
     for(const r of rows.filter(r=>r.value>=90&&!stale(r)&&!isPoolRow(r))){
       const pk=peak(r)
@@ -1661,11 +1531,6 @@ function jadeMount(host, refresh, usage, opts={}) {
         fill.style.setProperty("--level", String(shown))
         fill.style.setProperty("--tone", toneVar(w.value, r.key, r.driver, r.name))
         const paceInfo = showPace ? computePace(w, r.key) : { elapsedPct: null, status: null, etaText: "", canLast: false }
-        if (showPace && paceInfo.elapsedPct != null && paceInfo.elapsedPct > 2 && paceInfo.elapsedPct < 98) {
-          const tick = node(track, "span", "pace-tick")
-          tick.style.left = (remaining ? 100 - paceInfo.elapsedPct : paceInfo.elapsedPct).toFixed(1) + "%"
-          tick.dataset.pace = paceInfo.status || "on"
-        }
         const id = JSON.stringify([r.key,w.fullLabel,w.label])
         const prev = levels.get(id)
         levels.set(id,shown)
@@ -1780,7 +1645,17 @@ function jadeMount(host, refresh, usage, opts={}) {
   return {
     update(p, s, u, ex) {
       if (u !== undefined) usageData = u
-      if (ex !== undefined) extraData = ex || null
+      if (ex !== undefined) {
+        extraData = ex || null
+        if (extraData && typeof extraData.hideZero === "boolean") {
+          hideZero = extraData.hideZero
+          store.set(hideZeroKey, hideZero ? "1" : "0")
+        }
+        if (extraData && Array.isArray(extraData.hidden)) {
+          hidden = extraData.hidden.map(x => jadeDisplayName("", x))
+          store.set(hiddenKey, JSON.stringify(hidden))
+        }
+      }
       const fresh = jadeRows(p, s)
       rows = restoreRows(fresh, rememberRows(fresh))
       sample()

@@ -2,14 +2,14 @@
   "id": "t3-quota-panel",
   "apiVersion": 11,
   "name": "T3 额度面板",
-  "version": "0.3.0",
-  "description": "固定在 T3 右侧会话详情卡最底部，支持 28 个 Agent 与中转品牌、消耗速率标尺与预计耗尽、后台 7 天连续趋势曲线、WorkBuddy 积分池走势、临近重置防浪费建议、当前会话上下文进度、多账号明细与真刷新。",
+  "version": "0.3.1",
+  "description": "极简锁定在 T3 右侧会话详情卡最底部（零多余入口、零重复整页与右侧标签），支持 28 个 Agent 与中转品牌、干净细条（已移除竖线刻度）、预计耗尽与日均可用天数、后台 7 天连续趋势与积分池走势、防浪费建议、多账号明细与真刷新。",
   "author": "lxwxy62-design",
   "repository": "https://github.com/lxwxy62-design/t3code-quota-panel",
   "locales": {
     "en": {
       "name": "T3 Quota Panel",
-      "description": "Compact quota card locked to the bottom of the right thread details card. Features 28 agents & relays, pace ticks & exhaustion forecast, 7-day background trends, relay balance history, reset-first advice, active context progress bar, multi-account badges, and real refresh."
+      "description": "Minimal quota card locked to the bottom of the right thread details card (no duplicate page, panel, gear, or bar ticks). 28 agents & relays, exhaustion forecast, 7-day background trends, relay balances, reset-first advice, multi-account badges, real refresh."
     }
   },
   "permissions": ["ui", "agent", "server"],

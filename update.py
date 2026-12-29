@@ -12,7 +12,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 REPO = "lxwxy62-design/t3code-quota-panel"
 LATEST_PAGE = f"https://github.com/{REPO}/releases/latest"
 API_LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
