@@ -237,7 +237,8 @@ class Service(unittest.TestCase):
                 },
             }]
         }
-        with patch.object(q.subprocess, "run", return_value=q.subprocess.CompletedProcess([], 0, json.dumps(doc))):
+        with patch.object(q, "_resolve_t3_install", return_value=(Path("fake-t3"), Path("fake-bin.mjs"), None, "t3x")), \
+             patch.object(q.subprocess, "run", return_value=q.subprocess.CompletedProcess([], 0, json.dumps(doc))):
             ag, cx, status = q._fetch_t3_limits()
         self.assertEqual(status, "ok")
         self.assertEqual(cx, [])
