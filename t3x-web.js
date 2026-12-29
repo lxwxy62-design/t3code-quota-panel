@@ -1,6 +1,6 @@
-// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v0.3.3.
-// Permanently locked to the bottom of the right thread details card — zero duplicate pages, panels, or sidebar slots.
-// Runs inside the T3X host as function (host) { "use strict"; ... } after quota.js.
+// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v0.4.0.
+// Agent-as-Carrier architecture with official carrier & sub-channel icons, 官方/订阅/中转 tags,
+// permanent bottom lock inside the right thread details card, zero duplicate pages/panels/sidebar slots.
 return (function () {
   if (typeof host === "undefined" || !host || !host.agent || typeof host.register !== "function") return;
   const React = host.React;
@@ -12,25 +12,59 @@ return (function () {
   function normalizeRelayToken(raw) {
     const t = String(raw || "").trim();
     if (!t) return "";
-    if (/^opencode(\s+go)?$/i.test(t)) return "OpenCode";
-    if (/^workbuddy(\b.*)?$/i.test(t)) return "WorkBuddy";
-    if (/^codebuddy(\b.*)?$/i.test(t)) return "CodeBuddy";
-    if (/^openrouter(\b.*)?$/i.test(t)) return "OpenRouter";
-    if (/^siliconflow(\b.*)?$/i.test(t)) return "SiliconFlow";
-    if (/^(moonshot|kimi)(\b.*)?$/i.test(t)) return "Kimi";
-    if (/^deepseek(\b.*)?$/i.test(t)) return "DeepSeek";
-    if (/^(glm|zhipu|chatglm)(\b.*)?$/i.test(t)) return "GLM";
-    if (/^minimax(\b.*)?$/i.test(t)) return "MiniMax";
-    if (/^(qwen|dashscope|tongyi)(\b.*)?$/i.test(t)) return "Qwen";
-    if (/^qoder(\b.*)?$/i.test(t)) return "Qoder";
+    // Only normalize exact bare brand/default slugs — never strip user suffixes like "OpenRouter 备用" or "星火 DeepSeek 中转".
+    if (/^opencode(\s+go)?$/i.test(t)) return "OpenCode Go";
+    if (/^workbuddy([-\s_]+local)?$/i.test(t)) return "WorkBuddy";
+    if (/^codebuddy([-\s_]+local)?$/i.test(t)) return "CodeBuddy";
+    if (/^openrouter$/i.test(t)) return "OpenRouter";
+    if (/^siliconflow$/i.test(t)) return "SiliconFlow";
+    if (/^(moonshot|kimi)$/i.test(t)) return "Kimi";
+    if (/^deepseek$/i.test(t)) return "DeepSeek";
+    if (/^(glm|zhipu|chatglm)$/i.test(t)) return "GLM";
+    if (/^minimax$/i.test(t)) return "MiniMax";
+    if (/^(qwen|dashscope|tongyi)$/i.test(t)) return "Qwen";
+    if (/^qoder$/i.test(t)) return "Qoder";
     if (/^gemini(\s+cli)?$/i.test(t)) return "Gemini CLI";
-    if (/^cline(\b.*)?$/i.test(t)) return "Cline";
-    if (/^amp(\b.*)?$/i.test(t)) return "Amp";
-    if (/^(auggie|augment)(\b.*)?$/i.test(t)) return "Auggie";
-    if (/^goose(\b.*)?$/i.test(t)) return "Goose";
-    if (/^devin(\b.*)?$/i.test(t)) return "Devin";
-    if (/^junie(\b.*)?$/i.test(t)) return "Junie";
+    if (/^cline$/i.test(t)) return "Cline";
+    if (/^amp$/i.test(t)) return "Amp";
+    if (/^(auggie|augment)$/i.test(t)) return "Auggie";
+    if (/^goose$/i.test(t)) return "Goose";
+    if (/^devin$/i.test(t)) return "Devin";
+    if (/^junie$/i.test(t)) return "Junie";
     return t;
+  }
+
+  function brandFromRelayName(raw) {
+    const s = String(raw || "").toLowerCase();
+    if (s.includes("opencode")) return "opencode";
+    if (s.includes("workbuddy")) return "workbuddy";
+    if (s.includes("openrouter")) return "openrouter";
+    if (s.includes("siliconflow")) return "siliconflow";
+    if (s.includes("deepseek")) return "deepseek";
+    if (s.includes("kimi") || s.includes("moonshot")) return "kimi";
+    if (s.includes("glm") || s.includes("zhipu") || s.includes("chatglm")) return "glm";
+    if (s.includes("minimax")) return "minimax";
+    if (s.includes("qwen") || s.includes("tongyi") || s.includes("dashscope")) return "qwen";
+    if (s.includes("codebuddy")) return "codebuddy";
+    if (s.includes("qoder")) return "qoder";
+    if (s.includes("gemini")) return "gemini";
+    if (s.includes("claude")) return "claude";
+    if (s.includes("cline")) return "cline";
+    if (s.includes("amp")) return "amp";
+    if (s.includes("auggie") || s.includes("augment")) return "auggie";
+    if (s.includes("goose")) return "goose";
+    if (s.includes("devin")) return "devin";
+    if (s.includes("junie")) return "junie";
+    return "relay";
+  }
+
+  function cleanOfficialPlan(rawPlan) {
+    const s = String(rawPlan || "").trim();
+    if (!s || /^(google|personal|default)\s+account$/i.test(s) || /^api\s*key$/i.test(s)) return "";
+    return s
+      .replace(/^(chatgpt|claude|openai|dsh)\s+/i, "")
+      .replace(/\s+(subscription|plan|account)$/i, "")
+      .trim();
   }
 
   function groupIdentity(group) {
@@ -40,39 +74,39 @@ return (function () {
     const rawId = String((group && group.id) || rawName || "group").trim();
 
     if (lowDriver) {
-      if (lowDriver === "codex") return { key: "codex", driver: "codex", name: "Codex", relay: "" };
-      if (lowDriver === "antigravity") return { key: "antigravity", driver: "antigravity", name: "Antigravity", relay: "" };
-      if (lowDriver === "claudeagent" || lowDriver === "claude") return { key: "claude", driver: "claudeAgent", name: "Claude", relay: "" };
-      if (lowDriver === "opencode") return { key: "opencode", driver: "opencode", name: "OpenCode", relay: "" };
-      if (lowDriver === "grok") return { key: "grok", driver: "grok", name: rawName || "Grok", relay: "" };
-      if (lowDriver === "cursor") return { key: "cursor", driver: "cursor", name: rawName || "Grok Build", relay: "" };
-      if (lowDriver === "pi") return { key: "pi", driver: "pi", name: "Pi", relay: "" };
-      if (lowDriver === "githubcopilot" || lowDriver === "copilot") return { key: "githubCopilot", driver: "githubCopilot", name: "Copilot", relay: "" };
-      if (lowDriver === "kiro") return { key: "kiro", driver: "kiro", name: "Kiro", relay: "" };
-      if (lowDriver === "muse") return { key: "muse", driver: "muse", name: "Muse", relay: "" };
-      if (lowDriver === "workbuddy") return { key: "workbuddy", driver: "workbuddy", name: "WorkBuddy", relay: "" };
-      if (lowDriver === "deepseek") return { key: "deepseek", driver: "deepseek", name: "DeepSeek", relay: "" };
-      if (lowDriver === "glm" || lowDriver === "zhipu") return { key: "glm", driver: "glm", name: "GLM", relay: "" };
-      if (lowDriver === "minimax") return { key: "minimax", driver: "minimax", name: "MiniMax", relay: "" };
-      if (lowDriver === "kimi" || lowDriver === "moonshot") return { key: "kimi", driver: "kimi", name: "Kimi", relay: "" };
-      if (lowDriver === "qwen") return { key: "qwen", driver: "qwen", name: "Qwen", relay: "" };
-      if (lowDriver === "codebuddy") return { key: "codebuddy", driver: "codebuddy", name: "CodeBuddy", relay: "" };
-      if (lowDriver === "qoder") return { key: "qoder", driver: "qoder", name: "Qoder", relay: "" };
-      if (lowDriver === "gemini" || lowDriver === "geminicli") return { key: "gemini", driver: "gemini", name: "Gemini CLI", relay: "" };
-      if (lowDriver === "cline") return { key: "cline", driver: "cline", name: "Cline", relay: "" };
-      if (lowDriver === "amp") return { key: "amp", driver: "amp", name: "Amp", relay: "" };
-      if (lowDriver === "auggie" || lowDriver === "augment") return { key: "auggie", driver: "auggie", name: "Auggie", relay: "" };
-      if (lowDriver === "goose") return { key: "goose", driver: "goose", name: "Goose", relay: "" };
-      if (lowDriver === "devin") return { key: "devin", driver: "devin", name: "Devin", relay: "" };
-      if (lowDriver === "junie") return { key: "junie", driver: "junie", name: "Junie", relay: "" };
-      if (lowDriver === "openrouter") return { key: "openrouter", driver: "openrouter", name: "OpenRouter", relay: "" };
-      if (lowDriver === "siliconflow") return { key: "siliconflow", driver: "siliconflow", name: "SiliconFlow", relay: "" };
+      if (lowDriver === "codex") return { key: "codex", driver: "codex", name: "Codex", relay: "", carrier: "codex" };
+      if (lowDriver === "antigravity") return { key: "antigravity", driver: "antigravity", name: "Antigravity", relay: "", carrier: "antigravity" };
+      if (lowDriver === "claudeagent" || lowDriver === "claude") return { key: "claude", driver: "claudeAgent", name: "Claude", relay: "", carrier: "claude" };
+      if (lowDriver === "opencode") return { key: "opencode", driver: "opencode", name: "OpenCode", relay: "", carrier: "opencode" };
+      if (lowDriver === "grok") return { key: "grok", driver: "grok", name: rawName || "Grok", relay: "", carrier: "grok" };
+      if (lowDriver === "cursor") return { key: "cursor", driver: "cursor", name: rawName || "Grok Build", relay: "", carrier: "cursor" };
+      if (lowDriver === "pi") return { key: "pi", driver: "pi", name: "Pi", relay: "", carrier: "pi" };
+      if (lowDriver === "githubcopilot" || lowDriver === "copilot") return { key: "githubCopilot", driver: "githubCopilot", name: "Copilot", relay: "", carrier: "githubCopilot" };
+      if (lowDriver === "kiro") return { key: "kiro", driver: "kiro", name: "Kiro", relay: "", carrier: "kiro" };
+      if (lowDriver === "muse") return { key: "muse", driver: "muse", name: "Muse", relay: "", carrier: "muse" };
+      if (lowDriver === "workbuddy") return { key: "workbuddy", driver: "workbuddy", name: "WorkBuddy", relay: "", carrier: "workbuddy" };
+      if (lowDriver === "deepseek") return { key: "deepseek", driver: "deepseek", name: "DeepSeek", relay: "", carrier: "deepseek" };
+      if (lowDriver === "glm" || lowDriver === "zhipu") return { key: "glm", driver: "glm", name: "GLM", relay: "", carrier: "glm" };
+      if (lowDriver === "minimax") return { key: "minimax", driver: "minimax", name: "MiniMax", relay: "", carrier: "minimax" };
+      if (lowDriver === "kimi" || lowDriver === "moonshot") return { key: "kimi", driver: "kimi", name: "Kimi", relay: "", carrier: "kimi" };
+      if (lowDriver === "qwen") return { key: "qwen", driver: "qwen", name: "Qwen", relay: "", carrier: "qwen" };
+      if (lowDriver === "codebuddy") return { key: "codebuddy", driver: "codebuddy", name: "CodeBuddy", relay: "", carrier: "codebuddy" };
+      if (lowDriver === "qoder") return { key: "qoder", driver: "qoder", name: "Qoder", relay: "", carrier: "qoder" };
+      if (lowDriver === "gemini" || lowDriver === "geminicli") return { key: "gemini", driver: "gemini", name: "Gemini CLI", relay: "", carrier: "gemini" };
+      if (lowDriver === "cline") return { key: "cline", driver: "cline", name: "Cline", relay: "", carrier: "cline" };
+      if (lowDriver === "amp") return { key: "amp", driver: "amp", name: "Amp", relay: "", carrier: "amp" };
+      if (lowDriver === "auggie" || lowDriver === "augment") return { key: "auggie", driver: "auggie", name: "Auggie", relay: "", carrier: "auggie" };
+      if (lowDriver === "goose") return { key: "goose", driver: "goose", name: "Goose", relay: "", carrier: "goose" };
+      if (lowDriver === "devin") return { key: "devin", driver: "devin", name: "Devin", relay: "", carrier: "devin" };
+      if (lowDriver === "junie") return { key: "junie", driver: "junie", name: "Junie", relay: "", carrier: "junie" };
+      if (lowDriver === "openrouter") return { key: "openrouter", driver: "openrouter", name: "OpenRouter", relay: "", carrier: "openrouter" };
+      if (lowDriver === "siliconflow") return { key: "siliconflow", driver: "siliconflow", name: "SiliconFlow", relay: "", carrier: "siliconflow" };
     }
 
     const parts = rawName.split(/\s*[·|]\s*/).map((s) => s.trim()).filter(Boolean);
     const tail = (parts[parts.length - 1] || "").toLowerCase();
-    if (tail === "codex") return { key: "codex", driver: "codex", name: "Codex", relay: "" };
-    if (tail === "antigravity") return { key: "antigravity", driver: "antigravity", name: "Antigravity", relay: "" };
+    if (tail === "codex") return { key: "codex", driver: "codex", name: "Codex", relay: "", carrier: "codex" };
+    if (tail === "antigravity") return { key: "antigravity", driver: "antigravity", name: "Antigravity", relay: "", carrier: "antigravity" };
 
     if (parts.some((p) => /^dsh\b/i.test(p))) {
       let lastDshIdx = -1;
@@ -100,13 +134,14 @@ return (function () {
       const tailRelays = lastDshIdx >= 0 ? extractRelays(parts.slice(lastDshIdx)) : [];
       const relaySegs = tailRelays.length ? tailRelays : extractRelays(parts);
       const relay = relaySegs.join(" · ");
-      return { key: "dsh:" + (relay ? relay.toLowerCase() : "default"), driver: "dsh", name: "DSH", relay };
+      const relayKey = relay.toLowerCase().replace(/\s+go$/, "");
+      return { key: "dsh:" + (relayKey || "opencode"), driver: "dsh", name: "DSH", relay: relay || "OpenCode Go", carrier: "dsh" };
     }
 
     if (parts.some((p) => /^workbuddy\b/i.test(p))) {
       const rest = parts.filter((p) => !/^workbuddy$/i.test(p)).map(normalizeRelayToken).filter(Boolean);
       const relay = rest.join(" · ");
-      return { key: "workbuddy:" + (relay ? relay.toLowerCase() : "default"), driver: "workbuddy", name: "WorkBuddy", relay };
+      return { key: "workbuddy:" + (relay ? relay.toLowerCase() : "default"), driver: "workbuddy", name: "WorkBuddy", relay, carrier: "workbuddy" };
     }
 
     const first = (parts[0] || rawName || rawId).toLowerCase();
@@ -151,12 +186,12 @@ return (function () {
     if (Object.prototype.hasOwnProperty.call(standalone, first)) {
       const [key, driver, name] = standalone[first];
       const relay = parts.slice(1).map(normalizeRelayToken).filter((x) => x && x.toLowerCase() !== first).join(" · ");
-      return { key, driver, name, relay };
+      return { key, driver, name, relay, carrier: key };
     }
 
     const name = parts[0] || rawName || rawId || "Relay";
     const relay = parts.slice(1).map(normalizeRelayToken).filter(Boolean).join(" · ");
-    return { key: "relay:" + (name + ":" + relay).toLowerCase(), driver: "relay", name, relay };
+    return { key: "relay:" + (name + ":" + relay).toLowerCase(), driver: "relay", name, relay, carrier: "relay" };
   }
 
   function quotaPlan(identity, group) {
@@ -167,7 +202,7 @@ return (function () {
         const p = a && typeof a.plan === "string" ? a.plan.trim() : "";
         return p && !/^(google|personal|default)\s+account$/i.test(p);
       });
-      if (found) return found.plan.trim();
+      if (found) return cleanOfficialPlan(found.plan);
     }
     return identity && identity.relay ? identity.relay : "";
   }
@@ -188,49 +223,16 @@ return (function () {
       .join(";;");
   }
 
-  function quotaDataFromHost(state) {
-    const providers = [];
-    const seen = new Set();
-    const seenMeta = new Map();
-    const nativeKeys = new Set();
-    const rawGroups = Array.isArray(state && state.groups) ? state.groups : [];
-    const sortedGroups = [...rawGroups].sort((a, b) => {
-      const an = a && a.driver ? 0 : 1;
-      const bn = b && b.driver ? 0 : 1;
-      return an - bn;
-    });
-
-    for (const group of sortedGroups) {
-      const identity = groupIdentity(group);
-      const hasDriver = Boolean(String((group && group.driver) || "").trim());
-      if (hasDriver) nativeKeys.add(identity.key);
-
-      const rawNameLow = String((group && group.name) || "").trim().toLowerCase();
-      const sig = windowSignature(group && group.windows);
-
-      let instanceKey = identity.key;
-      let extraSub = "";
-      if (seen.has(instanceKey)) {
-        const isMirror =
-          !hasDriver && (identity.key === "codex" || identity.key === "antigravity" || nativeKeys.has(identity.key));
-        if (isMirror) continue;
-        const prevList = seenMeta.get(identity.key) || [];
-        if (!hasDriver && prevList.some((m) => (rawNameLow && m.rawNameLow === rawNameLow) || (sig && m.sig === sig))) {
-          continue;
-        }
-        const gid = String((group && group.id) || "").trim();
-        const candidateKey = gid ? identity.key + "#" + gid : identity.key + "#" + seen.size;
-        if (seen.has(candidateKey)) continue;
-        instanceKey = candidateKey;
-        const rawName = String((group && group.name) || "").trim();
-        extraSub = rawName && rawName.toLowerCase() !== identity.name.toLowerCase() ? rawName : gid;
-      }
-      seen.add(instanceKey);
-      const metaList = seenMeta.get(identity.key) || [];
-      metaList.push({ hasDriver, rawNameLow, sig });
-      seenMeta.set(identity.key, metaList);
-
-      const windows = (group.windows || []).map((w) => {
+  function normalizeWindows(rawWindows, driverKey) {
+    const list = Array.isArray(rawWindows) ? rawWindows : [];
+    const hasPrimaryOrSec = driverKey === "codex" && list.some((w) => w && /^(primary|secondary)$/.test(String(w.id || "").split(":").pop() || ""));
+    return list
+      .filter((w) => {
+        if (!w) return false;
+        if (hasPrimaryOrSec && /(^|:)individual$/.test(String(w.id || ""))) return false;
+        return true;
+      })
+      .map((w) => {
         let used = w.usedPercent;
         if (!Number.isFinite(used) && Number.isFinite(w.remainingPercent)) used = 100 - w.remainingPercent;
         const accs = Array.isArray(w.accounts) ? w.accounts : [];
@@ -265,23 +267,153 @@ return (function () {
           refill: w.refill || null,
           accounts: cleanAccs,
         };
-      }).filter((w) => Number.isFinite(w.usedPercent) && w.usedPercent >= 0);
-
-      const plan = quotaPlan(identity, group) || extraSub;
-      providers.push({
-        instanceId: instanceKey,
-        driver: identity.driver,
-        enabled: true,
-        displayName: identity.name,
-        plan,
-        auth: plan ? { label: plan } : undefined,
-        usageLimits: { checkedAt: new Date().toISOString(), windows },
-      });
-    }
-    return { providers, sources: [], notices: (state && state.notices) || [] };
+      })
+      .filter((w) => Number.isFinite(w.usedPercent) && w.usedPercent >= 0);
   }
 
-  // Known source display names pub-sub so unified T3 extension settings can toggle each source.
+  function extractAccountTag(group) {
+    const rawWindows = Array.isArray(group && group.windows) ? group.windows : [];
+    for (const w of rawWindows) {
+      const accs = Array.isArray(w && w.accounts) ? w.accounts : [];
+      for (const a of accs) {
+        const p = a && typeof a.plan === "string" ? a.plan.trim() : "";
+        if (p === "订阅" || p === "中转") return p;
+      }
+    }
+    return "";
+  }
+
+  function channelTagFor(name, rawName, accountPlan) {
+    if (accountPlan === "订阅" || accountPlan === "中转") return accountPlan;
+    const nLow = String(name || "").toLowerCase();
+    if (nLow.includes("opencode")) return "订阅";
+    return "中转";
+  }
+
+  function quotaDataFromHost(state) {
+    try {
+      const carriers = new Map();
+      const seen = new Set();
+      const seenMeta = new Map();
+      const nativeKeys = new Set();
+      const rawGroups = Array.isArray(state && state.groups) ? state.groups : [];
+      const sortedGroups = [...rawGroups].sort((a, b) => {
+        const an = a && a.driver ? 0 : 1;
+        const bn = b && b.driver ? 0 : 1;
+        return an - bn;
+      });
+      const checkedAt = new Date().toISOString();
+
+      // Track native opencode Go window signature to avoid duplicating DSH OpenCode Go if identical
+      let nativeOpencodeSig = "";
+      for (const group of sortedGroups) {
+        const identity = groupIdentity(group);
+        const hasDriver = Boolean(String((group && group.driver) || "").trim());
+        const rawNameLow = String((group && group.name) || "").trim().toLowerCase();
+        const sig = windowSignature(group && group.windows);
+
+        if (hasDriver) {
+          nativeKeys.add(identity.key);
+          if (identity.key === "opencode") nativeOpencodeSig = sig;
+        }
+
+        let instanceKey = identity.key;
+        if (seen.has(instanceKey)) {
+          const isMirror =
+            !hasDriver && (identity.key === "codex" || identity.key === "antigravity" || nativeKeys.has(identity.key));
+          if (isMirror) continue;
+          const prevList = seenMeta.get(identity.key) || [];
+          if (!hasDriver && prevList.some((m) => (rawNameLow && m.rawNameLow === rawNameLow) || (sig && m.sig === sig))) {
+            continue;
+          }
+          const gid = String((group && group.id) || "").trim();
+          const candidateKey = gid ? identity.key + "#" + gid : identity.key + "#" + seen.size;
+          if (seen.has(candidateKey)) continue;
+          instanceKey = candidateKey;
+        }
+        if (!hasDriver && identity.key === "dsh:opencode" && nativeOpencodeSig && sig && sig === nativeOpencodeSig) {
+          continue;
+        }
+
+        seen.add(instanceKey);
+        const metaList = seenMeta.get(identity.key) || [];
+        metaList.push({ hasDriver, rawNameLow, sig });
+        seenMeta.set(identity.key, metaList);
+
+        const windows = normalizeWindows(group && group.windows, identity.key);
+
+        // Agent-as-Carrier merging: DSH hosts OpenCode Go + WorkBuddy + any other DSH relays under ONE carrier card
+        if (identity.driver === "dsh") {
+          let dshCarrier = carriers.get("dsh");
+          if (!dshCarrier) {
+            dshCarrier = {
+              instanceId: "dsh",
+              driver: "dsh",
+              enabled: true,
+              displayName: "DSH",
+              plan: "",
+              official: false,
+              channels: [],
+              usageLimits: { checkedAt, windows: [] },
+            };
+            carriers.set("dsh", dshCarrier);
+          }
+          const chName = identity.relay || "OpenCode Go";
+          const chBrand = brandFromRelayName(chName);
+          const chTag = channelTagFor(chName, group && group.name, extractAccountTag(group));
+          dshCarrier.channels.push({
+            id: instanceKey,
+            brand: chBrand,
+            name: chName,
+            tag: chTag,
+            windows,
+          });
+          dshCarrier.usageLimits.windows.push(...windows);
+          continue;
+        }
+
+        // HTTP relay explicitly attached to an existing native carrier (e.g. "Claude · OpenRouter")
+        if (!hasDriver && identity.relay && carriers.has(identity.carrier)) {
+          const hostCarrier = carriers.get(identity.carrier);
+          hostCarrier.channels = hostCarrier.channels || [];
+          const chName = identity.relay;
+          hostCarrier.channels.push({
+            id: instanceKey,
+            brand: brandFromRelayName(chName),
+            name: chName,
+            tag: channelTagFor(chName, group && group.name, extractAccountTag(group)),
+            windows,
+          });
+          hostCarrier.usageLimits.windows.push(...windows);
+          continue;
+        }
+
+        const rawPlan = quotaPlan(identity, group);
+        const isOfficial = hasDriver;
+        const plan = isOfficial ? (rawPlan ? "官方 · " + rawPlan : "官方") : rawPlan;
+        carriers.set(instanceKey, {
+          instanceId: instanceKey,
+          driver: identity.driver,
+          enabled: true,
+          displayName: identity.name,
+          plan,
+          official: isOfficial,
+          auth: plan ? { label: plan } : undefined,
+          channels: null,
+          usageLimits: { checkedAt, windows },
+        });
+      }
+
+      return {
+        providers: [...carriers.values()],
+        sources: [],
+        notices: Array.isArray(state && state.notices) ? state.notices.filter((x) => typeof x === "string" && x.trim()) : [],
+      };
+    } catch {
+      return { providers: [], sources: [], notices: [] };
+    }
+  }
+
   let knownNames = [];
   const knownNamesListeners = new Set();
   function setKnownNames(next) {
@@ -296,7 +428,7 @@ return (function () {
     if (JSON.stringify(knownNames) === JSON.stringify(uniq)) return;
     knownNames = uniq;
     for (const fn of knownNamesListeners) {
-      try { fn(knownNames); } catch (e) {}
+      try { fn(knownNames); } catch {}
     }
   }
   function useKnownNames() {
@@ -309,14 +441,13 @@ return (function () {
     return list;
   }
 
-  // Lightweight shared background history store fed by t3x-server.mjs.
   let sharedHistory = null;
   const historyListeners = new Set();
   const canServerCall = () => !!(host.server && typeof host.server.call === "function");
   function setSharedHistory(next) {
     sharedHistory = next || null;
     for (const fn of historyListeners) {
-      try { fn(sharedHistory); } catch (e) {}
+      try { fn(sharedHistory); } catch {}
     }
   }
   async function fetchSharedHistory() {
@@ -355,7 +486,6 @@ return (function () {
     return hist;
   }
 
-  // Safe storage helpers for unified settings.
   function readRawPref(key, fallback) {
     if (host.storage && typeof host.storage.get === "function") {
       try {
@@ -413,31 +543,26 @@ return (function () {
       if (typeof location !== "undefined" && location.hash !== "#/usage") {
         location.hash = "#/usage";
       }
-    } catch (e) {}
+    } catch {}
   }
 
   function removeAllDetailsSlots() {
     if (typeof document === "undefined") return;
     const nodes = document.querySelectorAll("[" + SLOT_ATTR + '="details"]');
     for (const node of nodes) {
-      try { node.remove(); } catch (e) {}
+      try { node.remove(); } catch {}
     }
   }
 
   function useSafeUsage(range) {
     if (host.agent && typeof host.agent.useUsage === "function") {
-      try {
-        return host.agent.useUsage(range);
-      } catch (e) {
-        return null;
-      }
+      try { return host.agent.useUsage(range); } catch { return null; }
     }
     return null;
   }
 
   function DetailsCardHost() {
     const state = host.agent.useLimits();
-    // Retained strictly as T3 local-activity fallback for Trends when background samples < 2.
     const u24 = useSafeUsage("24h");
     const u7d = useSafeUsage("7d");
     const history = useSharedHistory();
@@ -447,37 +572,37 @@ return (function () {
     const hiddenNames = useHiddenNamesPref();
     const [refreshTick, bumpRefresh] = React.useReducer((n) => n + 1, 0);
     const usageBundle = React.useMemo(() => (u24 || u7d ? { "24h": u24, "7d": u7d } : null), [u24, u7d]);
+    const nextData = quotaDataFromHost(state);
     const extraBundle = React.useMemo(
-      () => ({ history, showPace, hideZero, hidden: hiddenNames, compactBar }),
-      [history, showPace, hideZero, hiddenNames, compactBar]
+      () => ({
+        history,
+        health: (history && history.health) || null,
+        notices: nextData.notices || [],
+        showPace,
+        hideZero,
+        hidden: hiddenNames,
+        compactBar,
+      }),
+      [history, showPace, hideZero, hiddenNames, compactBar, JSON.stringify(nextData.notices || [])]
     );
     const mountsRef = React.useRef(null);
     if (!mountsRef.current) mountsRef.current = new Map();
     const dataRef = React.useRef(null);
     const usageRef = React.useRef(null);
     const extraRef = React.useRef(null);
-    const nextData = quotaDataFromHost(state);
     dataRef.current = nextData;
     usageRef.current = usageBundle;
     extraRef.current = extraBundle;
 
     React.useEffect(() => {
-      const nameCounts = new Map();
-      for (const p of nextData.providers) {
-        nameCounts.set(p.displayName, (nameCounts.get(p.displayName) || 0) + 1);
-      }
-      setKnownNames(
-        nextData.providers.map((p) =>
-          (nameCounts.get(p.displayName) || 0) > 1 && p.plan ? p.displayName + " " + p.plan : p.displayName
-        )
-      );
+      setKnownNames(nextData.providers.map((p) => p.displayName));
     }, [state]);
 
     React.useEffect(() => {
       const mounts = mountsRef.current;
       function disposeEntry(card, entry) {
-        try { if (entry && entry.view && typeof entry.view.dispose === "function") entry.view.dispose(); } catch (e) {}
-        try { if (entry && entry.slot) entry.slot.remove(); } catch (e) {}
+        try { if (entry && entry.view && typeof entry.view.dispose === "function") entry.view.dispose(); } catch {}
+        try { if (entry && entry.slot) entry.slot.remove(); } catch {}
         mounts.delete(card);
       }
       function disposeAll() {
@@ -495,62 +620,58 @@ return (function () {
       };
 
       function sync() {
-        const data = dataRef.current || { providers: [], sources: [] };
-        for (const [card, entry] of Array.from(mounts.entries())) {
-          if (!card.isConnected || !entry.slot || !entry.slot.isConnected) {
-            disposeEntry(card, entry);
-          }
-        }
-        const cards = document.querySelectorAll("[data-thread-details-card]");
-        for (const card of cards) {
-          const itemsEl = card.querySelector(ITEMS_SELECTOR);
-          const targetParent = (itemsEl && itemsEl.parentNode) || card;
-          let entry = mounts.get(card);
-          if (!entry || !entry.slot || !entry.slot.isConnected) {
-            if (entry) disposeEntry(card, entry);
-            const existingSlots = card.querySelectorAll("[" + SLOT_ATTR + '="details"]');
-            for (const stale of existingSlots) {
-              try { stale.remove(); } catch (e) {}
+        try {
+          const data = dataRef.current || { providers: [], sources: [] };
+          for (const [card, entry] of Array.from(mounts.entries())) {
+            if (!card.isConnected || !entry.slot || !entry.slot.isConnected) {
+              disposeEntry(card, entry);
             }
-            const slot = document.createElement("div");
-            slot.setAttribute(SLOT_ATTR, "details");
-            slot.style.cssText = "min-width:0;width:100%;box-sizing:border-box;padding:0 10px 8px;";
-            const inner = document.createElement("div");
-            inner.style.cssText = "min-width:0;width:100%;";
-            slot.appendChild(inner);
-            targetParent.appendChild(slot);
+          }
+          const cards = document.querySelectorAll("[data-thread-details-card]");
+          for (const card of cards) {
+            const itemsEl = card.querySelector(ITEMS_SELECTOR);
+            const targetParent = (itemsEl && itemsEl.parentNode) || card;
+            let entry = mounts.get(card);
+            if (!entry || !entry.slot || !entry.slot.isConnected) {
+              if (entry) disposeEntry(card, entry);
+              const existingSlots = card.querySelectorAll("[" + SLOT_ATTR + '="details"]');
+              for (const stale of existingSlots) {
+                try { stale.remove(); } catch {}
+              }
+              const slot = document.createElement("div");
+              slot.setAttribute(SLOT_ATTR, "details");
+              slot.style.cssText = "min-width:0;width:100%;box-sizing:border-box;padding:0 10px 8px;";
+              const inner = document.createElement("div");
+              inner.style.cssText = "min-width:0;width:100%;";
+              slot.appendChild(inner);
+              targetParent.appendChild(slot);
 
-            const view = jadeMount(inner, doRefresh, openNativeUsagePage, {
-              persist: true,
-              scope: "t3x-details",
-              hideSettingsBtn: true,
-            });
-            entry = { slot, inner, view, lastData: null, lastUsage: null, lastExtra: null };
-            mounts.set(card, entry);
-          } else if (entry.slot.parentNode !== targetParent || targetParent.lastElementChild !== entry.slot) {
-            targetParent.appendChild(entry.slot);
+              const view = jadeMount(inner, doRefresh, openNativeUsagePage, {
+                persist: true,
+                scope: "t3x-details",
+                hideSettingsBtn: true,
+              });
+              entry = { slot, inner, view, lastData: null, lastUsage: null, lastExtra: null };
+              mounts.set(card, entry);
+            } else if (entry.slot.parentNode !== targetParent || targetParent.lastElementChild !== entry.slot) {
+              targetParent.appendChild(entry.slot);
+            }
+            if (entry.lastData !== data || entry.lastUsage !== usageRef.current || entry.lastExtra !== extraRef.current) {
+              entry.view.update(data.providers, data.sources, usageRef.current, extraRef.current);
+              entry.lastData = data;
+              entry.lastUsage = usageRef.current;
+              entry.lastExtra = extraRef.current;
+            }
           }
-          if (entry.lastData !== data || entry.lastUsage !== usageRef.current || entry.lastExtra !== extraRef.current) {
-            entry.view.update(data.providers, data.sources, usageRef.current, extraRef.current);
-            entry.lastData = data;
-            entry.lastUsage = usageRef.current;
-            entry.lastExtra = extraRef.current;
-          }
-        }
+        } catch {}
       }
 
       let rafId = 0;
       const schedule = () => {
         if (rafId) return;
-        const run = () => {
-          rafId = 0;
-          sync();
-        };
-        if (typeof requestAnimationFrame === "function") {
-          rafId = requestAnimationFrame(run);
-        } else {
-          rafId = setTimeout(run, 16);
-        }
+        const run = () => { rafId = 0; sync(); };
+        if (typeof requestAnimationFrame === "function") rafId = requestAnimationFrame(run);
+        else rafId = setTimeout(run, 16);
       };
 
       sync();
@@ -569,17 +690,19 @@ return (function () {
     }, []);
 
     React.useEffect(() => {
-      const data = dataRef.current || { providers: [], sources: [] };
-      const usage = usageRef.current;
-      const extra = extraRef.current;
-      for (const entry of mountsRef.current.values()) {
-        if (entry && entry.view && typeof entry.view.update === "function") {
-          entry.view.update(data.providers, data.sources, usage, extra);
-          entry.lastData = data;
-          entry.lastUsage = usage;
-          entry.lastExtra = extra;
+      try {
+        const data = dataRef.current || { providers: [], sources: [] };
+        const usage = usageRef.current;
+        const extra = extraRef.current;
+        for (const entry of mountsRef.current.values()) {
+          if (entry && entry.view && typeof entry.view.update === "function") {
+            entry.view.update(data.providers, data.sources, usage, extra);
+            entry.lastData = data;
+            entry.lastUsage = usage;
+            entry.lastExtra = extra;
+          }
         }
-      }
+      } catch {}
     }, [state, usageBundle, extraBundle, refreshTick]);
 
     return null;
@@ -598,7 +721,7 @@ return (function () {
       { style: { fontSize: "12px", opacity: 0.85, whiteSpace: "nowrap" } },
       "右侧底部（已锁定）"
     );
-    const description = "已固定在右侧会话详情卡最底部（本地工作副本及所有其他项下方），不会显示在左侧栏或多余入口。";
+    const description = "以接入的 Agent 为载体固定在右侧会话详情卡最底部；直连标「官方」，DSH 下按渠道标「订阅 / 中转」。";
     const makeSwitch = (checked, onToggle) =>
       ui.Switch
         ? h(ui.Switch, { checked, onCheckedChange: (val) => onToggle(!!val) })
@@ -632,7 +755,7 @@ return (function () {
         h(ui.Row, {
           key: "hideZero",
           title: "折叠 0% 项",
-          description: "当某个渠道同时有已使用窗口时，自动隐藏 0% 的空闲窗口。",
+          description: "隐藏同一渠道下未使用的 0% 占位窗口（独立模型池如 Antigravity Claude/GPT 始终保留）。",
           control: makeSwitch(hideZero, (v) => writeRawPref("hideZero", v)),
         })
       );
@@ -642,7 +765,7 @@ return (function () {
           h(ui.Row, {
             key: "show:" + name,
             title: "横幅显示 " + name,
-            description: "控制顶部摘要横幅是否显示 " + name + "。",
+            description: "控制顶部摘要栏是否显示 " + name + "。",
             control: makeSwitch(visible, (nextVisible) => {
               const next = nextVisible
                 ? hiddenNames.filter((x) => x !== name)
@@ -667,11 +790,11 @@ return (function () {
 
   const offApp = host.register("app", () => h(DetailsCardHost, null));
   if (typeof host.settings === "function") {
-    try { host.settings(QuotaSettings); } catch (e) {}
+    try { host.settings(QuotaSettings); } catch {}
   }
 
   return function () {
-    try { if (typeof offApp === "function") offApp(); } catch (e) {}
+    try { if (typeof offApp === "function") offApp(); } catch {}
     removeAllDetailsSlots();
   };
 })();

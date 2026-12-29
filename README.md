@@ -2,16 +2,19 @@
 
 简体中文 | [English](README.en.md)
 
-一个嵌在 [T3 Code](https://t3.codes) 会话详情卡最底部的紧凑额度面板：支持 **28 个 Agent 与中转品牌**（Codex、Antigravity、Claude、DSH OpenCode Go / WorkBuddy、DeepSeek、GLM、MiniMax、Kimi、Qwen、CodeBuddy、Qoder、Gemini CLI、Cline、Amp、Auggie、Goose、Devin、Junie、OpenRouter、SiliconFlow 等），统一显示 `5 小时 / 每周 / 每月`、多协议余额与今日实耗、HTTP 镜像自动去重，以及合并后的「分析」抽屉（防浪费建议 + 后台 7 天趋势）。
+一个嵌在 [T3 Code](https://t3.codes) 会话详情卡最底部的紧凑额度面板：**以接入的 Agent 为载体与顶层图标**，直连订阅统一标 **`官方`**，外部渠道归入对应 Agent 载体下并标注 **`订阅` / `中转`**（如 `DSH` 下聚合 `OpenCode Go 订阅` 与 `WorkBuddy 中转`），内置**多中转四级自适应命名与重名消歧**，打通 **Antigravity 的 Gemini 与 Claude / GPT 双池**，支持 28 个品牌图标对齐、合并「分析」抽屉（双池建议 + 后台 7 天趋势）与全链路稳定性封装。
 
 ![收起与展开卡片（浅色）](screenshots/card-light.png)
 ![收起与展开卡片（深色）](screenshots/card-dark.png)
 
 ## 功能亮点
 
-- **一条克制的卡片（支持紧凑收起模式）**：最多 3 列并列排布（4 源为 3+1 并列，与 3 源保持同一紧凑节奏），带细腻内高光描边、微渐变细条与官方品牌图标；可在扩展设置开启「紧凑收起模式」折为极简图标数值胶囊条。
+- **以 Agent 为载体的克制卡片**：顶栏只显示真实接入的 Agent 载体（本机 `Codex | Antigravity | DSH` 恰好 **3 列单排**齐平），直连标 **`官方`**（如 `官方 · Pro 200`），`DSH` 下聚合 `OpenCode Go`（`订阅`）与 `WorkBuddy`（`中转`，官方橙球机器人图标）；顶部保留原生 `额度 ... ⌄/⌃` 标题栏，展开收起位置 0px 偏移。
+- **多中转四级自适应命名与重名消歧**：自定义 `label` / `displayName` 原样保留（不吞后缀）；通用 ID 自动提取域名或端口（如 `Foxcode`、`本地:7865`）；重名自动追加域名或序号；长名自动单行省略不截断标签，未知中转自动分配 6 色低饱和区分色。
+- **Antigravity 双池 & 全 Agent 窗口对齐**：展开 `Antigravity 官方` 自动拆为 **`Gemini`** 与 **`Claude / GPT`** 两个带官方图标的子池（0% 未触发计时显示 `未消耗`，永不被 `hideZero` 误藏）；对齐 Claude Code 分模型周限（`Sonnet 周` / `Opus 周` / `月度额度`）、Codex、Cursor、Grok、Muse、OpenCode 等全部原生驱动。
+- **全链路稳定性封装**：`all_quota_source.py` 支持原子重试写盘、抗损坏 JSON 读取、T3X/原版自动寻址、18s 超时重试、双 DSH 配置合并 + 可选 `carrier`、并发中转采集与瞬断 30 分钟每源兜底；`t3x-server.mjs` 增加内存防闪空与只读 `health` RPC；前端增加异常隔离与展开态 `notices` 微提示。
 - **点击展开（工具栏极致 2 按钮）**：顶部横栏原地变成品牌小环，工具栏仅留左侧 **`分析`**（合并「建议 + 趋势」）与右侧单颗 `已用`/`剩余` 切换按钮；下方按来源展示 `5 小时 / 每周 / 每月` 明细、干净圆角细条（已移除竖线刻度）、预计耗尽时间与多账号徽标（`N 账号`）。
-- **已用 / 剩余切换**：工具栏右侧单颗按钮或点任意百分比都能切换；预警色始终按已用比例计算（70% 橙色、90% 红色轻呼吸，支持减少动态效果）。
+- **默认剩余 / 一键切换已用**：默认开启直接显示 **剩余** 比例（可点工具栏右侧按钮或任意百分比切回「已用」）；预警色始终按已用比例计算（70% 橙色、90% 红色轻呼吸，支持减少动态效果）。
 - **「分析」抽屉（建议 + 7 天真实趋势）**：点 **`分析`** 后上半区看「临近重置防浪费」调度建议，下半区紧跟只读 `t3x-server.mjs` 提供的 24 小时 / 7 天连续曲线与 WorkBuddy 积分池走势（无后台样本时自动回退浏览器采样或 T3 本地活动曲线）。
 - **镜像去重 + 独立开关 + 真刷新 + 原生用量直达**：自动去重 HTTP 额度源为多账号上下文输出的镜像条目（避免重复卡片），并在 **设置 → 扩展 → T3 额度面板** 中独立控制 `DSH OpenCode`、`DSH WorkBuddy` 等各来源显隐；底部仅留更新时间、节流 `?fresh=1` 刷新按钮与 2 字 **`用量`**（直跳 T3 原生 `#/usage` 页面）。
 - **多协议中转余额与今日实耗**：本地回环 HTTP 额度源自动发现 DSH `acp` / `desktop` 配置及可选 `~/.t3/dsh-go-quota/relays.json`（仅接受 `apiKeyEnv` 环境变量引用，禁明文 `apiKey`），兼容 OneAPI/NewAPI/WorkBuddy（`/api/usage/token/`）、OpenRouter/Veloera/Sub2API/RikkaHub（`/v1/credits`）、DeepSeek 官方、SiliconFlow、Moonshot/Kimi，并按北京自然日追踪真实 `今日-<耗额>`（仅下降大于 0 时显示）。

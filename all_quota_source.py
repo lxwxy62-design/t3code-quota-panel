@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import math
 import hashlib
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 import os
 import re
@@ -25,6 +26,7 @@ ROOT = Path.home() / ".t3" / "dsh-go-quota"
 PORT = 48673
 ROUTE = None  # Loaded only by the loopback server at startup.
 REFRESH_OK_SEC = 60
+STALE_TTL_SEC = 1800
 CREATE_NO_WINDOW = 0x08000000
 
 DSH_QUOTA_CANDIDATES = [
@@ -32,10 +34,72 @@ DSH_QUOTA_CANDIDATES = [
     Path.home() / ".agents" / "skills" / "dsh-go-quota" / "scripts",
 ]
 
+T3X_HOME = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "T3 Code Extensions"
+T3X_EXE = T3X_HOME / "T3 Code Extensions.exe"
+T3X_BIN_MJS = T3X_HOME / "resources/server.asar/apps/server/dist/bin.mjs"
 T3_HOME = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "t3code"
 T3_EXE = T3_HOME / "T3 Code (Beta).exe"
 T3_BIN_MJS = T3_HOME / "resources/server.asar/apps/server/dist/bin.mjs"
 T3_CMD = Path.home() / ".t3" / "bin" / "t3.cmd"
+
+_CARRIER_LABELS = {
+    "dsh": "DSH",
+    "claude": "Claude",
+    "claudeagent": "Claude",
+    "opencode": "OpenCode",
+    "codex": "Codex",
+    "antigravity": "Antigravity",
+    "cursor": "Grok Build",
+    "grok": "Grok",
+    "pi": "Pi",
+    "gemini": "Gemini CLI",
+    "muse": "Muse",
+    "kiro": "Kiro",
+    "githubcopilot": "Copilot",
+}
+
+
+def _safe_read_json(path: Path, default):
+    try:
+        if not path.is_file():
+            return default
+        raw = path.read_text(encoding="utf-8-sig")
+        return json.loads(raw)
+    except (OSError, ValueError):
+        return default
+
+
+def _atomic_write_json(path: Path, obj, *, compact: bool = False) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(obj, separators=(",", ":") if compact else None, ensure_ascii=False)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    try:
+        tmp.write_text(text, encoding="utf-8")
+        last_exc = None
+        for attempt in range(3):
+            try:
+                tmp.replace(path)
+                return
+            except OSError as exc:
+                last_exc = exc
+                if attempt < 2:
+                    time.sleep(0.05)
+        if last_exc is not None:
+            raise last_exc
+    finally:
+        try:
+            if tmp.exists():
+                tmp.unlink()
+        except OSError:
+            pass
+
+
+def _resolve_t3_install():
+    if T3X_EXE.is_file():
+        return T3X_EXE, T3X_BIN_MJS, T3X_HOME / "resources/server.asar", "t3x"
+    if T3_EXE.is_file():
+        return T3_EXE, T3_BIN_MJS, T3_HOME / "resources/server.asar", "stock"
+    return None, None, None, "cmd" if T3_CMD.is_file() else "missing"
 
 _cache_lock = threading.Lock()
 _cached_body: bytes | None = None
@@ -286,20 +350,168 @@ def _infer_relay_protocol(base_url: str, hint: str = "") -> str:
     return "auto"
 
 
+_GENERIC_RELAY_IDS = {
+    "relay", "custom", "default", "oneapi", "newapi", "openai", "openai-compat",
+    "provider", "local", "api", "node", "channel", "upstream", "gateway", "gw", "main",
+}
+_GENERIC_SUBDOMAINS = {
+    "api", "www", "gateway", "gw", "llm", "ai", "chat", "v1", "openai",
+    "oneapi", "newapi", "relay", "one", "app", "service", "srv",
+}
+_KNOWN_HOST_LABELS = (
+    ("openrouter.ai", "OpenRouter"),
+    ("api.deepseek.com", "DeepSeek"),
+    ("siliconflow.", "SiliconFlow"),
+    ("moonshot.", "Kimi"),
+    ("open.bigmodel.cn", "GLM"),
+    ("api.minimax.", "MiniMax"),
+    ("minimax.chat", "MiniMax"),
+    ("dashscope.aliyuncs.com", "Qwen"),
+)
+
+
+def _normalize_relay_tag(kind: str = "", tag: str = "") -> str:
+    """Normalize source tag to the clean 2-tag relay taxonomy: '订阅' or '中转'."""
+    for raw in (tag, kind):
+        low = str(raw or "").strip().lower()
+        if low in ("subscription", "sub", "订阅"):
+            return "订阅"
+    return "中转"
+
+
+def _extract_domain_label(base_url: str) -> str:
+    parsed = urllib.parse.urlparse(str(base_url or "").strip())
+    host = (parsed.hostname or "").lower().strip(".")
+    if not host:
+        return "Relay"
+    if host in ("127.0.0.1", "localhost", "::1") or host.startswith("127."):
+        return f"本地:{parsed.port}" if parsed.port else "本地"
+    for pat, label in _KNOWN_HOST_LABELS:
+        if pat in host:
+            return label
+    parts = [p for p in host.split(".") if p]
+    while len(parts) > 1 and parts[0] in _GENERIC_SUBDOMAINS:
+        parts.pop(0)
+    if len(parts) >= 2:
+        # Handle multi-part public suffixes like .com.cn / .co.uk
+        if len(parts) >= 3 and parts[-2] in ("com", "net", "org", "co", "ai", "io") and len(parts[-1]) == 2:
+            core = parts[-3]
+        else:
+            core = parts[-2]
+    else:
+        core = parts[0]
+    cleaned = re.sub(r"[-_]+", " ", core).strip()
+    return " ".join(w if not w.isascii() else w.capitalize() for w in cleaned.split()) or "Relay"
+
+
+def _humanize_slug(pid: str) -> str:
+    raw = str(pid or "").strip()
+    stripped = re.sub(r"[-_]+(local|relay|api)$", "", raw, flags=re.I).strip("-_ ")
+    base = stripped or raw
+    if not base:
+        return "Relay"
+    if re.search(r"[\u4e00-\u9fff]", base):
+        return re.sub(r"\s+", " ", base)[:36].strip()
+    words = [w for w in re.split(r"[-_\s]+", base) if w]
+    out = []
+    for w in words:
+        lw = w.lower()
+        if lw == "workbuddy":
+            out.append("WorkBuddy")
+        elif lw == "openrouter":
+            out.append("OpenRouter")
+        elif lw == "siliconflow":
+            out.append("SiliconFlow")
+        elif lw == "deepseek":
+            out.append("DeepSeek")
+        elif lw == "codebuddy":
+            out.append("CodeBuddy")
+        elif lw == "opencode":
+            out.append("OpenCode")
+        elif lw == "minimax":
+            out.append("MiniMax")
+        elif lw in ("glm", "api", "gpt", "ai", "llm"):
+            out.append(lw.upper())
+        elif w.isascii():
+            out.append(w.capitalize())
+        else:
+            out.append(w)
+    return (" ".join(out) or "Relay")[:36].strip()
+
+
+def _is_generic_relay_id(pid: str) -> bool:
+    s = str(pid or "").strip().lower()
+    if not s:
+        return True
+    base = re.sub(r"[-_\s]*\d+$", "", s).strip("-_ ")
+    return s in _GENERIC_RELAY_IDS or base in _GENERIC_RELAY_IDS
+
+
 def _nice_relay_label(pid: str, display: str, base_url: str) -> str:
-    raw = str(display or pid or "").strip()
-    low = (pid + " " + raw + " " + base_url).lower()
-    if "workbuddy" in low:
+    """4-tier relay label resolver:
+    1) Explicit custom display/label distinct from pid (never clobbered by brand sniffing).
+    2) Exact known slug/host normalization (workbuddy-local -> WorkBuddy, openrouter.ai -> OpenRouter, etc.).
+    3) Humanized meaningful pid (stripping -local/-relay/-api noise, keeping suffixes like WorkBuddy 2).
+    4) Domain extraction fallback from baseURL when pid is generic (e.g. relay-1 -> Foxcode, loopback -> 本地:7865).
+    """
+    pid_s = str(pid or "").strip()
+    disp_s = re.sub(r"\s+", " ", str(display or "")).strip()
+    pid_low = pid_s.lower()
+    disp_low = disp_s.lower()
+
+    # Tier 1: user gave a distinct custom displayName / label — preserve verbatim!
+    if disp_s and disp_low != pid_low:
+        return disp_s[:36].strip()
+
+    # Tier 2: exact well-known slug
+    if pid_low in ("workbuddy", "workbuddy-local"):
         return "WorkBuddy"
-    if "openrouter" in low:
+    if pid_low in ("opencode", "opencode-go"):
+        return "OpenCode Go"
+    if pid_low == "openrouter":
         return "OpenRouter"
-    if "siliconflow" in low:
+    if pid_low == "siliconflow":
         return "SiliconFlow"
-    if "moonshot" in low or "kimi" in low:
+    if pid_low in ("moonshot", "kimi"):
         return "Kimi"
-    if "deepseek" in low:
+    if pid_low == "deepseek":
         return "DeepSeek"
-    return raw or "Relay"
+
+    # Tier 3: meaningful non-generic pid (keeps CJK and suffixes like workbuddy-2 -> WorkBuddy 2)
+    if pid_s and not _is_generic_relay_id(pid_s):
+        return _humanize_slug(pid_s)
+
+    # Tier 4: known host or domain extraction from baseURL
+    return _extract_domain_label(base_url)[:36].strip()
+
+
+def _disambiguate_relay_labels(relays: list[dict]) -> list[dict]:
+    """Ensure no two relays share the same case-insensitive display label."""
+    groups: dict[str, list[dict]] = {}
+    for r in relays:
+        key = str(r.get("label") or "").strip().lower()
+        groups.setdefault(key, []).append(r)
+    for key, items in groups.items():
+        if len(items) < 2:
+            continue
+        used: set[str] = set()
+        # Try distinct domain/port hints first
+        hints = [_extract_domain_label(r.get("root_url") or "") for r in items]
+        distinct_hints = len({h.lower() for h in hints}) == len(items)
+        for idx, (r, hint) in enumerate(zip(items, hints), 1):
+            base = str(r.get("label") or "Relay").strip()
+            if distinct_hints and hint.lower() != base.lower():
+                candidate = f"{base} ({hint})"
+            else:
+                slug = str(r.get("slug") or "")
+                tail_m = re.search(r"[-_]?([a-z0-9]+)$", slug)
+                tail = tail_m.group(1) if tail_m else str(idx)
+                candidate = f"{base} ({tail})" if tail.lower() not in base.lower() else f"{base} #{idx}"
+            if candidate.lower() in used:
+                candidate = f"{base} #{idx}"
+            used.add(candidate.lower())
+            r["label"] = candidate[:40].strip()
+    return relays
 
 
 def _load_user_relays() -> list[dict]:
@@ -327,10 +539,12 @@ def _load_user_relays() -> list[dict]:
         if not token:
             continue
         slug = re.sub(r"[^a-z0-9_-]+", "-", rid.lower()).strip("-") or "relay"
-        label = _nice_relay_label(rid, str(item.get("label") or rid), base_url)
+        label = _nice_relay_label(rid, str(item.get("label") or ""), base_url)
         root_url = re.sub(r"/v1/?$", "", base_url.rstrip("/"))
         proto = _infer_relay_protocol(base_url, str(item.get("protocol") or ""))
-        out.append({"slug": slug, "label": label, "root_url": root_url, "token": token, "protocol": proto})
+        carrier = str(item.get("carrier") or "dsh").strip().lower() or "dsh"
+        tag = _normalize_relay_tag(str(item.get("kind") or ""), str(item.get("tag") or ""))
+        out.append({"slug": slug, "label": label, "root_url": root_url, "token": token, "protocol": proto, "carrier": carrier, "tag": tag})
     return out
 
 
@@ -341,58 +555,66 @@ def _discover_dsh_relays() -> list[dict]:
     except Exception:
         yaml = None
     dsh_dir = Path.home() / ".dsh" / "profiles"
-    cfg_path = None
-    for prof in ("acp", "desktop"):
-        cand = dsh_dir / prof / "cordis.patch.yml"
-        if cand.is_file():
-            cfg_path = cand
-            break
-    if cfg_path is not None and yaml is not None:
-        try:
-            doc = yaml.safe_load(cfg_path.read_text(encoding="utf-8-sig")) or {}
-        except Exception:
-            doc = {}
+    if yaml is not None:
+        # Merge desktop first, then acp overrides same slug, then relays.json overrides both.
+        for prof in ("desktop", "acp"):
+            cfg_path = dsh_dir / prof / "cordis.patch.yml"
+            if not cfg_path.is_file():
+                continue
+            try:
+                doc = yaml.safe_load(cfg_path.read_text(encoding="utf-8-sig")) or {}
+            except Exception:
+                continue
 
-        def walk(node):
-            if isinstance(node, dict):
-                provs = node.get("providers")
-                if isinstance(provs, dict):
-                    for pid, pcfg in provs.items():
-                        if not isinstance(pid, str) or pid == "opencode-go" or not isinstance(pcfg, dict):
-                            continue
-                        base_url = str(pcfg.get("baseURL") or "").strip()
-                        if not base_url or not _is_safe_relay_url(base_url):
-                            continue
-                        token = ""
-                        if pcfg.get("apiKeyEnv"):
-                            token = _resolve_env_value(str(pcfg["apiKeyEnv"]))
-                        if not token and isinstance(pcfg.get("apiKey"), str):
-                            raw_k = pcfg["apiKey"].strip()
-                            if raw_k and not raw_k.startswith("${"):
-                                token = raw_k
-                        if not token:
-                            continue
-                        display = str(pcfg.get("displayName") or pid).strip()
-                        label = _nice_relay_label(pid, display, base_url)
-                        slug = re.sub(r"[^a-z0-9_-]+", "-", pid.lower()).strip("-") or "relay"
-                        root_url = re.sub(r"/v1/?$", "", base_url.rstrip("/"))
-                        proto = _infer_relay_protocol(base_url, str(pcfg.get("protocol") or ""))
-                        found[slug] = {"slug": slug, "label": label, "root_url": root_url, "token": token, "protocol": proto}
-                for v in node.values():
-                    walk(v)
-            elif isinstance(node, list):
-                for x in node:
-                    walk(x)
+            def walk(node):
+                if isinstance(node, dict):
+                    provs = node.get("providers")
+                    if isinstance(provs, dict):
+                        for pid, pcfg in provs.items():
+                            if not isinstance(pid, str) or pid == "opencode-go" or not isinstance(pcfg, dict):
+                                continue
+                            base_url = str(pcfg.get("baseURL") or "").strip()
+                            if not base_url or not _is_safe_relay_url(base_url):
+                                continue
+                            token = ""
+                            if pcfg.get("apiKeyEnv"):
+                                token = _resolve_env_value(str(pcfg["apiKeyEnv"]))
+                            if not token and isinstance(pcfg.get("apiKey"), str):
+                                raw_k = pcfg["apiKey"].strip()
+                                if raw_k and not raw_k.startswith("${"):
+                                    token = raw_k
+                            if not token:
+                                continue
+                            display = str(pcfg.get("displayName") or "").strip()
+                            label = _nice_relay_label(pid, display, base_url)
+                            slug = re.sub(r"[^a-z0-9_-]+", "-", pid.lower()).strip("-") or "relay"
+                            root_url = re.sub(r"/v1/?$", "", base_url.rstrip("/"))
+                            proto = _infer_relay_protocol(base_url, str(pcfg.get("protocol") or ""))
+                            tag = _normalize_relay_tag(str(pcfg.get("kind") or ""), str(pcfg.get("tag") or ""))
+                            found[slug] = {
+                                "slug": slug,
+                                "label": label,
+                                "root_url": root_url,
+                                "token": token,
+                                "protocol": proto,
+                                "carrier": "dsh",
+                                "tag": tag,
+                            }
+                    for v in node.values():
+                        walk(v)
+                elif isinstance(node, list):
+                    for x in node:
+                        walk(x)
 
-        walk(doc)
+            walk(doc)
     for item in _load_user_relays():
         found[item["slug"]] = item
-    return list(found.values())
+    return _disambiguate_relay_labels(list(found.values()))
 
 
 def _fetch_json_get(opener, url: str, token: str):
     req = urllib.request.Request(url, headers={"Authorization": "Bearer " + token, "Accept": "application/json"})
-    with opener.open(req, timeout=4) as resp:
+    with opener.open(req, timeout=3.5) as resp:
         if resp.status != 200:
             return None
         return json.loads(resp.read().decode("utf-8", "replace"))
@@ -403,6 +625,8 @@ def _fetch_relay_one(opener, r: dict) -> dict | None:
     token = r["token"]
     slug = r["slug"]
     label = r["label"]
+    carrier = str(r.get("carrier") or "dsh").strip().lower() or "dsh"
+    tag = _normalize_relay_tag("", str(r.get("tag") or ""))
     proto = r.get("protocol") or _infer_relay_protocol(root_url)
     probes = {
         "openrouter": [("/api/v1/credits", lambda p: _parse_credits_balance(slug, label, p, "$"))],
@@ -433,6 +657,8 @@ def _fetch_relay_one(opener, r: dict) -> dict | None:
                 return {
                     "slug": slug,
                     "label": label,
+                    "carrier": carrier,
+                    "tag": tag,
                     "windows": parsed["windows"],
                     "balance_num": parsed.get("balance_num"),
                     "unit": parsed.get("unit") or "",
@@ -448,10 +674,7 @@ def _annotate_relay_burn(now: int, relays: list[dict]) -> None:
     if not tracked:
         return
     path = ROOT / "relay_balances.json"
-    try:
-        store = json.loads(path.read_text(encoding="utf8")) if path.exists() else {}
-    except Exception:
-        store = {}
+    store = _safe_read_json(path, {})
     if not isinstance(store, dict):
         store = {}
     bj_day = (now + 28800) // 86400
@@ -483,9 +706,7 @@ def _annotate_relay_burn(now: int, relays: list[dict]) -> None:
                         break
     if changed:
         try:
-            tmp = path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(store, separators=(",", ":")), encoding="utf8")
-            tmp.replace(path)
+            _atomic_write_json(path, store, compact=True)
         except OSError:
             pass
 
@@ -493,16 +714,33 @@ def _annotate_relay_burn(now: int, relays: list[dict]) -> None:
 def _fetch_dsh_relays() -> tuple[list[dict], str]:
     relays_cfg = _discover_dsh_relays()
     if not relays_cfg:
+        _last_good_relays.clear()
         return [], "none"
-    opener = urllib.request.build_opener(_NoRedirectHandler())
+    configured_slugs = {r["slug"] for r in relays_cfg}
+    for old_slug in list(_last_good_relays.keys()):
+        if old_slug not in configured_slugs:
+            _last_good_relays.pop(old_slug, None)
+    now_ts = time.time()
     results: list[dict] = []
     errors = 0
-    for r in relays_cfg:
-        parsed = _fetch_relay_one(opener, r)
+
+    def run_one(cfg):
+        local_opener = urllib.request.build_opener(_NoRedirectHandler())
+        return cfg["slug"], _fetch_relay_one(local_opener, cfg)
+
+    workers = min(8, len(relays_cfg))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        fetched = list(pool.map(run_one, relays_cfg))
+    for slug, parsed in fetched:
         if parsed:
+            _last_good_relays[slug] = (now_ts, parsed)
             results.append(parsed)
         else:
             errors += 1
+            cached = _last_good_relays.get(slug)
+            if cached and (now_ts - cached[0]) <= STALE_TTL_SEC:
+                results.append(cached[1])
+                _cycle_stale_fallback.append(f"relay:{slug}")
     status = "ok" if results and not errors else ("partial" if results else "unavailable")
     return results, status
 
@@ -565,32 +803,41 @@ def _fetch_dsh_windows(dsh_query) -> tuple[list[dict] | None, str]:
 def _fetch_t3_limits() -> tuple[list[dict], list[str], str]:
     env = os.environ.copy()
     env.setdefault("T3CODE_HOME", str(Path.home() / ".t3"))
+    exe, bin_mjs, _asar, _mode = _resolve_t3_install()
     cmd: list[str]
-    if T3_EXE.is_file():
+    if exe and bin_mjs:
         env["ELECTRON_RUN_AS_NODE"] = "1"
         env["T3CODE_DESKTOP_CLI_LAUNCHER"] = "1"
-        cmd = [str(T3_EXE), str(T3_BIN_MJS), "usage", "limits"]
+        cmd = [str(exe), str(bin_mjs), "usage", "limits"]
     elif T3_CMD.is_file():
         cmd = [str(T3_CMD), "usage", "limits"]
     else:
         return [], [], "missing_t3_cli"
 
-    try:
-        proc = subprocess.run(
-            cmd,
-            env=env,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=10,
-            creationflags=CREATE_NO_WINDOW,
-        )
-    except Exception as exc:
-        return [], [], f"t3_err:{type(exc).__name__}"
+    proc = None
+    for attempt in range(2):
+        try:
+            proc = subprocess.run(
+                cmd,
+                env=env,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=18,
+                creationflags=CREATE_NO_WINDOW,
+            )
+            break
+        except subprocess.TimeoutExpired:
+            if attempt == 0:
+                continue
+            return [], [], "t3_err:TimeoutExpired"
+        except Exception as exc:
+            return [], [], f"t3_err:{type(exc).__name__}"
 
-    if proc.returncode != 0 or not proc.stdout.strip():
-        return [], [], f"t3_rc:{proc.returncode}"
+    if proc is None or proc.returncode != 0 or not proc.stdout.strip():
+        rc = proc.returncode if proc is not None else -1
+        return [], [], f"t3_rc:{rc}"
 
     try:
         doc = json.loads(proc.stdout)
@@ -607,31 +854,32 @@ def _fetch_t3_limits() -> tuple[list[dict], list[str], str]:
         drv = acc.get("driver")
         limits = acc.get("limits") or {}
         windows = limits.get("windows") or []
-        if limits.get("unavailable") or any(not isinstance(w,dict) or _norm_pct(w.get("usedPercent")) is None for w in windows):
+        if limits.get("unavailable") or any(not isinstance(w, dict) or _norm_pct(w.get("usedPercent")) is None for w in windows):
             continue
-        if windows and isinstance(drv,str) and "@" not in drv:
-            _native_samples.setdefault(drv, (limits.get("checkedAt"),windows))
+        if windows and isinstance(drv, str) and "@" not in drv:
+            _native_samples.setdefault(drv, (limits.get("checkedAt"), windows))
         if drv == "antigravity" and not agy_wins:
+            has_3p = any(isinstance(w, dict) and str(w.get("id") or "").startswith("3p-") for w in windows)
             for w in windows:
                 if not isinstance(w, dict):
                     continue
                 wid = str(w.get("id") or "")
                 pct = _norm_pct(w.get("usedPercent"))
                 if wid == "gemini-5h":
-                    agy_wins.append(_make_window("agy_5h", "session", "5 小时", pct, w.get("resetsAt")))
+                    agy_wins.append(_make_window("agy_5h", "session", "Gemini 5h" if has_3p else "5 小时", pct, w.get("resetsAt")))
                 elif wid == "gemini-weekly":
-                    agy_wins.append(_make_window("agy_weekly", "weekly", "每周", pct, w.get("resetsAt")))
-                elif wid == "3p-5h" and pct > 0:
-                    agy_wins.append(_make_window("agy_3p_5h", "session", "Claude/GPT 5h", pct, w.get("resetsAt")))
-                elif wid == "3p-weekly" and pct > 0:
-                    agy_wins.append(_make_window("agy_3p_weekly", "weekly", "Claude/GPT 周", pct, w.get("resetsAt")))
+                    agy_wins.append(_make_window("agy_weekly", "weekly", "Gemini 周" if has_3p else "每周", pct, w.get("resetsAt")))
+                elif wid == "3p-5h":
+                    agy_wins.append(_make_window("agy_3p_5h", "session", "Claude/G 5h", pct, w.get("resetsAt")))
+                elif wid == "3p-weekly":
+                    agy_wins.append(_make_window("agy_3p_weekly", "weekly", "Claude/G 周", pct, w.get("resetsAt")))
         elif drv == "codex" and not codex_wins:
             for w in windows:
                 if not isinstance(w, dict):
                     continue
                 wid = str(w.get("id") or "primary")
                 kind = str(w.get("kind") or "other")
-                lbl = "每周" if kind == "weekly" else ("5 小时" if kind == "session" and w.get("windowDurationMins")==300 else str(w.get("label") or kind))
+                lbl = "每周" if kind == "weekly" else ("5 小时" if kind == "session" and w.get("windowDurationMins") == 300 else str(w.get("label") or kind))
                 codex_wins.append(_make_window(f"codex_{wid}", kind, lbl, w.get("usedPercent"), w.get("resetsAt")))
 
     return agy_wins, codex_wins, "ok"
@@ -705,11 +953,15 @@ def _build_payload(dsh_wins: list[dict] | None, agy_wins: list[dict], codex_wins
         slug = str(relay.get("slug") or "").strip()
         label = str(relay.get("label") or slug).strip()
         wins = relay.get("windows") or []
+        carrier = str(relay.get("carrier") or "dsh").strip().lower() or "dsh"
+        tag = _normalize_relay_tag("", str(relay.get("tag") or ""))
+        carrier_name = _CARRIER_LABELS.get(carrier, carrier.title())
         if slug and wins:
             accounts.append({
-                "id": f"dsh-relay-{slug}",
-                "label": f"DSH · {label}",
-                "providerInstanceId": "dsh-acp",
+                "id": f"dsh-relay-{slug}" if carrier == "dsh" else f"relay-{carrier}-{slug}",
+                "label": f"{carrier_name} · {label}",
+                "plan": tag,
+                "providerInstanceId": "dsh-acp" if carrier == "dsh" else carrier,
                 "windows": wins,
             })
 
@@ -726,85 +978,157 @@ _refresh_lock = threading.Lock()
 _manual_refresh_lock = threading.Lock()
 _last_manual_refresh = 0.0
 MANUAL_REFRESH_COOLDOWN_SEC = 10.0
+_last_good_dsh: tuple[float, list[dict]] | None = None
+_last_good_agy: tuple[float, list[dict]] | None = None
+_last_good_codex: tuple[float, list[dict]] | None = None
+_last_good_relays: dict[str, tuple[float, dict]] = {}
+_cycle_stale_fallback: list[str] = []
+
+
+def _reset_runtime_state() -> None:
+    global _last_signature, _idle, _delay, _last_good_dsh, _last_good_agy, _last_good_codex, _cached_body, _cached_sources, _last_stat, _compat
+    _last_signature = None
+    _idle = 0
+    _delay = REFRESH_OK_SEC
+    _last_good_dsh = None
+    _last_good_agy = None
+    _last_good_codex = None
+    _last_good_relays.clear()
+    _cycle_stale_fallback.clear()
+    _last_stat = None
+    _compat = {}
+    with _cache_lock:
+        _cached_body = None
+        _cached_sources = []
+
 
 def compatibility():
     global _last_stat, _compat
-    path=T3_HOME/"resources/server.asar"
-    manifest=ROOT/"version.json"
-    stat=(path.stat().st_mtime_ns,path.stat().st_size,manifest.stat().st_mtime_ns)
+    _exe, _bin, asar_path, mode = _resolve_t3_install()
+    if mode == "t3x" and asar_path and asar_path.is_file():
+        stat = ("t3x", asar_path.stat().st_mtime_ns, asar_path.stat().st_size)
+        if stat != _last_stat:
+            actual = hashlib.sha256(asar_path.read_bytes()).hexdigest()
+            _compat = {"version": actual[:12], "compatibility": "t3x"}
+            _last_stat = stat
+        return _compat
+    path = T3_HOME / "resources/server.asar"
+    manifest = ROOT / "version.json"
+    if not path.is_file() or not manifest.is_file():
+        return {"compatibility": "missing_manifest" if path.is_file() else "missing_t3"}
+    stat = ("stock", path.stat().st_mtime_ns, path.stat().st_size, manifest.stat().st_mtime_ns)
     if stat != _last_stat:
-        actual=hashlib.sha256(path.read_bytes()).hexdigest()
-        known=json.loads(manifest.read_text(encoding="utf8"))
-        _compat={"version":actual[:12],"compatibility":"installed" if actual==known["installed"] else
-                 "original" if actual==known["stock"] else "upgrade_needs_check"}
-        _last_stat=stat
+        actual = hashlib.sha256(path.read_bytes()).hexdigest()
+        known = _safe_read_json(manifest, {})
+        _compat = {
+            "version": actual[:12],
+            "compatibility": "installed" if actual == known.get("installed") else
+            "original" if actual == known.get("stock") else "upgrade_needs_check",
+        }
+        _last_stat = stat
     return _compat
+
 
 def history(now, dsh):
     # Only provider ids, window ids, percentages and sample/reset times. No account data.
-    samples={}
-    for driver,(stamp,windows) in _native_samples.items():
-        try: checked=int(datetime.fromisoformat(stamp.replace("Z","+00:00")).timestamp())
-        except (AttributeError,TypeError,ValueError): continue
-        if not 0<=now-checked<=3600: continue
-        samples[driver]=[checked,[[w.get("id") or w.get("kind"),w["usedPercent"],w.get("resetsAt")] for w in windows]]
+    samples = {}
+    for driver, (stamp, windows) in _native_samples.items():
+        try:
+            checked = int(datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp())
+        except (AttributeError, TypeError, ValueError):
+            continue
+        if not 0 <= now - checked <= 3600:
+            continue
+        samples[driver] = [checked, [[w.get("id") or w.get("kind"), w["usedPercent"], w.get("resetsAt")] for w in windows]]
     if dsh:
-        samples["dsh-go"]=[now,[[w["id"],w["usedPercent"],w.get("resetsAt")] for w in dsh]]
-    path=ROOT/"samples.json"
-    data=json.loads(path.read_text(encoding="utf8")) if path.exists() else []
-    data=[r for r in data if now-604800<=r[0]<=now]
-    if data and data[-1][0]//300==now//300 and data[-1][1]==samples:
+        samples["dsh-go"] = [now, [[w["id"], w["usedPercent"], w.get("resetsAt")] for w in dsh]]
+    path = ROOT / "samples.json"
+    raw_data = _safe_read_json(path, [])
+    data = raw_data if isinstance(raw_data, list) else []
+    data = [r for r in data if isinstance(r, list) and len(r) == 2 and now - 604800 <= r[0] <= now]
+    if data and data[-1][0] // 300 == now // 300 and data[-1][1] == samples:
         return
-    if data and data[-1][0]//60==now//60:
+    if data and data[-1][0] // 60 == now // 60:
         data.pop()
-    data.append([now,samples])
-    tmp=path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data[-10081:],separators=(",",":")),encoding="utf8")
-    tmp.replace(path)
+    data.append([now, samples])
+    _atomic_write_json(path, data[-10081:], compact=True)
 
-def _write_status(result,sources,detail=""):
-    now=int(time.time())
-    try: info=compatibility()
-    except Exception: info={"compatibility":"check_failed"}
-    report={"at":now,"result":result,"sources":sources,"nextAt":now+_delay,**info}
+
+def _write_status(result, sources, detail="", stale_fallback=None):
+    now = int(time.time())
+    try:
+        info = compatibility()
+    except Exception:
+        info = {"compatibility": "check_failed"}
+    report = {"at": now, "result": result, "sources": sources, "nextAt": now + _delay, **info}
     if detail:
-        report["detail"]=detail
-    if result=="ok" and _last_dsh_attempts>1:
-        report["dshAttempts"]=_last_dsh_attempts
-    tmp=ROOT/"status.tmp"
-    tmp.write_text(json.dumps(report),encoding="utf8")
-    tmp.replace(ROOT/"status.json")
-    if result!="ok":
-        path=ROOT/"failures.log"
-        lines=path.read_text().splitlines()[-99:] if path.exists() else []
-        path.write_text("\n".join(lines+[json.dumps(report)])+"\n")
+        report["detail"] = detail
+    if stale_fallback:
+        report["staleFallback"] = list(stale_fallback)
+    if result == "ok" and _last_dsh_attempts > 1:
+        report["dshAttempts"] = _last_dsh_attempts
+    _atomic_write_json(ROOT / "status.json", report)
+    if result != "ok":
+        path = ROOT / "failures.log"
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()[-99:] if path.exists() else []
+        path.write_text("\n".join(lines + [json.dumps(report, ensure_ascii=False)]) + "\n", encoding="utf-8")
+
 
 def _refresh_once(dsh_query):
     with _refresh_lock:
-        global _cached_body,_cached_sources,_last_signature,_idle,_delay,_native_samples
-        _native_samples={}
-        dsh,dres=_fetch_dsh_windows(dsh_query)
-        ag,cx,tres=_fetch_t3_limits()
-        relays,rres=_fetch_dsh_relays()
-        sources=[k for k,w in (("dsh-go",dsh),("antigravity",ag),("codex",cx)) if w]
+        global _cached_body, _cached_sources, _last_signature, _idle, _delay, _native_samples
+        global _last_good_dsh, _last_good_agy, _last_good_codex
+        _native_samples = {}
+        _cycle_stale_fallback.clear()
+        mono_now = time.time()
+
+        dsh, dres = _fetch_dsh_windows(dsh_query)
+        if dsh:
+            _last_good_dsh = (mono_now, dsh)
+        elif (dres == "dsh_unavailable" or dres.startswith("dsh_err:")) and _last_good_dsh and (mono_now - _last_good_dsh[0]) <= STALE_TTL_SEC:
+            dsh = _last_good_dsh[1]
+            _cycle_stale_fallback.append("dsh-go")
+
+        ag, cx, tres = _fetch_t3_limits()
+        if ag:
+            _last_good_agy = (mono_now, ag)
+        if cx:
+            _last_good_codex = (mono_now, cx)
+        t3_transient = tres.startswith("t3_err:") or tres.startswith("t3_rc:")
+        if not ag and _last_good_agy and (mono_now - _last_good_agy[0]) <= STALE_TTL_SEC and (t3_transient or bool(cx)):
+            ag = _last_good_agy[1]
+            _cycle_stale_fallback.append("antigravity")
+        if not cx and _last_good_codex and (mono_now - _last_good_codex[0]) <= STALE_TTL_SEC and (t3_transient or bool(ag)):
+            cx = _last_good_codex[1]
+            _cycle_stale_fallback.append("codex")
+
+        relays, rres = _fetch_dsh_relays()
+        sources = [k for k, w in (("dsh-go", dsh), ("antigravity", ag), ("codex", cx)) if w]
         sources.extend(f"relay:{r['slug']}" for r in relays)
-        now_ts=int(time.time())
-        try: _annotate_relay_burn(now_ts,relays)
-        except Exception: pass
-        body=json.dumps(_build_payload(dsh,ag,cx,relays),ensure_ascii=False,allow_nan=False).encode("utf-8") if sources else None
+        now_ts = int(time.time())
+        try:
+            _annotate_relay_burn(now_ts, relays)
+        except Exception:
+            pass
+        body = json.dumps(_build_payload(dsh, ag, cx, relays), ensure_ascii=False, allow_nan=False).encode("utf-8") if sources else None
         with _cache_lock:
-            _cached_body=body
-            _cached_sources=sources
-        _idle=min(5,_idle+1) if body==_last_signature else 0
-        _last_signature=body
-        _delay=(60 if _idle<2 else 120 if _idle<5 else 300) if sources else 60
-        if tres=="ok" and not (ag and cx): tres="partial_native"
-        result="ok" if dres==tres=="ok" else f"{dres}|{tres}"
-        if rres not in ("ok","none"): result+=f"|relay_{rres}"
-        if dres!="ok" or not sources: _delay=30
-        try: history(int(time.time()),dsh)
-        except Exception as exc: result+="|history_"+type(exc).__name__
-        _write_status(result,sources,_last_dsh_detail if dres!="ok" else "")
+            _cached_body = body
+            _cached_sources = sources
+        _idle = min(5, _idle + 1) if body == _last_signature else 0
+        _last_signature = body
+        _delay = (60 if _idle < 2 else 120 if _idle < 5 else 300) if sources else 60
+        if tres == "ok" and not (ag and cx):
+            tres = "partial_native"
+        result = "ok" if dres == tres == "ok" else f"{dres}|{tres}"
+        if rres not in ("ok", "none"):
+            result += f"|relay_{rres}"
+        if dres != "ok" or not sources:
+            _delay = 30
+        try:
+            history(int(time.time()), dsh)
+        except Exception as exc:
+            result += "|history_" + type(exc).__name__
+        _write_status(result, sources, _last_dsh_detail if dres != "ok" else "", _cycle_stale_fallback)
 
 
 def _maybe_manual_refresh() -> bool:

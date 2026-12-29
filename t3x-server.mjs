@@ -1,6 +1,6 @@
-// Read-only T3X background bridge for T3 Quota Panel (apiVersion 11, entries.server).
-// Exposes 7-day background samples, real relay balance history, and throttled loopback refresh.
-// Never prints, logs, or returns route tokens or credentials. Cross-platform (Windows/macOS/Linux).
+// Read-only T3X background bridge for T3 Quota Panel v0.4.0 (apiVersion 11, entries.server).
+// Exposes 7-day background samples, relay balance history, read-only health summary, and throttled loopback refresh.
+// Never prints, logs, or returns route tokens, URLs, or credentials. Cross-platform (Windows/macOS/Linux).
 import fsp from "node:fs/promises";
 import http from "node:http";
 import os from "node:os";
@@ -15,7 +15,20 @@ const PROVIDER_MAP = {
   codex: "codex",
   antigravity: "antigravity",
   "dsh-go": "dsh:opencode",
+  claudeAgent: "claude",
+  claude: "claude",
+  opencode: "opencode",
+  grok: "grok",
+  cursor: "cursor",
+  muse: "muse",
+  pi: "pi",
+  kiro: "kiro",
+  githubCopilot: "githubCopilot",
 };
+
+let lastGoodSamples = null;
+let lastGoodRelays = null;
+let lastGoodStatus = null;
 
 function quotaDir() {
   return path.join(os.homedir(), ".t3", "dsh-go-quota");
@@ -29,11 +42,18 @@ function bjDayKey(tsMs) {
   return new Date(tsMs + BJ_OFFSET_MS).toISOString().slice(0, 10);
 }
 
-async function readJsonSafe(filePath, fallback) {
+async function readJsonSafe(filePath, fallback, lastGoodKey) {
   try {
     const raw = await fsp.readFile(filePath, "utf8");
-    return JSON.parse(raw.replace(/^\uFEFF/, ""));
+    const parsed = JSON.parse(raw.replace(/^\uFEFF/, ""));
+    if (lastGoodKey === "samples" && Array.isArray(parsed)) lastGoodSamples = parsed;
+    else if (lastGoodKey === "relays" && parsed && typeof parsed === "object" && !Array.isArray(parsed)) lastGoodRelays = parsed;
+    else if (lastGoodKey === "status" && parsed && typeof parsed === "object" && !Array.isArray(parsed)) lastGoodStatus = parsed;
+    return parsed;
   } catch {
+    if (lastGoodKey === "samples" && lastGoodSamples !== null) return lastGoodSamples;
+    if (lastGoodKey === "relays" && lastGoodRelays !== null) return lastGoodRelays;
+    if (lastGoodKey === "status" && lastGoodStatus !== null) return lastGoodStatus;
     return fallback;
   }
 }
@@ -52,13 +72,52 @@ function downsample(points, limit = MAX_POINTS) {
 function normalizeWindowKey(rawId) {
   const s = String(rawId || "").toLowerCase();
   if (!s) return "";
-  if (s === "primary" || s === "weekly" || s.includes("seven_day") || s.includes("weekly")) return "weekly";
+  if (s === "primary" || s === "weekly" || s === "seven_day" || s.includes("gemini-weekly") || s.includes("agy_weekly")) return "weekly";
   if (s.includes("3p-5h") || s.includes("3p_5h")) return "3p-5h";
   if (s.includes("3p-weekly") || s.includes("3p_weekly")) return "3p-weekly";
   if (s.includes("5h") || s.includes("five_hour") || s.includes("rolling") || s === "session") return "5h";
   if (s.includes("monthly") || s === "month") return "monthly";
   if (s.includes("daily") || s === "day") return "daily";
   return s;
+}
+
+function buildHealthSummary(rawStatus, relayCount, nowSec) {
+  if (!rawStatus || typeof rawStatus !== "object") {
+    return {
+      ok: false,
+      statusAt: null,
+      ageSec: null,
+      stale: true,
+      result: null,
+      sources: [],
+      staleFallback: [],
+      dshAttempts: 1,
+      relayCount,
+    };
+  }
+  const atSec = Number.isFinite(Number(rawStatus.at)) ? Number(rawStatus.at) : null;
+  const nextAtSec = Number.isFinite(Number(rawStatus.nextAt)) ? Number(rawStatus.nextAt) : null;
+  const ageSec = atSec != null ? Math.max(0, Math.round(nowSec - atSec)) : null;
+  const stale = atSec == null || (nextAtSec != null ? nowSec > nextAtSec + 120 : ageSec > 600);
+  const sources = Array.isArray(rawStatus.sources)
+    ? rawStatus.sources.filter((x) => typeof x === "string").slice(0, 32)
+    : [];
+  const staleFallback = Array.isArray(rawStatus.staleFallback)
+    ? rawStatus.staleFallback.filter((x) => typeof x === "string").slice(0, 32)
+    : [];
+  const result = typeof rawStatus.result === "string" ? rawStatus.result : null;
+  const dshAttempts = Number.isFinite(Number(rawStatus.dshAttempts)) ? Math.max(1, Math.round(Number(rawStatus.dshAttempts))) : 1;
+  return {
+    ok: result === "ok" && !stale && staleFallback.length === 0,
+    statusAt: atSec != null ? atSec * 1000 : null,
+    ageSec,
+    stale,
+    result,
+    sources,
+    staleFallback,
+    dshAttempts,
+    relayCount,
+  };
 }
 
 function computeRelaySeries(rawRelays, nowSec) {
@@ -116,6 +175,17 @@ function computeRelaySeries(rawRelays, nowSec) {
   return { relayBalances, relayStats };
 }
 
+async function loadHealth() {
+  const dir = quotaDir();
+  const nowSec = Math.floor(Date.now() / 1000);
+  const [rawRelays, rawStatus] = await Promise.all([
+    readJsonSafe(path.join(dir, "relay_balances.json"), {}, "relays"),
+    readJsonSafe(path.join(dir, "status.json"), null, "status"),
+  ]);
+  const relayCount = rawRelays && typeof rawRelays === "object" && !Array.isArray(rawRelays) ? Object.keys(rawRelays).length : 0;
+  return buildHealthSummary(rawStatus, relayCount, nowSec);
+}
+
 async function loadHistory(rawHours) {
   const parsedHours = Number(rawHours);
   const hours = Number.isFinite(parsedHours) ? Math.max(1, Math.min(168, Math.round(parsedHours))) : 168;
@@ -125,9 +195,9 @@ async function loadHistory(rawHours) {
   const recentCutoffSec = nowSec - RECENT_WINDOW_SEC;
 
   const [rawSamples, rawRelays, rawStatus] = await Promise.all([
-    readJsonSafe(path.join(dir, "samples.json"), []),
-    readJsonSafe(path.join(dir, "relay_balances.json"), {}),
-    readJsonSafe(path.join(dir, "status.json"), null),
+    readJsonSafe(path.join(dir, "samples.json"), [], "samples"),
+    readJsonSafe(path.join(dir, "relay_balances.json"), {}, "relays"),
+    readJsonSafe(path.join(dir, "status.json"), null, "status"),
   ]);
 
   const series = [];
@@ -183,16 +253,8 @@ async function loadHistory(rawHours) {
   }
 
   const { relayBalances, relayStats } = computeRelaySeries(rawRelays, nowSec);
-  const status =
-    rawStatus && typeof rawStatus === "object"
-      ? {
-          statusAt: Number.isFinite(Number(rawStatus.at)) ? Number(rawStatus.at) * 1000 : null,
-          result: typeof rawStatus.result === "string" ? rawStatus.result : null,
-          sources: Array.isArray(rawStatus.sources)
-            ? rawStatus.sources.filter((x) => typeof x === "string").slice(0, 32)
-            : [],
-        }
-      : { statusAt: null, result: null, sources: [] };
+  const relayCount = Object.keys(relayBalances).length;
+  const health = buildHealthSummary(rawStatus, relayCount, nowSec);
 
   return {
     hours,
@@ -200,7 +262,10 @@ async function loadHistory(rawHours) {
     recentPoints,
     relayBalances,
     relayStats,
-    ...status,
+    health,
+    statusAt: health.statusAt,
+    result: health.result,
+    sources: health.sources,
   };
 }
 
@@ -242,6 +307,10 @@ export async function activate(t3x) {
     return loadHistory(params && params.hours);
   });
 
+  t3x.handle("health", async () => {
+    return loadHealth();
+  });
+
   t3x.handle("refresh", async () => {
     const refreshedLocalSource = await triggerLoopbackRefresh();
     const history = await loadHistory(168);
@@ -249,6 +318,7 @@ export async function activate(t3x) {
       ok: true,
       refreshedLocalSource,
       at: Date.now(),
+      health: history.health,
       history,
     };
   });

@@ -114,71 +114,167 @@ function jadePlanLabel(key, rawPlan, sourceLabel, accountLabel) {
   return ""
 }
 
-function jadePeriodInfo(w) {
+function jadePeriodInfo(w, opts={}) {
   const wid = String((w && w.id) || "").toLowerCase()
   const kind = String((w && w.kind) || "").toLowerCase()
   const raw = String((w && w.label) || "").trim()
   const dur = w && w.windowDurationMins
-  if (raw === "Claude and GPT session" || wid.includes("3p-5h")) return ["CG 5h", "Claude/GPT 5 小时额度"]
-  if (raw === "Claude and GPT weekly" || wid.includes("3p-weekly")) return ["CG 每周", "Claude/GPT 每周额度"]
+  const inSub = opts && opts.inSubChannel === true
+  if (raw === "Claude and GPT session" || wid.includes("3p-5h") || wid.includes("3p_5h")) {
+    return inSub ? ["5 小时", "Antigravity · Claude / GPT 5 小时额度"] : ["Claude/G 5h", "Antigravity · Claude / GPT 5 小时额度"]
+  }
+  if (raw === "Claude and GPT weekly" || wid.includes("3p-weekly") || wid.includes("3p_weekly")) {
+    return inSub ? ["每周", "Antigravity · Claude / GPT 每周额度"] : ["Claude/G 周", "Antigravity · Claude / GPT 每周额度"]
+  }
+  const scopedClaude = /seven_day_([a-z0-9_-]+)/i.exec(wid)
+  if (scopedClaude) {
+    const model = scopedClaude[1].replace(/[_-]+/g, " ").replace(/\b([a-z])/g, (_, c) => c.toUpperCase())
+    return [model + " 周", "Claude " + model + " 每周额度"]
+  }
+  if (wid.includes("monthly_spend") || wid.includes("extra_usage")) return ["月度额度", "Claude 月度额外额度"]
   if (wid.includes("totalpercentused") || raw === "总体") return ["总额", "总体额度"]
   if (wid.includes("autopercentused") || raw === "Cursor Models" || raw === "Cursor 模型") return ["自动", "Cursor 模型额度"]
   if (wid.includes("apipercentused") || raw === "Other Models" || raw === "其他模型") return ["第三方", "第三方模型额度"]
-  if (dur === 300 || raw === "5 小时" || raw === "Session" || kind === "session" || /(^|[:_-])(5h|five_hour|rolling)($|[:_-])/.test(wid)) {
-    return ["5 小时", "5 小时额度"]
+  if (dur === 300 || raw === "5 小时" || raw === "Gemini 5h" || raw === "Session" || kind === "session" || /(^|[:_-])(5h|five_hour|rolling)($|[:_-])/.test(wid)) {
+    return ["5 小时", raw === "Gemini 5h" ? "Antigravity · Gemini 5 小时额度" : "5 小时额度"]
   }
   if (dur === 1440 || raw === "Daily" || raw === "每日" || kind === "daily") return ["每日", "每日额度"]
-  if (dur === 10080 || raw === "Weekly" || raw === "每周" || kind === "weekly" || wid.includes("seven_day") || wid.includes("weekly")) {
-    return ["每周", "每周额度"]
+  if (dur === 10080 || raw === "Weekly" || raw === "Gemini 周" || raw === "每周" || kind === "weekly" || wid === "seven_day" || wid.includes("gemini-weekly") || wid.includes("weekly")) {
+    return ["每周", raw === "Gemini 周" ? "Antigravity · Gemini 每周额度" : "每周额度"]
   }
   if (raw === "Monthly" || raw === "每月" || kind === "monthly" || wid.includes("monthly")) return ["每月", "每月额度"]
   const fallback = raw || (w && w.kind) || "周期"
   return [fallback, fallback]
 }
 
+function jadeIsDistinctPoolWindow(w) {
+  const s = (String((w && w.wid) || w?.id || "") + " " + String((w && w.label) || "")).toLowerCase()
+  return /3p[-_]5h|3p[-_]weekly|agy_3p_|seven_day_|autopercentused|apipercentused|monthly_spend|extra_usage|claude and gpt/.test(s)
+}
+
+function jadeWindowToItem(w, inSubChannel=false) {
+  const [label, fullLabel] = jadePeriodInfo(w, { inSubChannel })
+  return {
+    key: (w.kind || "") + ":" + (w.label || w.id || w.windowDurationMins || ""),
+    wid: String(w.id || ""),
+    kind: String(w.kind || ""),
+    windowDurationMins: w.windowDurationMins,
+    label,
+    fullLabel,
+    value: Math.max(0, Math.min(100, w.usedPercent)),
+    reset: Date.parse(w.resetsAt),
+    pace: w.pace === "ahead" || w.pace === "on" || w.pace === "under" ? w.pace : null,
+    timeLeftPercent: Number.isFinite(w.timeLeftPercent) ? Math.max(0, Math.min(100, w.timeLeftPercent)) : null,
+    accounts: Array.isArray(w.accounts) ? w.accounts : [],
+  }
+}
+
+function jadeSplitAntigravityChannels(items) {
+  const hasGemini = items.some(it => /gemini|agy_(5h|weekly)$/.test(it.wid.toLowerCase()))
+  const has3p = items.some(it => /3p[-_]|agy_3p_/.test(it.wid.toLowerCase()) || /claude\/g|claude and gpt/i.test(it.fullLabel))
+  if (!(hasGemini && has3p)) return null
+  const gemini = []
+  const third = []
+  for (const it of items) {
+    const is3p = /3p[-_]|agy_3p_/.test(it.wid.toLowerCase()) || /claude\/g|claude and gpt/i.test(it.fullLabel)
+    if (is3p) {
+      const [label, fullLabel] = jadePeriodInfo({ id: it.wid, kind: it.kind, label: it.label, windowDurationMins: it.windowDurationMins }, { inSubChannel: true })
+      third.push({ ...it, label, fullLabel })
+    } else {
+      const [label, fullLabel] = jadePeriodInfo({ id: it.wid, kind: it.kind, label: it.label, windowDurationMins: it.windowDurationMins }, { inSubChannel: true })
+      gemini.push({ ...it, label, fullLabel })
+    }
+  }
+  const out = []
+  if (gemini.length) out.push({ id: "gemini", brand: "gemini", name: "Gemini", tag: "", items: gemini })
+  if (third.length) out.push({ id: "3p", brand: "claude", name: "Claude / GPT", tag: "", items: third })
+  return out.length > 1 ? out : null
+}
+
+function jadeIsBalanceItem(it) {
+  const m = /^余额\s+([^·]+?)(?:\s*·\s*今日-.+)?$/.exec(String(it?.label || "").trim())
+  return !!(m && (it.value === 0 || it.value === 100) && !Number.isFinite(it.reset))
+}
+
 function jadeRows(providers=[], sources=[]) {
   const rows = new Map()
-  function add(key, name, windows, stamp, rawPlan, sourceLabel, accountLabel, driver="") {
-    const plan = jadePlanLabel(key, rawPlan, sourceLabel, accountLabel)
+  function filterCodex(windows, drv) {
+    const list = (windows || []).filter(w => Number.isFinite(w?.usedPercent) && w.usedPercent >= 0)
+    if (drv === "codex" && list.some(w => /(^|:)(primary|secondary)$/.test(String(w.id || "")))) {
+      return list.filter(w => !/(^|:)individual$/.test(String(w.id || "")))
+    }
+    return list
+  }
+  function add(key, name, windows, stamp, rawPlan, sourceLabel, accountLabel, driver="", opts={}) {
+    const rawP = jadePlanLabel(key, rawPlan, sourceLabel, accountLabel)
+    const isOfficial = opts.official === true
+    const cleanP = rawP.replace(/^官方(\s*·\s*)?/, "").trim()
+    const plan = isOfficial ? (cleanP ? "官方 · " + cleanP : "官方") : rawP
     const prev = rows.get(key)
-    if (prev?.items.length) {
+    const explicitChannels = Array.isArray(opts.channels) && opts.channels.length ? opts.channels : null
+    if (prev?.items.length && !explicitChannels) {
       if (!prev.plan && plan) prev.plan = plan
       if (!prev.driver && driver) prev.driver = driver
       return
     }
-    const items = (windows||[]).filter(w=>Number.isFinite(w?.usedPercent)&&w.usedPercent>=0).map(w=>{
-      const [label, fullLabel] = jadePeriodInfo(w)
-      return {
-        key: (w.kind || "") + ":" + (w.label || w.id || w.windowDurationMins || ""),
-        wid: String(w.id || ""),
-        kind: String(w.kind || ""),
-        windowDurationMins: w.windowDurationMins,
-        label,
-        fullLabel,
-        value: Math.max(0, Math.min(100, w.usedPercent)),
-        reset: Date.parse(w.resetsAt),
-        pace: w.pace === "ahead" || w.pace === "on" || w.pace === "under" ? w.pace : null,
-        timeLeftPercent: Number.isFinite(w.timeLeftPercent) ? Math.max(0, Math.min(100, w.timeLeftPercent)) : null,
-        accounts: Array.isArray(w.accounts) ? w.accounts : [],
+    let channels = null
+    let items = []
+    if (explicitChannels) {
+      channels = explicitChannels.map(ch => ({
+        id: ch.id || ch.name,
+        brand: ch.brand || jadeBrandKind(ch.id, ch.brand, ch.name),
+        name: ch.name || "Channel",
+        tag: ch.tag || "",
+        items: (ch.windows || []).filter(w => Number.isFinite(w?.usedPercent) && w.usedPercent >= 0).map(w => jadeWindowToItem(w, true)),
+      })).filter(ch => ch.items.length)
+      items = channels.flatMap(ch => ch.items)
+    } else {
+      items = filterCodex(windows, driver).map(w => jadeWindowToItem(w, false))
+      if (jadeBrandKind(key, driver, name) === "antigravity") {
+        channels = jadeSplitAntigravityChannels(items)
+        if (channels) items = channels.flatMap(ch => ch.items)
       }
-    })
+    }
+    const pctItems = items.filter(it => !jadeIsBalanceItem(it))
+    const valSource = pctItems.length ? pctItems : items
     rows.set(key, {
       key,
       driver: driver || prev?.driver || "",
       name: jadeDisplayName(key, name),
       plan: plan || prev?.plan || "",
+      official: isOfficial,
+      channels,
       items,
-      incomplete:items.length!==(windows||[]).length,
+      incomplete: !explicitChannels && items.length !== filterCodex(windows, driver).length,
       stamp: Date.parse(stamp),
-      value: items.length ? Math.max(...items.map(x=>x.value)) : null,
+      value: valSource.length ? Math.max(...valSource.map(x => x.value)) : null,
     })
+  }
+  function addDshChannel(chId, chBrand, chName, chTag, windows, stamp) {
+    const chItems = (windows || []).filter(w => Number.isFinite(w?.usedPercent) && w.usedPercent >= 0).map(w => jadeWindowToItem(w, true))
+    if (!chItems.length) return
+    let carrier = rows.get("dsh")
+    if (!carrier) {
+      carrier = { key: "dsh", driver: "dsh", name: "DSH", plan: "", official: false, channels: [], items: [], incomplete: false, stamp: Date.parse(stamp), value: null }
+      rows.set("dsh", carrier)
+    }
+    if (!carrier.channels.some(c => c.id === chId)) {
+      carrier.channels.push({ id: chId, brand: chBrand, name: chName, tag: chTag, items: chItems })
+      carrier.items = carrier.channels.flatMap(c => c.items)
+      const pctItems = carrier.items.filter(it => !jadeIsBalanceItem(it))
+      const valSource = pctItems.length ? pctItems : carrier.items
+      carrier.value = valSource.length ? Math.max(...valSource.map(x => x.value)) : null
+      const ts = Date.parse(stamp)
+      if (Number.isFinite(ts) && (!Number.isFinite(carrier.stamp) || ts > carrier.stamp)) carrier.stamp = ts
+    }
   }
   for (const p of providers) {
     if (p.enabled === false || (!p.usageLimits && !["antigravity", "codex"].includes(p.driver))) continue
     const l = p.usageLimits
     if (p.driver === "dsh-acp" && !l?.windows?.length) continue
     const name = p.displayName || ({codex:"Codex", antigravity:"Antigravity"})[p.driver] || p.driver
-    add(p.instanceId, name, l?.unavailable ? [] : l?.windows, l?.checkedAt, p.auth?.label || p.plan, "", "", p.driver || "")
+    const isNativeOfficial = p.official === true || (["codex","antigravity","claudeAgent","claude","opencode","grok","cursor","muse","pi","kiro","githubCopilot"].includes(p.driver) && p.official !== false)
+    add(p.instanceId, name, l?.unavailable ? [] : l?.windows, l?.checkedAt, p.auth?.label || p.plan, "", "", p.driver || "", { official: isNativeOfficial, channels: p.channels })
   }
   for (const s of sources) {
     for (const a of s.accounts||[]) {
@@ -189,20 +285,24 @@ function jadeRows(providers=[], sources=[]) {
       const aid = String(a.id || "")
       if (aid.startsWith("dsh-relay-")) {
         const rawLbl = String(a.label || "").replace(/^dsh\s*[·|:/\\-]?\s*/i, "").trim()
-        const relayName = /^workbuddy\b/i.test(rawLbl) ? "WorkBuddy" : (rawLbl || aid.slice(10))
-        const slug = relayName.toLowerCase()
-        add("dsh:" + slug, "DSH", s.error ? [] : a.windows, s.checkedAt, relayName, "", "", "dsh")
+        const relayName = /^workbuddy([-\s_]+local)?$/i.test(rawLbl) ? "WorkBuddy" : (rawLbl || aid.slice(10))
+        const tag = a.plan === "订阅" ? "订阅" : "中转"
+        if (!s.error) addDshChannel("dsh:" + relayName.toLowerCase(), jadeBrandKind(relayName, relayName, relayName), relayName, tag, a.windows, s.checkedAt)
         continue
       }
       const mirror = s.id === "dsh-go"
         ? ({"ag-codex":"codex","dsh-codex":"codex","cx-agy":"antigravity","dsh-agy":"antigravity","ag-dsh-go":"dsh-go","cx-dsh-go":"dsh-go","dsh-go":"dsh-go"})[a.id]
         : null
+      if (mirror === "dsh-go") {
+        if (!s.error) addDshChannel("dsh:opencode", "opencode", "OpenCode Go", "订阅", a.windows, s.checkedAt)
+        continue
+      }
       const targetKey = mirror || s.id+":"+a.id
       const ownedBySource = targetKey === s.id
-      if (mirror && mirror!=="dsh-go" && rows.has(mirror)) continue
-      add(targetKey, a.label || s.label, s.error ? [] : a.windows, s.checkedAt, a.plan, ownedBySource ? s.label : "", ownedBySource ? a.label : "", "")
+      if (mirror && rows.has(mirror)) continue
+      add(targetKey, a.label || s.label, s.error ? [] : a.windows, s.checkedAt, a.plan, ownedBySource ? s.label : "", ownedBySource ? a.label : "", mirror || "")
     }
-    if (s.id === "dsh-go" && !rows.has("dsh-go")) add("dsh-go", "DSH", [], s.checkedAt, "", s.label, "", "dsh")
+    if (s.id === "dsh-go" && !rows.has("dsh")) add("dsh", "DSH", [], s.checkedAt, "", s.label, "", "dsh")
     else if (s.error && !s.quotaAccounts?.length && s.id !== "dsh-go") add(s.id, s.label, [], s.checkedAt, "", s.label, "", "")
   }
   const order = {
@@ -247,6 +347,13 @@ const JADE_BRAND_GLYPHS = {
   junie: { color: "var(--bar-junie)", paths: ["M15 4v10a4.5 4.5 0 0 1-8 2.8", "M12 4h6"] },
   openrouter: { color: "var(--bar-openrouter)", paths: ["M4 7h6l4 10h6", "m17 4 3 3-3 3", "m17 14 3 3-3 3"] },
   siliconflow: { color: "var(--bar-siliconflow)", paths: ["M4 15c3-6 5-6 8 0s5 6 8 0", "M4 9c3-4 5-4 8 0s5 4 8 0"] },
+}
+
+function jadeRelayAccent(name) {
+  const s = String(name || "").toLowerCase()
+  let h = 0
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0
+  return "var(--relay-" + (h % 6) + ")"
 }
 
 function jadeMount(host, refresh, usage, opts={}) {
@@ -294,12 +401,14 @@ function jadeMount(host, refresh, usage, opts={}) {
     }
     defs.append(g)
   }
-  function jadeIcon(parent, key, name, driver="") {
+  function jadeIcon(parent, key, name, driver="", size=14) {
     const box = node(parent, "span", "icon-box")
     box.setAttribute("aria-hidden", "true")
+    box.style.width = size + "px"
+    box.style.height = size + "px"
     const kind = jadeBrandKind(key, driver, name)
     if (kind === "codex") {
-      const svg = svgEl("svg", {viewBox:"100 100 411 411", width:14, height:14, fill:"currentColor", class:"brand-svg"})
+      const svg = svgEl("svg", {viewBox:"100 100 411 411", width:size, height:size, fill:"currentColor", class:"brand-svg"})
       svg.append(svgEl("path", {d:JADE_CODEX_PATH, "fill-rule":"evenodd", "clip-rule":"evenodd"}))
       box.append(svg)
     } else if (kind === "antigravity") {
@@ -308,7 +417,7 @@ function jadeMount(host, refresh, usage, opts={}) {
       const gGreen = baseId + "g"
       const gApex = baseId + "a"
       const gRed = baseId + "r"
-      const svg = svgEl("svg", {viewBox:"0 0 24 24", width:14, height:14, fill:"none", class:"brand-svg"})
+      const svg = svgEl("svg", {viewBox:"0 0 24 24", width:size, height:size, fill:"none", class:"brand-svg"})
       const defs = svgEl("defs")
       const cp = svgEl("clipPath", {id:clipId})
       cp.append(svgEl("path", {d:JADE_AG_ARCH_PATH}))
@@ -325,56 +434,67 @@ function jadeMount(host, refresh, usage, opts={}) {
       svg.append(grp)
       box.append(svg)
     } else if (kind === "dsh") {
-      const svg = svgEl("svg", {viewBox:"0 0 24 24", width:15, height:15, fill:"none", class:"brand-svg"})
+      const svg = svgEl("svg", {viewBox:"0 0 24 24", width:size+1, height:size+1, fill:"none", class:"brand-svg"})
       svg.append(svgEl("path", {d:JADE_DEEPSEEK_PATH, fill:"var(--dsh-icon)"}))
       box.append(svg)
     } else if (kind === "claude") {
-      const svg = svgEl("svg", {viewBox:"0 0 256 257", width:14, height:14, fill:"#d97757", class:"brand-svg"})
+      const svg = svgEl("svg", {viewBox:"0 0 256 257", width:size, height:size, fill:"#d97757", class:"brand-svg"})
       svg.append(svgEl("path", {d:JADE_CLAUDE_PATH}))
       box.append(svg)
     } else if (kind === "opencode") {
-      const svg = svgEl("svg", {viewBox:"0 0 32 40", width:11, height:14, fill:"currentColor", class:"brand-svg"})
+      const svg = svgEl("svg", {viewBox:"0 0 32 40", width:Math.max(9, Math.round(size * 0.8)), height:size, fill:"currentColor", class:"brand-svg"})
       svg.append(svgEl("path", {d:JADE_OPENCODE_PATHS[0], fill:"var(--opencode-inner)"}))
       svg.append(svgEl("path", {d:JADE_OPENCODE_PATHS[1]}))
       box.append(svg)
     } else if (kind === "grok") {
-      const svg = svgEl("svg", {viewBox:"0 0 24 24", width:14, height:14, fill:"currentColor", class:"brand-svg"})
+      const svg = svgEl("svg", {viewBox:"0 0 24 24", width:size, height:size, fill:"currentColor", class:"brand-svg"})
       for (const d of JADE_GROK_PATHS) svg.append(svgEl("path", {d}))
       box.append(svg)
     } else if (kind === "cursor") {
-      const svg = svgEl("svg", {viewBox:"0 0 466.73 532.09", width:13, height:14, fill:"currentColor", class:"brand-svg"})
+      const svg = svgEl("svg", {viewBox:"0 0 466.73 532.09", width:Math.max(10, Math.round(size * 0.92)), height:size, fill:"currentColor", class:"brand-svg"})
       svg.append(svgEl("path", {d:JADE_CURSOR_PATH}))
       box.append(svg)
     } else if (kind === "pi") {
-      const svg = svgEl("svg", {viewBox:"165.29 165.29 469.43 469.43", width:13, height:13, fill:"currentColor", class:"brand-svg"})
+      const svg = svgEl("svg", {viewBox:"165.29 165.29 469.43 469.43", width:Math.max(10, size-1), height:Math.max(10, size-1), fill:"currentColor", class:"brand-svg"})
       svg.append(svgEl("path", {d:JADE_PI_PATHS[0], "fill-rule":"evenodd"}))
       svg.append(svgEl("path", {d:JADE_PI_PATHS[1]}))
       box.append(svg)
     } else if (kind === "copilot") {
-      const svg = svgEl("svg", {viewBox:"0 0 24 24", width:14, height:14, fill:"currentColor", class:"brand-svg"})
+      const svg = svgEl("svg", {viewBox:"0 0 24 24", width:size, height:size, fill:"currentColor", class:"brand-svg"})
       for (const d of JADE_COPILOT_PATHS) svg.append(svgEl("path", {d}))
       box.append(svg)
     } else if (kind === "kiro") {
-      const svg = svgEl("svg", {viewBox:"0 0 24 24", width:13, height:13, fill:"#9046ff", class:"brand-svg"})
+      const svg = svgEl("svg", {viewBox:"0 0 24 24", width:Math.max(10, size-1), height:Math.max(10, size-1), fill:"#9046ff", class:"brand-svg"})
       svg.append(svgEl("path", {d:JADE_KIRO_PATH}))
       box.append(svg)
     } else if (kind === "muse") {
-      const svg = svgEl("svg", {viewBox:"0 0 24 24", width:14, height:14, fill:"none", stroke:"#0866ff", "stroke-width":"2.1", "stroke-linecap":"round", "stroke-linejoin":"round", class:"brand-svg"})
+      const svg = svgEl("svg", {viewBox:"0 0 24 24", width:size, height:size, fill:"none", stroke:"#0866ff", "stroke-width":"2.1", "stroke-linecap":"round", "stroke-linejoin":"round", class:"brand-svg"})
       svg.append(svgEl("path", {d:JADE_MUSE_PATH}))
       box.append(svg)
-    } else if (kind === "workbuddy" || kind === "relay") {
-      const svg = svgEl("svg", {viewBox:"0 0 24 24", width:13, height:13, fill:"none", stroke:"var(--line-workbuddy)", "stroke-width":"1.9", "stroke-linecap":"round", "stroke-linejoin":"round", class:"brand-svg"})
+    } else if (kind === "workbuddy") {
+      const svg = svgEl("svg", {viewBox:"0 0 24 24", width:size, height:size, fill:"none", class:"brand-svg"})
+      svg.append(svgEl("rect", {x:11.1, y:3.8, width:1.8, height:4.4, rx:0.9, fill:"currentColor"}))
+      svg.append(svgEl("circle", {cx:12, cy:3.3, r:2.0, fill:"#f58a33"}))
+      svg.append(svgEl("rect", {x:2.3, y:10.8, width:2.2, height:5.2, rx:1.1, fill:"currentColor"}))
+      svg.append(svgEl("rect", {x:19.5, y:10.8, width:2.2, height:5.2, rx:1.1, fill:"currentColor"}))
+      svg.append(svgEl("rect", {x:4.2, y:7.4, width:15.6, height:12.6, rx:4.8, fill:"currentColor"}))
+      svg.append(svgEl("circle", {cx:9.2, cy:12.9, r:1.55, fill:"var(--icon-cut)"}))
+      svg.append(svgEl("circle", {cx:14.8, cy:12.9, r:1.55, fill:"var(--icon-cut)"}))
+      svg.append(svgEl("path", {d:"M9.1 16.3c1.6 1.6 4.2 1.6 5.8 0", stroke:"var(--icon-cut)", "stroke-width":"1.5", "stroke-linecap":"round", fill:"none"}))
+      box.append(svg)
+    } else if (kind === "relay") {
+      const svg = svgEl("svg", {viewBox:"0 0 24 24", width:Math.max(10, size-1), height:Math.max(10, size-1), fill:"none", stroke:jadeRelayAccent(name), "stroke-width":"1.9", "stroke-linecap":"round", "stroke-linejoin":"round", class:"brand-svg"})
       for (const d of JADE_RELAY_PATHS) svg.append(svgEl("path", {d}))
       box.append(svg)
     } else if (Object.prototype.hasOwnProperty.call(JADE_BRAND_GLYPHS, kind)) {
       const g = JADE_BRAND_GLYPHS[kind]
       const svg = g.fill
-        ? svgEl("svg", {viewBox:"0 0 24 24", width:13.5, height:13.5, fill:g.color, class:"brand-svg"})
-        : svgEl("svg", {viewBox:"0 0 24 24", width:13, height:13, fill:"none", stroke:g.color, "stroke-width":"2", "stroke-linecap":"round", "stroke-linejoin":"round", class:"brand-svg"})
+        ? svgEl("svg", {viewBox:"0 0 24 24", width:size, height:size, fill:g.color, class:"brand-svg"})
+        : svgEl("svg", {viewBox:"0 0 24 24", width:Math.max(10, size-1), height:Math.max(10, size-1), fill:"none", stroke:g.color, "stroke-width":"2", "stroke-linecap":"round", "stroke-linejoin":"round", class:"brand-svg"})
       for (const d of g.paths) svg.append(svgEl("path", {d}))
       box.append(svg)
     } else {
-      const svg = svgEl("svg", {viewBox:"0 0 24 24", width:13, height:13, fill:"currentColor", class:"brand-svg"})
+      const svg = svgEl("svg", {viewBox:"0 0 24 24", width:Math.max(10, size-1), height:Math.max(10, size-1), fill:"currentColor", class:"brand-svg"})
       svg.append(svgEl("path", {d:"M12 2.5 14.8 9.2 21.5 12 14.8 14.8 12 21.5 9.2 14.8 2.5 12 9.2 9.2Z"}))
       box.append(svg)
     }
@@ -402,8 +522,10 @@ function jadeMount(host, refresh, usage, opts={}) {
       --btn-active:rgba(23,19,10,0.12);
       --usage-bg:rgba(23,19,10,0.055);--usage-hover:rgba(23,19,10,0.105);--usage-fg:#2c2924;
       --bar-codex:linear-gradient(90deg,#403c36 0%,#23201c 100%);--bar-ag:linear-gradient(90deg,#3186ff 0%,#2bb673 100%);--bar-dsh:linear-gradient(90deg,#5d79ff 0%,#3c5bfa 100%);--bar-other:#24b45c;
-      --bar-claude:#d97757;--bar-opencode:#5b9bbd;--opencode-inner:#cfcecd;--bar-grok:#2c2924;--bar-cursor:#6b7280;--bar-pi:#4d9f8a;--bar-copilot:#be62bb;--bar-kiro:#9046ff;--bar-muse:#0866ff;--bar-workbuddy:linear-gradient(90deg,#38bdf8 0%,#0284c7 100%);
+      --bar-claude:linear-gradient(90deg,#e08666 0%,#c96442 100%);--bar-opencode:linear-gradient(90deg,#6aa9cb 0%,#4682a4 100%);--opencode-inner:#cfcecd;--bar-grok:#2c2924;--bar-cursor:#6b7280;--bar-pi:#4d9f8a;--bar-copilot:#be62bb;--bar-kiro:#9046ff;--bar-muse:#0866ff;--bar-workbuddy:linear-gradient(90deg,#38bdf8 0%,#0284c7 100%);
+      --icon-cut:#ffffff;
       --bar-deepseek:#4d6bfe;--bar-glm:#2563eb;--bar-minimax:#e11d48;--bar-kimi:#334155;--bar-qwen:#6d28d9;--bar-codebuddy:#0284c7;--bar-qoder:#0f766e;--bar-gemini:#4285f4;--bar-cline:#475569;--bar-amp:#f59e0b;--bar-auggie:#7c3aed;--bar-goose:#0f766e;--bar-devin:#059669;--bar-junie:#16a34a;--bar-openrouter:#6366f1;--bar-siliconflow:#8b5cf6;
+      --relay-0:#0284c7;--relay-1:#0d9488;--relay-2:#4f46e5;--relay-3:#7c3aed;--relay-4:#0891b2;--relay-5:#475569;
       --line-codex:#2c2924;--line-ag:#1d9c87;--line-dsh:#4d6bfe;--line-other:#24b45c;
       --line-claude:#d97757;--line-opencode:#5b9bbd;--line-grok:#2c2924;--line-cursor:#6b7280;--line-pi:#4d9f8a;--line-copilot:#be62bb;--line-kiro:#9046ff;--line-muse:#0866ff;--line-workbuddy:#0ea5e9;
       --line-deepseek:#4d6bfe;--line-glm:#2563eb;--line-minimax:#e11d48;--line-kimi:#334155;--line-qwen:#6d28d9;--line-codebuddy:#0284c7;--line-qoder:#0f766e;--line-gemini:#4285f4;--line-cline:#475569;--line-amp:#f59e0b;--line-auggie:#7c3aed;--line-goose:#0f766e;--line-devin:#059669;--line-junie:#16a34a;--line-openrouter:#6366f1;--line-siliconflow:#8b5cf6;
@@ -430,8 +552,10 @@ function jadeMount(host, refresh, usage, opts={}) {
       --btn-active:rgba(255,255,255,0.16);
       --usage-bg:rgba(255,255,255,0.085);--usage-hover:rgba(255,255,255,0.145);--usage-fg:#f4f3f8;
       --bar-codex:linear-gradient(90deg,#d6d4e0 0%,#f2f1f8 100%);--bar-ag:linear-gradient(90deg,#4da3ff 0%,#3ddc84 100%);--bar-dsh:linear-gradient(90deg,#6c86ff 0%,#8ea2ff 100%);--bar-other:#35d171;
-      --bar-claude:#d97757;--bar-opencode:#5b9bbd;--opencode-inner:#4b4646;--bar-grok:#e4e2ec;--bar-cursor:#9ca3af;--bar-pi:#4d9f8a;--bar-copilot:#be62bb;--bar-kiro:#9046ff;--bar-muse:#0866ff;--bar-workbuddy:linear-gradient(90deg,#0ea5e9 0%,#38bdf8 100%);
+      --bar-claude:linear-gradient(90deg,#e59273 0%,#cf6d4b 100%);--bar-opencode:linear-gradient(90deg,#73b3d6 0%,#4f8db0 100%);--opencode-inner:#4b4646;--bar-grok:#e4e2ec;--bar-cursor:#9ca3af;--bar-pi:#4d9f8a;--bar-copilot:#be62bb;--bar-kiro:#9046ff;--bar-muse:#0866ff;--bar-workbuddy:linear-gradient(90deg,#0ea5e9 0%,#38bdf8 100%);
+      --icon-cut:#19191e;
       --bar-deepseek:#758eff;--bar-glm:#60a5fa;--bar-minimax:#fb7185;--bar-kimi:#cbd5e1;--bar-qwen:#a78bfa;--bar-codebuddy:#38bdf8;--bar-qoder:#2dd4bf;--bar-gemini:#60a5fa;--bar-cline:#cbd5e1;--bar-amp:#fbbf24;--bar-auggie:#a78bfa;--bar-goose:#2dd4bf;--bar-devin:#34d399;--bar-junie:#4ade80;--bar-openrouter:#818cf8;--bar-siliconflow:#a78bfa;
+      --relay-0:#38bdf8;--relay-1:#2dd4bf;--relay-2:#818cf8;--relay-3:#a78bfa;--relay-4:#22d3ee;--relay-5:#94a3b8;
       --line-codex:#e4e2ec;--line-ag:#55d6ae;--line-dsh:#8ea2ff;--line-other:#4fe08a;
       --line-claude:#d97757;--line-opencode:#5b9bbd;--line-grok:#e4e2ec;--line-cursor:#9ca3af;--line-pi:#4d9f8a;--line-copilot:#be62bb;--line-kiro:#9046ff;--line-muse:#0866ff;--line-workbuddy:#0ea5e9;
       --line-deepseek:#758eff;--line-glm:#60a5fa;--line-minimax:#fb7185;--line-kimi:#cbd5e1;--line-qwen:#a78bfa;--line-codebuddy:#38bdf8;--line-qoder:#2dd4bf;--line-gemini:#60a5fa;--line-cline:#cbd5e1;--line-amp:#fbbf24;--line-auggie:#a78bfa;--line-goose:#2dd4bf;--line-devin:#34d399;--line-junie:#4ade80;--line-openrouter:#818cf8;--line-siliconflow:#a78bfa;
@@ -554,11 +678,29 @@ function jadeMount(host, refresh, usage, opts={}) {
       to{opacity:1;transform:translateY(0)}
     }
 
-    .groups{display:grid;grid-template-columns:fit-content(60px) minmax(0,1fr) max-content max-content;gap:2px 7px}
+    .groups{display:grid;grid-template-columns:fit-content(68px) minmax(0,1fr) max-content max-content;gap:2px 7px}
     .groups > *,.group > *{grid-column:1/-1}
     .groups .group,.groups .line{display:grid;grid-template-columns:subgrid}
     .groups .line{column-gap:inherit}
     .groups .group{row-gap:0;column-gap:inherit}
+    .sub-head{
+      grid-column:1/-1;display:flex;align-items:center;gap:5px;min-width:0;
+      height:20px;margin:5px 0 1px;padding:0 2px;
+      font-size:11px;font-weight:600;color:var(--sub);
+    }
+    .sub-head:first-of-type{margin-top:2px}
+    .sub-name{
+      min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+    }
+    .sub-tag{
+      font-size:9.5px;font-weight:500;color:var(--muted);
+      background:var(--usage-bg);padding:1px 5px;border-radius:99px;line-height:1.25;flex:none;
+    }
+    .notice-box{
+      margin:6px 4px 2px;padding:6px 8px;border-radius:8px;
+      background:var(--bar-bg);border:1px solid var(--edge-soft);
+      font-size:10.5px;line-height:1.45;color:var(--muted);overflow-wrap:anywhere;
+    }
     section.group{
       padding:7px 7px;border-radius:8px;
       transition:background 140ms cubic-bezier(0.22,1,0.36,1);
@@ -805,7 +947,8 @@ function jadeMount(host, refresh, usage, opts={}) {
   let open = typeof opts.open === "boolean" ? opts.open : store.get(openKey) === "1"
   let compactBar = false
   let settings = false
-  let extra = "", hours = 24, usageData = null, extraData = null, remaining = store.get("jade.remaining")==="1"
+  const remainingKey = "jade.remaining.v2"
+  let extra = "", hours = 24, usageData = null, extraData = null, remaining = store.get(remainingKey) !== "0"
   const alertedKeys = new Set()
   const histKey = "jade.history.v1."+(opts.scope||"local")
   const lastGoodKey = "jade.lastGood.v1."+(opts.scope||"local")
@@ -872,13 +1015,22 @@ function jadeMount(host, refresh, usage, opts={}) {
   }
   function flip(){
     remaining=!remaining
-    store.set("jade.remaining",remaining?"1":"0")
+    store.set(remainingKey,remaining?"1":"0")
     renderBar()
     details()
   }
   function accessible(r){
     const w=peak(r)
     const note = r.cached ? " · 显示上次成功读数" : stale(r) ? " · 需刷新" : ""
+    if (Array.isArray(r.channels) && r.channels.length) {
+      const chDesc = r.channels.map(ch => {
+        const balItem = ch.items.find(it => jadeIsBalanceItem(it))
+        if (balItem && ch.items.length === 1) return ch.name + (ch.tag ? "(" + ch.tag + ")" : "") + " " + balItem.label
+        const top = Math.max(...ch.items.map(it => it.value))
+        return ch.name + (ch.tag ? "(" + ch.tag + ")" : "") + " " + pct(top)
+      }).join(" · ")
+      return r.name + (r.plan ? " · " + r.plan : "") + " · " + chDesc + note
+    }
     return r.name+(r.plan?" · "+r.plan:"")+(w?" · "+w.fullLabel+" · 已用 "+pct(w.value)+" · 剩余 "+pct(100-w.value)+" · "+countdown(w.reset):" · 暂不可用")+note
   }
   const balanceAmount = w => {
@@ -1098,12 +1250,30 @@ function jadeMount(host, refresh, usage, opts={}) {
       const burnInfo=st&&st.avgDailyBurn>0?"（日均 -"+fmtSimpleNum(st.avgDailyBurn)+"）":""
       return {tone:"",title:"积分池可用",text:first.name+(first.plan?" "+first.plan:"")+" 当前可用余额 "+balanceAmount(first.items[0])+burnInfo+"。"}
     }
+    // Dual-pool awareness for Antigravity (Gemini vs Claude / GPT)
+    let dualPoolHint=""
+    const dualPoolMap = new Map()
+    const effectiveVal = r => {
+      const pctItems = r.items.filter(it => !jadeIsBalanceItem(it))
+      if (!pctItems.length) return r.value
+      if (jadeBrandKind(r.key, r.driver, r.name) === "antigravity" && Array.isArray(r.channels) && r.channels.length > 1) {
+        const poolPeaks = r.channels.map(ch => ({ name: ch.name, peak: Math.max(...ch.items.map(it => it.value)), items: ch.items }))
+        const minPool = poolPeaks.slice().sort((a, b) => a.peak - b.peak)[0]
+        const maxPool = poolPeaks.slice().sort((a, b) => b.peak - a.peak)[0]
+        dualPoolMap.set(r.key, { minPool, maxPool })
+        if (maxPool.peak >= 65 && minPool.peak <= 25 && !dualPoolHint) {
+          dualPoolHint = " " + r.name + " 的 " + minPool.name + " 池当前仅用 " + pct(minPool.peak) + "，可直接切换。"
+        }
+        return minPool.peak
+      }
+      return Math.max(...pctItems.map(it => it.value))
+    }
     const now=Date.now()
     const resetCandidates=[]
     for(const r of pctFresh){
-      if(r.value>=90)continue
+      if(effectiveVal(r)>=90)continue
       for(const w of r.items){
-        if(!Number.isFinite(w.reset)||w.reset<=now)continue
+        if(jadeIsBalanceItem(w)||!Number.isFinite(w.reset)||w.reset<=now)continue
         const remMs=w.reset-now
         const remPct=100-w.value
         if(remMs<=3600000 && remPct>=25){
@@ -1117,20 +1287,33 @@ function jadeMount(host, refresh, usage, opts={}) {
       return {
         tone:"",
         title:"优先用完即将重置的 "+pick.r.name,
-        text:pick.w.fullLabel+" 还剩 "+pct(pick.remPct)+"，"+countdown(pick.w.reset)+"，建议优先消耗避免浪费。",
+        text:pick.w.fullLabel+" 还剩 "+pct(pick.remPct)+"，"+countdown(pick.w.reset)+"，建议优先消耗避免浪费。"+dualPoolHint,
       }
     }
     const scored=pctFresh.map(r=>{
-      const hasAhead=r.items.some(w=>computePace(w,r.key).status==="ahead")
-      return {r,hasAhead,score:r.value+(hasAhead?10:0)}
-    }).sort((a,b)=>a.score-b.score||a.r.value-b.r.value)
+      const eff=effectiveVal(r)
+      const hasAhead=r.items.some(w=>!jadeIsBalanceItem(w)&&computePace(w,r.key).status==="ahead")
+      return {r,eff,hasAhead,score:eff+(hasAhead?10:0)}
+    }).sort((a,b)=>a.score-b.score||a.eff-b.eff)
     const first=scored[0].r,last=pctFresh.slice().sort((a,b)=>b.value-a.value)[0]
-    const w=peak(first)
-    if(pctFresh.every(r=>r.value>=90))return {tone:"hot",title:"建议等待重置",text:"可用来源均已接近上限，暂时没有更宽裕的选择。"}
-    const detail=w?"（"+w.label+"还剩 "+pct(100-w.value)+"）":""
+    if(scored.every(x=>x.eff>=90))return {tone:"hot",title:"建议等待重置",text:"可用来源均已接近上限，暂时没有更宽裕的选择。"}
+    const dual = dualPoolMap.get(first.key)
+    if (dual && dual.maxPool.peak >= 65 && dual.minPool.peak <= 25 && first.key === last.key) {
+      const paceTag = scored[0].hasAhead ? "（偏快）" : ""
+      return {
+        tone: "warn",
+        title: "切换 " + first.name + " · " + dual.minPool.name,
+        text: first.name + " 的 " + dual.maxPool.name + " 池已用 " + pct(dual.maxPool.peak) + paceTag + "，但 " + dual.minPool.name + " 池当前仅用 " + pct(dual.minPool.peak) + "（还剩 " + pct(100 - dual.minPool.peak) + "），可直接切换。",
+      }
+    }
+    const firstPctItems=dual ? dual.minPool.items : first.items.filter(it=>!jadeIsBalanceItem(it))
+    const w=firstPctItems.find(x=>x.value===scored[0].eff)||peak(first)
+    const winLabel = w ? ((dual ? dual.minPool.name + " " : "") + w.label) : ""
+    const detail=w?"（"+winLabel+"还剩 "+pct(100-w.value)+"）":""
     const paceTag=scored[0].hasAhead?"（当前增速偏快）":""
-    const text="按额度优先考虑 "+first.name+detail+paceTag+"，最紧张周期已用 "+pct(first.value)+"。"
-    if(last.value>=70)return {tone:"warn",title:"优先使用 "+first.name,text:last.name+" 已用 "+pct(last.value)+"。"+text}
+    const hintTail = dual && dual.maxPool.peak >= 65 && dual.minPool.peak <= 25 ? "" : dualPoolHint
+    const text="按额度优先考虑 "+first.name+detail+paceTag+"，最宽裕可用比例已用 "+pct(scored[0].eff)+"。"+hintTail
+    if(last.value>=70)return {tone:"warn",title:"优先使用 "+first.name,text:last.name+" 峰值已用 "+pct(last.value)+"。"+text}
     return {tone:"",title:"优先使用 "+first.name,text}
   }
   function advice(){
@@ -1160,7 +1343,7 @@ function jadeMount(host, refresh, usage, opts={}) {
     const captionNode=node(head,"span","trend-caption",merged.hasBg?"后台连续采样":"仅面板打开时采样")
     const hasChart=rows.some(r=>{
       let c=0
-      const keys=r.key==="dsh-go"||r.key==="dsh:opencode"?["dsh:opencode","dsh-go"]:[r.key]
+      const keys=(r.key==="dsh"||r.key==="dsh-go"||r.key==="dsh:opencode")?["dsh","dsh:opencode","dsh-go"]:[r.key]
       for(const [,vals] of samples){if(vals.some(x=>keys.includes(x?.[0])&&Number.isFinite(x[1])))c++}
       return c>=2
     })
@@ -1172,7 +1355,7 @@ function jadeMount(host, refresh, usage, opts={}) {
     }
     for(const r of rows){
       if(isPoolRow(r))continue
-      const keys=r.key==="dsh-go"||r.key==="dsh:opencode"?["dsh:opencode","dsh-go"]:[r.key]
+      const keys=(r.key==="dsh"||r.key==="dsh-go"||r.key==="dsh:opencode")?["dsh","dsh:opencode","dsh-go"]:[r.key]
       const points=[]
       for(const [t,vals] of samples){
         const point=vals.find(x=>keys.includes(x?.[0]))
@@ -1181,8 +1364,9 @@ function jadeMount(host, refresh, usage, opts={}) {
       const div=node(body,"div","series")
       const title=node(div,"div","series-head")
       const name=node(title,"strong","")
-      jadeIcon(name,r.key,r.name,r.driver)
-      node(name,"span","",r.name)
+      jadeIcon(name,r.key,r.name,r.driver,13)
+      const trendTitle = r.key === "dsh" ? "DSH · OpenCode Go" : r.name
+      node(name,"span","",trendTitle)
       node(title,"small","",points.length+" 个样本")
       if(points.length<2){
         node(div,"div","note",points.length?"等待更多采样":"暂无采样，后台运行超过 1 分钟后会出现曲线")
@@ -1221,16 +1405,26 @@ function jadeMount(host, refresh, usage, opts={}) {
       const latest=points.at(-1)[1], peakV=Math.max(...points.map(x=>x[1]))
       node(div,"div","note",bjDate(points[0][0])+" 起 · 峰值 "+pct(peakV)+" · 最新 "+pct(latest))
     }
+    const normSlug = s => String(s || "").toLowerCase().replace(/^dsh:/, "").replace(/[^a-z0-9\u4e00-\u9fff]/g, "").replace(/local$/, "")
+    const chBySlug = new Map()
+    for (const r of rows) {
+      for (const ch of (r.channels || [])) {
+        chBySlug.set(normSlug(ch.id), ch)
+        chBySlug.set(normSlug(ch.name), ch)
+      }
+    }
     for(const [slug,arr] of Object.entries(relayBals)){
       if(!Array.isArray(arr))continue
       const pts=arr.filter(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])&&p[0]>=start).sort((a,b)=>a[0]-b[0])
       if(pts.length<2)continue
-      const pretty=slug.replace(/-local$/i,"").replace(/(^|-)([a-z])/g,(_,sep,ch)=> (sep?" ":"")+ch.toUpperCase()).replace(/^Workbuddy$/i,"WorkBuddy")
+      const matchedCh = chBySlug.get(normSlug(slug))
+      const pretty = matchedCh ? matchedCh.name : slug.replace(/-local$/i,"").replace(/(^|-)([a-z])/g,(_,sep,ch)=> (sep?" ":"")+ch.toUpperCase()).replace(/^Workbuddy$/i,"WorkBuddy")
       const div=node(body,"div","series")
       const title=node(div,"div","series-head")
       const name=node(title,"strong","")
-      jadeIcon(name,"workbuddy:"+slug,pretty,"workbuddy")
-      node(name,"span","",pretty+" 余额走势")
+      const chBrand = matchedCh ? (matchedCh.brand || jadeBrandKind(pretty, pretty, pretty)) : (/workbuddy/i.test(slug) ? "workbuddy" : jadeBrandKind(pretty, pretty, pretty))
+      jadeIcon(name, chBrand, pretty, chBrand, 13)
+      node(name,"span","","DSH · "+pretty+" 余额走势")
       node(title,"small","",pts.length+" 个样本")
       const vals=pts.map(p=>p[1])
       const minV=Math.min(...vals), maxV=Math.max(...vals)
@@ -1239,7 +1433,7 @@ function jadeMount(host, refresh, usage, opts={}) {
       const span=Math.max(1,hi-lo)
       const svg=svgEl("svg",{class:"plot",viewBox:"0 0 240 54",preserveAspectRatio:"none",role:"img","aria-label":pretty+" 余额走势"})
       div.append(svg)
-      const color="var(--line-workbuddy)"
+      const color=chBrand==="relay"?jadeRelayAccent(pretty):lineColor({key:chBrand,driver:chBrand,name:pretty})
       for(const y of [4,26,48])svg.append(svgEl("path",{d:"M0 "+y+"H240",stroke:"var(--edge-soft)","stroke-width":1}))
       const defs=svgEl("defs")
       const gid="jadeR"+agUid+"_"+(++iconCounter)
@@ -1280,7 +1474,7 @@ function jadeMount(host, refresh, usage, opts={}) {
   })
 
   const toneVar = (v, key, driver="", name="") => {
-    if (v == null || v === 0) return "var(--tone-zero)"
+    if (v == null || (!remaining && v === 0)) return "var(--tone-zero)"
     if (v >= 90) return "var(--tone-hot)"
     if (v >= 70) return "var(--tone-warn)"
     const k = jadeBrandKind(key, driver, name)
@@ -1295,13 +1489,14 @@ function jadeMount(host, refresh, usage, opts={}) {
     if (k === "copilot") return "var(--bar-copilot)"
     if (k === "kiro") return "var(--bar-kiro)"
     if (k === "muse") return "var(--bar-muse)"
-    if (k === "workbuddy" || k === "relay") return "var(--bar-workbuddy)"
+    if (k === "workbuddy") return "var(--bar-workbuddy)"
+    if (k === "relay") return jadeRelayAccent(name)
     if (Object.prototype.hasOwnProperty.call(JADE_BRAND_GLYPHS, k)) return JADE_BRAND_GLYPHS[k].color
     return "var(--bar-other)"
   }
   const isRowHidden = r => hidden.includes(r.key) || hidden.includes(r.name) || (!!r.plan && hidden.includes(r.name + " " + r.plan))
   const ringInk = (v, key, driver="", name="") => {
-    if (v == null || v === 0) return "var(--tone-zero)"
+    if (v == null || (!remaining && v === 0)) return "var(--tone-zero)"
     if (v >= 90) return "var(--tone-hot-solid)"
     if (v >= 70) return "var(--tone-warn-solid)"
     const k = jadeBrandKind(key, driver, name)
@@ -1316,7 +1511,8 @@ function jadeMount(host, refresh, usage, opts={}) {
     if (k === "copilot") return "var(--line-copilot)"
     if (k === "kiro") return "var(--line-kiro)"
     if (k === "muse") return "var(--line-muse)"
-    if (k === "workbuddy" || k === "relay") return "var(--line-workbuddy)"
+    if (k === "workbuddy") return "var(--line-workbuddy)"
+    if (k === "relay") return jadeRelayAccent(name)
     if (Object.prototype.hasOwnProperty.call(JADE_BRAND_GLYPHS, k)) return "var(--line-" + k + ")"
     return "var(--line-other)"
   }
@@ -1333,14 +1529,15 @@ function jadeMount(host, refresh, usage, opts={}) {
     if (k === "copilot") return "var(--line-copilot)"
     if (k === "kiro") return "var(--line-kiro)"
     if (k === "muse") return "var(--line-muse)"
-    if (k === "workbuddy" || k === "relay") return "var(--line-workbuddy)"
+    if (k === "workbuddy") return "var(--line-workbuddy)"
+    if (k === "relay") return jadeRelayAccent(r.name)
     if (Object.prototype.hasOwnProperty.call(JADE_BRAND_GLYPHS, k)) return "var(--line-" + k + ")"
     return "var(--line-other)"
   }
   const pct = v => v === null || !Number.isFinite(v) ? "—" : v === 0 ? "0%" : v > 0 && v < 0.1 ? "<0.1%" : Number(v.toFixed(1)) + "%"
   const display = v=>remaining&&v!=null?100-v:v
-  const levelClass = v => v >= 90 ? "hot" : v >= 70 ? "warn" : v === 0 ? "zero" : v == null ? "none" : ""
-  const isZeroPlaceholder = w => !balanceAmount(w) && !cappedRatio(w) && w.value === 0 && !Number.isFinite(w.reset)
+  const levelClass = v => v >= 90 ? "hot" : v >= 70 ? "warn" : (!remaining && v === 0) ? "zero" : v == null ? "none" : ""
+  const isZeroPlaceholder = w => !jadeIsDistinctPoolWindow(w) && !balanceAmount(w) && !cappedRatio(w) && w.value === 0 && !Number.isFinite(w.reset)
   const bjDate = t => new Date(t + 28800000).toISOString().slice(5, 16).replace("T", " ").replace("-", "/")
   const bjTime = t => new Date(t + 28800000).toISOString().slice(11, 16)
   const isNearReset = reset => Number.isFinite(reset) && reset > Date.now() && reset - Date.now() <= 1800000
@@ -1538,10 +1735,7 @@ function jadeMount(host, refresh, usage, opts={}) {
       }
 
       const showPace = extraData?.showPace !== false
-      const relaySlug = isPoolRow(r) ? matchRelaySlug(r) : null
-      const relayStat = relaySlug ? extraData?.history?.relayStats?.[relaySlug] : null
-
-      for (const w of visibleItems) {
+      function renderWindowLine(w, barBrandKey, barDriver, barName, relayStatHint) {
         const line = node(group, "div", "line")
         const bal = balanceAmount(w)
         const cap = cappedRatio(w)
@@ -1553,24 +1747,24 @@ function jadeMount(host, refresh, usage, opts={}) {
           const track = node(line, "div", "track")
           const fill = node(track, "div", "fill nonzero")
           fill.style.setProperty("--level", "100")
-          fill.style.setProperty("--tone", emptyPool ? "var(--tone-hot)" : toneVar(1, r.key, r.driver, r.name))
+          fill.style.setProperty("--tone", emptyPool ? "var(--tone-hot)" : toneVar(1, barBrandKey, barDriver, barName))
           const value = node(line, "button", "val" + (emptyPool ? " hot" : ""), bal)
           value.type = "button"
           value.disabled = true
           value.title = (emptyPool ? "积分池已用尽：" : "积分池可用余额：") + bal
           const stamp = node(line, "span", "stamp" + (burn ? " burn" : ""), burn || (emptyPool ? "已用尽" : "积分池"))
           let avgText = ""
-          if (relayStat && relayStat.avgDailyBurn > 0) {
-            const daysLeft = relayStat.latest > 0 ? relayStat.latest / relayStat.avgDailyBurn : 0
+          if (relayStatHint && relayStatHint.avgDailyBurn > 0) {
+            const daysLeft = relayStatHint.latest > 0 ? relayStatHint.latest / relayStatHint.avgDailyBurn : 0
             const daysStr = daysLeft >= 1 ? "约可用 " + daysLeft.toFixed(daysLeft >= 10 ? 0 : 1) + " 天" : "不足 1 天"
-            avgText = "日均 -" + fmtSimpleNum(relayStat.avgDailyBurn) + " · " + daysStr
+            avgText = "日均 -" + fmtSimpleNum(relayStatHint.avgDailyBurn) + " · " + daysStr
           }
           stamp.title = [burn ? "今日实际消耗：" + burn : (emptyPool ? "当前积分池余额已耗尽" : "当前未设单密钥上限，显示账号池可用积分"), avgText].filter(Boolean).join(" · ")
-          line.title = [r.name + (r.plan ? " · " + r.plan : ""), "可用余额 " + bal, burn || (emptyPool ? "已用尽" : ""), avgText].filter(Boolean).join(" · ")
+          line.title = [r.name + (barName !== r.name ? " · " + barName : ""), "可用余额 " + bal, burn || (emptyPool ? "已用尽" : ""), avgText].filter(Boolean).join(" · ")
           if (showPace && avgText) {
             node(group, "div", "pace-note", avgText)
           }
-          continue
+          return
         }
         const lbl = node(line, "span", "label", cap ? "额度" : w.label)
         lbl.title = cap ? "配额已用比例" : w.fullLabel
@@ -1579,9 +1773,9 @@ function jadeMount(host, refresh, usage, opts={}) {
         const shown=display(w.value)
         const fill = node(track, "div", "fill" + (shown > 0 ? " nonzero" : ""))
         fill.style.setProperty("--level", String(shown))
-        fill.style.setProperty("--tone", toneVar(w.value, r.key, r.driver, r.name))
+        fill.style.setProperty("--tone", toneVar(w.value, barBrandKey, barDriver, barName))
         const paceInfo = showPace ? computePace(w, r.key) : { elapsedPct: null, status: null, etaText: "", canLast: false }
-        const id = JSON.stringify([r.key,w.fullLabel,w.label])
+        const id = JSON.stringify([r.key,barName,w.fullLabel,w.label])
         const prev = levels.get(id)
         levels.set(id,shown)
         if(prev!=null && prev!==shown && !reduced.matches){
@@ -1591,7 +1785,9 @@ function jadeMount(host, refresh, usage, opts={}) {
         value.onclick=flip
         value.title="切换已用和剩余"
 
-        const stamp = node(line, "span", "stamp" + (isNearReset(w.reset) ? " near-reset" : ""), cap && !Number.isFinite(w.reset) ? cap : compactReset(w.reset))
+        const isUnusedPool = !Number.isFinite(w.reset) && w.value === 0 && jadeIsDistinctPoolWindow(w)
+        const stampText = cap && !Number.isFinite(w.reset) ? cap : (isUnusedPool ? "未消耗" : compactReset(w.reset))
+        const stamp = node(line, "span", "stamp" + (isNearReset(w.reset) ? " near-reset" : ""), stampText)
         const paceTipParts = []
         if (showPace && paceInfo.status) {
           paceTipParts.push(paceInfo.status === "ahead" ? "速率偏快" : paceInfo.status === "under" ? "速率宽裕" : "速率均衡")
@@ -1603,6 +1799,9 @@ function jadeMount(host, refresh, usage, opts={}) {
           const full = new Date(w.reset).toLocaleString("zh-CN", {timeZone:"Asia/Shanghai"}) + " 北京时间重置"
           stamp.title = full+" · "+countdown(w.reset)+paceTip
           line.title = w.fullLabel + " · 已用 " + pct(w.value) + " · " + stamp.title
+        } else if (isUnusedPool) {
+          stamp.title = w.fullLabel + " · 已用 0% · 尚未触发周期计时（100% 可用）"
+          line.title = stamp.title
         } else if (cap) {
           stamp.title = "剩余 / 总额：" + cap + paceTip
           line.title = "已用 " + pct(w.value) + " · 剩余/总额 " + cap + paceTip
@@ -1613,6 +1812,50 @@ function jadeMount(host, refresh, usage, opts={}) {
           node(group, "div", "pace-note " + (w.value >= 90 ? "hot" : "ahead"), "偏快 · " + paceInfo.etaText)
         }
       }
+
+      if (Array.isArray(r.channels) && r.channels.length) {
+        for (const ch of r.channels) {
+          const chActive = ch.items.filter(w => !isZeroPlaceholder(w))
+          const chVisible = hideZero && chActive.length > 0 ? chActive : ch.items
+          const sh = node(group, "div", "sub-head")
+          const chBarBrand = ch.brand === "gemini" ? "antigravity" : ch.brand
+          jadeIcon(sh, ch.brand || ch.id, ch.name, ch.brand || ch.id, 12)
+          const sn = node(sh, "span", "sub-name", ch.name)
+          sn.title = ch.name
+          if (ch.tag) node(sh, "span", "sub-tag", ch.tag)
+          const chSlug = ch.items.some(it => !!balanceAmount(it))
+            ? matchRelaySlug({ key: ch.id, plan: ch.name, name: ch.name })
+            : null
+          const chStat = chSlug ? extraData?.history?.relayStats?.[chSlug] : null
+          for (const w of chVisible) {
+            renderWindowLine(w, chBarBrand, chBarBrand, ch.name, chStat)
+          }
+        }
+      } else {
+        const relaySlug = isPoolRow(r) ? matchRelaySlug(r) : null
+        const relayStat = relaySlug ? extraData?.history?.relayStats?.[relaySlug] : null
+        for (const w of visibleItems) {
+          renderWindowLine(w, r.key, r.driver, r.name, relayStat)
+        }
+      }
+    }
+    const noticeLines = []
+    if (Array.isArray(extraData?.notices)) {
+      for (const n of extraData.notices) {
+        const s = String(n || "").trim()
+        if (s && !noticeLines.includes(s)) noticeLines.push(s)
+      }
+    }
+    const hInfo = extraData?.health
+    if (hInfo && Array.isArray(hInfo.staleFallback) && hInfo.staleFallback.length) {
+      noticeLines.push("部分来源瞬断，暂用上次读数：" + hInfo.staleFallback.join("、"))
+    } else if (hInfo && hInfo.stale === true && hInfo.statusAt) {
+      noticeLines.push("本地采集服务读数偏旧（上次 " + bjTime(hInfo.statusAt) + "）")
+    }
+    if (noticeLines.length) {
+      const nb = node(body, "div", "notice-box")
+      nb.textContent = noticeLines.slice(0, 2).join(" · ")
+      nb.title = noticeLines.join("\n")
     }
   }
 
@@ -1646,8 +1889,9 @@ function jadeMount(host, refresh, usage, opts={}) {
         const item = node(itemsWrap, "button", "item")
         item.type = "button"
         item.dataset.index = String(index)
-        const poolVal = isPoolRow(r) ? balanceAmount(r.items[0]) : null
-        const poolEmpty = !!poolVal && r.value >= 100
+        const allBalanceChannels = Array.isArray(r.channels) && r.channels.length > 1 && r.items.length > 0 && r.items.every(jadeIsBalanceItem)
+        const poolVal = isPoolRow(r) ? balanceAmount(r.items[0]) : (allBalanceChannels ? r.channels.length + " 源" : null)
+        const poolEmpty = !allBalanceChannels && !!poolVal && r.value >= 100
         const top = node(item, "span", "item-top")
         const gauge = node(top,"span","gauge"+((!poolVal && r.value>=90) || poolEmpty?" alert":""))
         gauge.style.setProperty("--progress",(poolVal?100:(display(r.value)||0))+"%")
@@ -1700,28 +1944,30 @@ function jadeMount(host, refresh, usage, opts={}) {
   syncOpen()
   return {
     update(p, s, u, ex) {
-      if (u !== undefined) usageData = u
-      if (ex !== undefined) {
-        extraData = ex || null
-        if (extraData && typeof extraData.hideZero === "boolean") {
-          hideZero = extraData.hideZero
-          store.set(hideZeroKey, hideZero ? "1" : "0")
+      try {
+        if (u !== undefined) usageData = u
+        if (ex !== undefined) {
+          extraData = ex || null
+          if (extraData && typeof extraData.hideZero === "boolean") {
+            hideZero = extraData.hideZero
+            store.set(hideZeroKey, hideZero ? "1" : "0")
+          }
+          if (extraData && typeof extraData.compactBar === "boolean") {
+            compactBar = extraData.compactBar
+          }
+          if (extraData && Array.isArray(extraData.hidden)) {
+            hidden = extraData.hidden.map(x => jadeDisplayName("", x))
+            store.set(hiddenKey, JSON.stringify(hidden))
+          }
         }
-        if (extraData && typeof extraData.compactBar === "boolean") {
-          compactBar = extraData.compactBar
-        }
-        if (extraData && Array.isArray(extraData.hidden)) {
-          hidden = extraData.hidden.map(x => jadeDisplayName("", x))
-          store.set(hiddenKey, JSON.stringify(hidden))
-        }
-      }
-      const fresh = jadeRows(p, s)
-      rows = restoreRows(fresh, rememberRows(fresh))
-      sample()
-      if (selected >= rows.length) selected = -1
-      renderBar()
-      if (open && !settings) details()
-      syncTheme()
+        const fresh = jadeRows(Array.isArray(p) ? p : [], Array.isArray(s) ? s : [])
+        rows = restoreRows(fresh, rememberRows(fresh))
+        sample()
+        if (selected >= rows.length) selected = -1
+        renderBar()
+        if (open && !settings) details()
+        syncTheme()
+      } catch {}
     },
     setOpen,
     dispose() {

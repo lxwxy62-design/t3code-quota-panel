@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.4.0 - 2026-12-29
+
+- **以 Agent 为载体与顶层图标（`官方` / `订阅` / `中转` 标签体系）**：
+  - 顶栏仅保留真实接入的 Agent（本机 `Codex | Antigravity | DSH` 恰好 **3 列单排**齐平），不再把 `WorkBuddy` 等渠道拆成假 Agent 卡片。
+  - 直连订阅统一标注 `官方`（如 `Codex  官方 · Pro 200`、`Antigravity  官方`、`Claude  官方`）。
+  - `DSH` 使用 DeepSeek 鲸鱼载体图标，展开后按渠道对齐官方图标与来源标签：`OpenCode Go`（`订阅`，OpenCode 官方方块图标）、`WorkBuddy`（`中转`，WorkBuddy 官方橙球天线机器人图标）、其他外部中转（默认 `中转`，支持 `kind: "subscription"` 标 `订阅`）。
+- **默认显示「剩余」比例**：首次打开默认展示剩余额度（`remaining` 为主，可一键切回「已用」，预警色仍按已用比例计算；`0%` 已用显示为满格 `100%` 剩余与品牌色）。
+- **多中转四级自适应命名与防撞去重**：
+  - 自定义 `label` / `displayName` 原样保留（不再被品牌嗅探覆盖或吞掉后缀，如 `"星火 DeepSeek 中转"`、`"OpenRouter 备用"`）；通用 ID（如 `relay-1`、`oneapi`）自动从域名提取可读名称（如 `Foxcode`、`Duck Api`、`本地:7865`）；重名自动追加域名或序号消歧。
+  - 超长中转名自动单行省略并保留完整悬停提示，标签永不挤压截断；未知中转按名称哈希分配 6 色低饱和区分色；纯余额多渠道顶栏显示 `N 源`。
+- **打通 Antigravity 的 Claude / GPT 双池与全 Agent 窗口对齐**：
+  - 修复 `all_quota_source.py` 过滤 `pct > 0` 与前端 `hideZero` 误藏问题：Antigravity 展开后自动拆为 **`Gemini`** 与 **`Claude / GPT`** 两个带官方图标的子池（各显 `5 小时` / `每周`，0% 未触发计时显示 `未消耗`，切剩余显示 `100%`）。
+  - 完整对齐 Claude Code 分模型周限（`Sonnet 周`、`Opus 周`、`Haiku 周`、`月度额度`）、Codex `individual` 过滤、Cursor `总额/自动/第三方`、Muse `5 小时/每周` 及原生 OpenCode 与 DSH OpenCode Go 交叉去重。
+  - 「分析」建议升级为双池感知：当 Gemini 池偏高而 Claude / GPT 池空闲时自动提示直接切换；走势页统一升级为 `DSH · OpenCode Go` 与 `DSH · <渠道名> 余额走势`（匹配真实渠道图标与区分色）。
+- **全链路稳定性封装**：
+  - `all_quota_source.py`：原子临时文件 + Windows 3 次重试写盘、`_safe_read_json` 抗损坏、自动寻址 T3X / 原版 CLI、超时 18s + 重试 1 次、同时合并 DSH `desktop` + `acp` 配置并支持可选 `carrier` 字段、并发采集各中转、瞬断 30 分钟每源兜底并在 `status.json` 透明记录 `staleFallback`。
+  - `t3x-server.mjs`：扩展全原生驱动映射、内存 last-good 防闪空、新增零凭据只读 `health` RPC。
+  - 前端 `t3x-web.js` / `quota.js`：异常隔离 `try/catch` 防崩溃、展开态 `notices` / 采集健康微提示（收起态零噪音）。
+  - `quota_cli.py`：兼容 T3X CLI 自动探测与中转余额摘要。
+
 ## 0.3.3 - 2026-12-29
 
 - 顶部摘要栏统一采用最多 3 列并列排布（`Math.min(3, visible.length)`）：4 个来源时由 2×2 改为 **3+1 并列**（第 1 行 3 张并列、第 2 行左对齐），与 3 源保持同一紧凑节奏。

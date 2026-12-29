@@ -2,14 +2,14 @@
   "id": "t3-quota-panel",
   "apiVersion": 11,
   "name": "T3 额度面板",
-  "version": "0.3.3",
-  "description": "极简锁定在 T3 右侧会话详情卡最底部：修复 HTTP 镜像重复卡片与 DSH 开关联动，合并「趋势 + 建议」为单个「分析」按钮，微渐变进度条与高光卡片精修，并支持可选紧凑收起胶囊模式。",
+  "version": "0.4.0",
+  "description": "以接入的 Agent 为载体（直连标「官方」，DSH 下聚合「OpenCode Go 订阅 / WorkBuddy 与多中转」），打通 Antigravity 双池与多中转四级自适应命名去重，完成全链路稳定性封装（原子重试写盘、瞬断兜底、双配置合并、并发采集、只读健康 RPC）。",
   "author": "lxwxy62-design",
   "repository": "https://github.com/lxwxy62-design/t3code-quota-panel",
   "locales": {
     "en": {
       "name": "T3 Quota Panel",
-      "description": "Minimal quota card locked to the bottom of the right thread details card: deduplicates HTTP mirror accounts, separates DSH relay toggles, merges Trends & Advice into one Analysis button, refines subtle card highlights & micro-gradient bars, and adds optional compact pill mode."
+      "description": "Agent-as-carrier quota card locked to the bottom of the right thread details card: '官方 / 订阅 / 中转' tags, 4-tier multi-relay adaptive naming & disambiguation, Antigravity Gemini + Claude/GPT dual pools, and full-stack stability hardening."
     }
   },
   "permissions": ["ui", "agent", "server"],

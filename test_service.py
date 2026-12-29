@@ -20,8 +20,7 @@ class Service(unittest.TestCase):
             ctx=patch.object(module,"ROOT",Path(d.name))
             ctx.start()
             self.addCleanup(ctx.stop)
-        q._last_signature=None
-        q._idle=0
+        q._reset_runtime_state()
 
     def test_numeric(self):
         for bad in (None,False,"",float("nan"),float("inf"),-1):
@@ -222,6 +221,128 @@ class Service(unittest.TestCase):
                 finally:
                     srv.shutdown()
                     srv.server_close()
+
+    def test_antigravity_3p_zero_preserved(self):
+        doc = {
+            "accounts": [{
+                "driver": "antigravity",
+                "limits": {
+                    "checkedAt": "2026-12-29T13:58:00Z",
+                    "windows": [
+                        {"id": "gemini-5h", "kind": "session", "label": "Session", "usedPercent": 31.2, "windowDurationMins": 300, "resetsAt": "2026-12-29T15:32:07Z"},
+                        {"id": "gemini-weekly", "kind": "weekly", "label": "Weekly", "usedPercent": 7.9, "windowDurationMins": 10080, "resetsAt": "2027-01-05T10:32:07Z"},
+                        {"id": "3p-5h", "kind": "session", "label": "Claude and GPT session", "usedPercent": 0, "windowDurationMins": 300, "resetsAt": None},
+                        {"id": "3p-weekly", "kind": "weekly", "label": "Claude and GPT weekly", "usedPercent": 0, "windowDurationMins": 10080, "resetsAt": None},
+                    ],
+                },
+            }]
+        }
+        with patch.object(q.subprocess, "run", return_value=q.subprocess.CompletedProcess([], 0, json.dumps(doc))):
+            ag, cx, status = q._fetch_t3_limits()
+        self.assertEqual(status, "ok")
+        self.assertEqual(cx, [])
+        ids = [w["id"] for w in ag]
+        self.assertEqual(ids, ["agy_5h", "agy_weekly", "agy_3p_5h", "agy_3p_weekly"])
+        payload = q._build_payload(None, ag, cx, [])
+        cx_view = next(a for a in payload["accounts"] if a["id"] == "dsh-agy")
+        self.assertIn("dsh_agy_3p_5h", [w["id"] for w in cx_view["windows"]])
+        self.assertIn("dsh_agy_3p_weekly", [w["id"] for w in cx_view["windows"]])
+
+    def test_transient_stale_fallback_and_atomic_io(self):
+        # Corrupted samples.json must never crash _safe_read_json / history
+        (q.ROOT / "samples.json").write_text("{corrupt", encoding="utf-8")
+        self.assertEqual(q._safe_read_json(q.ROOT / "samples.json", []), [])
+        with patch.object(q, "_fetch_t3_limits", return_value=([q._make_window("agy_5h", "session", "5 小时", 20)], [q._make_window("codex_primary", "weekly", "每周", 12)], "ok")), \
+             patch.object(q, "_fetch_dsh_relays", return_value=([], "none")):
+            q._refresh_once(lambda: {"usage": {"weekly": {"used": 5}}})
+        self.assertEqual(cli.read("status.json", {})["result"], "ok")
+        # Transient DSH 429 & T3 timeout should keep serving last-good within TTL and record staleFallback
+        with patch.object(q, "_fetch_t3_limits", return_value=([], [], "t3_err:TimeoutExpired")), \
+             patch.object(q, "_fetch_dsh_relays", return_value=([], "none")):
+            q._refresh_once(lambda: {"error": "HTTP 429"})
+        st = cli.read("status.json", {})
+        self.assertIn("dsh-go", st.get("staleFallback", []))
+        self.assertIn("antigravity", st.get("staleFallback", []))
+        self.assertIn("codex", st.get("staleFallback", []))
+        payload = json.loads(q._cached_body.decode("utf-8"))
+        self.assertTrue(payload["accounts"])
+
+    def test_multi_profile_relay_merge_and_concurrent_fetch(self):
+        fake_home = q.ROOT / "home"
+        desk_dir = fake_home / ".dsh" / "profiles" / "desktop"
+        acp_dir = fake_home / ".dsh" / "profiles" / "acp"
+        desk_dir.mkdir(parents=True)
+        acp_dir.mkdir(parents=True)
+        (desk_dir / "cordis.patch.yml").write_text(
+            "providers:\n  alpha:\n    baseURL: https://alpha.example.com/v1\n    apiKeyEnv: K_ALPHA\n  shared:\n    baseURL: https://desk.example.com/v1\n    apiKeyEnv: K_SHARED\n",
+            encoding="utf-8",
+        )
+        (acp_dir / "cordis.patch.yml").write_text(
+            "providers:\n  shared:\n    baseURL: https://acp.example.com/v1\n    apiKeyEnv: K_SHARED\n",
+            encoding="utf-8",
+        )
+        (q.ROOT / "relays.json").write_text(json.dumps([
+            {"id": "or", "label": "OpenRouter", "baseURL": "https://openrouter.ai/api/v1", "apiKeyEnv": "K_OR", "carrier": "claude"}
+        ]), encoding="utf-8")
+        with patch.object(q.Path, "home", return_value=fake_home), \
+             patch.object(q, "_resolve_env_value", return_value="tok_test"):
+            merged = {r["slug"]: r for r in q._discover_dsh_relays()}
+            self.assertEqual(set(merged.keys()), {"alpha", "shared", "or"})
+            self.assertEqual(merged["shared"]["root_url"], "https://acp.example.com")
+            self.assertEqual(merged["or"]["carrier"], "claude")
+            # Simulate one relay failing while two succeed concurrently
+            def fake_one(_opener, cfg):
+                if cfg["slug"] == "alpha":
+                    return None
+                return {"slug": cfg["slug"], "label": cfg["label"], "carrier": cfg["carrier"], "windows": [q._make_window("w", "other", "余额 10", 0)], "balance_num": 10.0, "unit": ""}
+            with patch.object(q, "_fetch_relay_one", side_effect=fake_one):
+                res, status = q._fetch_dsh_relays()
+        self.assertEqual(status, "partial")
+        self.assertEqual({r["slug"] for r in res}, {"shared", "or"})
+        built = q._build_payload(None, [], [], res)
+        by_id = {a["id"]: a for a in built["accounts"]}
+        self.assertEqual(by_id["dsh-relay-shared"]["label"], "DSH · Shared")
+        self.assertEqual(by_id["dsh-relay-shared"]["plan"], "中转")
+        self.assertEqual(by_id["relay-claude-or"]["label"], "Claude · OpenRouter")
+
+    def test_multi_relay_adaptive_naming_and_disambiguation(self):
+        fake_home = q.ROOT / "home_naming"
+        desk_dir = fake_home / ".dsh" / "profiles" / "desktop"
+        desk_dir.mkdir(parents=True)
+        (desk_dir / "cordis.patch.yml").write_text(
+            "providers:\n"
+            "  workbuddy-local:\n    baseURL: http://127.0.0.1:7864/v1\n    apiKeyEnv: K\n"
+            "  relay-1:\n    baseURL: https://api.foxcode.cc/v1\n    apiKeyEnv: K\n"
+            "  oneapi:\n    baseURL: https://one.duck-api.org/v1\n    apiKeyEnv: K\n"
+            "  relay-2:\n    baseURL: http://127.0.0.1:7865/v1\n    apiKeyEnv: K\n",
+            encoding="utf-8",
+        )
+        (q.ROOT / "relays.json").write_text(json.dumps([
+            {"id": "xinghuo", "label": "星火 DeepSeek 中转", "baseURL": "https://xh.example.com/v1", "apiKeyEnv": "K"},
+            {"id": "or-bak", "label": "OpenRouter 备用", "baseURL": "https://openrouter.ai/api/v1", "apiKeyEnv": "K"},
+            {"id": "sub-a", "label": "MyPlan", "baseURL": "https://a.example.com/v1", "apiKeyEnv": "K", "kind": "subscription"},
+            {"id": "dup-1", "label": "OneAPI", "baseURL": "https://api.alpha-net.cc/v1", "apiKeyEnv": "K"},
+            {"id": "dup-2", "label": "OneAPI", "baseURL": "https://api.beta-net.cc/v1", "apiKeyEnv": "K"},
+        ]), encoding="utf-8")
+        with patch.object(q.Path, "home", return_value=fake_home), \
+             patch.object(q, "_resolve_env_value", return_value="tok_test"):
+            discovered = {r["slug"]: r for r in q._discover_dsh_relays()}
+        self.assertEqual(discovered["workbuddy-local"]["label"], "WorkBuddy")
+        self.assertEqual(discovered["workbuddy-local"]["tag"], "中转")
+        self.assertEqual(discovered["relay-1"]["label"], "Foxcode")
+        self.assertEqual(discovered["oneapi"]["label"], "Duck Api")
+        self.assertEqual(discovered["relay-2"]["label"], "本地:7865")
+        self.assertEqual(discovered["xinghuo"]["label"], "星火 DeepSeek 中转")
+        self.assertEqual(discovered["or-bak"]["label"], "OpenRouter 备用")
+        self.assertEqual(discovered["sub-a"]["tag"], "订阅")
+        labels = [r["label"].lower() for r in discovered.values()]
+        self.assertEqual(len(labels), len(set(labels)), labels)
+        self.assertNotIn("dup-1", [r["label"] for r in discovered.values()])
+        self.assertIn("alpha net", discovered["dup-1"]["label"].lower())
+        self.assertIn("beta net", discovered["dup-2"]["label"].lower())
+        built = q._build_payload(None, [], [], [{**r, "windows": [q._make_window("w", "other", "余额 10", 0)]} for r in discovered.values()])
+        raw_out = json.dumps(built, ensure_ascii=False)
+        self.assertNotIn("\u53cd\u4ee3", raw_out)
 
     def test_version(self):
         with self.assertRaises(RuntimeError):
