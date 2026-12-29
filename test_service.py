@@ -35,7 +35,8 @@ class Service(unittest.TestCase):
     def test_cache_and_backoff(self):
         def source():
             return dict(usage={"weekly":{"used":0}})
-        with patch.object(q,"_fetch_t3_limits",return_value=([],[],"ok")):
+        with patch.object(q,"_fetch_t3_limits",return_value=([],[],"ok")), \
+             patch.object(q,"_fetch_dsh_relays",return_value=([],"none")):
             for _ in range(6):q._refresh_once(source)
             self.assertEqual(q._delay,300)
             self.assertEqual(json.loads(q._cached_body)["accounts"][0]["windows"][0]["usedPercent"],0)
@@ -48,6 +49,20 @@ class Service(unittest.TestCase):
             self.assertIn("missing_quota_py",report["detail"])
             self.assertLessEqual(q._delay,30)
         self.assertEqual(cli.read("status.json",{})["sources"],[])
+
+    def test_relay_balance_and_safety(self):
+        pool_wins=q._parse_relay_balance("workbuddy-local","WorkBuddy",{"code":True,"data":{"total_granted":5054.0,"total_used":0.0,"total_available":5054.0,"pool_available":True}})
+        self.assertEqual(pool_wins[0]["label"],"余额 5054")
+        self.assertEqual(pool_wins[0]["usedPercent"],0.0)
+        cap_wins=q._parse_relay_balance("oneapi","OneAPI",{"code":True,"data":{"total_granted":100,"total_used":35,"total_available":65}})
+        self.assertEqual(cap_wins[0]["label"],"额度 65/100")
+        self.assertEqual(cap_wins[0]["usedPercent"],35.0)
+        self.assertTrue(q._is_safe_relay_url("http://127.0.0.1:7864/v1"))
+        self.assertTrue(q._is_safe_relay_url("https://api.example.com/v1"))
+        self.assertFalse(q._is_safe_relay_url("http://evil.example.com/v1"))
+        payload=q._build_payload(None,[],[],[{"slug":"workbuddy-local","label":"WorkBuddy","windows":pool_wins}])
+        self.assertEqual(payload["accounts"][0]["id"],"dsh-relay-workbuddy-local")
+        self.assertEqual(payload["accounts"][0]["label"],"DSH · WorkBuddy")
 
     def test_dsh_failure_detail(self):
         wins,status=q._fetch_dsh_windows(lambda:{"error":"查询过于频繁，HTTP 429","attempts":3})

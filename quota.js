@@ -147,6 +147,14 @@ function jadeRows(providers=[], sources=[]) {
       if (l) add(s.id+":"+a.id, a.displayName || s.label, l.unavailable ? [] : l.windows, l.checkedAt, a.plan, s.label, a.displayName, "")
     }
     for (const a of s.quotaAccounts||[]) {
+      const aid = String(a.id || "")
+      if (aid.startsWith("dsh-relay-")) {
+        const rawLbl = String(a.label || "").replace(/^dsh\s*[·|:/\\-]?\s*/i, "").trim()
+        const relayName = /^workbuddy\b/i.test(rawLbl) ? "WorkBuddy" : (rawLbl || aid.slice(10))
+        const slug = relayName.toLowerCase()
+        add("dsh:" + slug, "DSH", s.error ? [] : a.windows, s.checkedAt, relayName, "", "", "dsh")
+        continue
+      }
       const mirror = s.id === "dsh-go"
         ? ({"ag-codex":"codex","dsh-codex":"codex","cx-agy":"antigravity","dsh-agy":"antigravity","ag-dsh-go":"dsh-go","cx-dsh-go":"dsh-go","dsh-go":"dsh-go"})[a.id]
         : null
@@ -738,10 +746,22 @@ function jadeMount(host, refresh, usage, opts={}) {
     const note = r.cached ? " · 显示上次成功读数" : stale(r) ? " · 需刷新" : ""
     return r.name+(r.plan?" · "+r.plan:"")+(w?" · "+w.fullLabel+" · 已用 "+pct(w.value)+" · 剩余 "+pct(100-w.value)+" · "+countdown(w.reset):" · 暂不可用")+note
   }
+  const balanceAmount = w => {
+    const m = /^余额\s+(.+)$/.exec(String(w?.label || ""))
+    return m && w.value === 0 && !Number.isFinite(w.reset) ? m[1] : null
+  }
+  const cappedRatio = w => {
+    const m = /^额度\s+(.+)$/.exec(String(w?.label || ""))
+    return m ? m[1] : null
+  }
+  const isPoolRow = r => r.items.length === 1 && !!balanceAmount(r.items[0])
   function adviceData(){
-    const fresh=rows.filter(r=>r.items.length&&!stale(r)).sort((a,b)=>a.value-b.value)
+    const allFresh=rows.filter(r=>r.items.length&&!stale(r))
+    const pctFresh=allFresh.filter(r=>!isPoolRow(r)).sort((a,b)=>a.value-b.value)
+    const fresh=pctFresh.length?pctFresh:allFresh.sort((a,b)=>a.value-b.value)
     if(!fresh.length)return {tone:"",title:"暂无新鲜数据",text:"数据缺失、过期或正在刷新，请稍后再查看调度建议。"}
     const first=fresh[0],last=fresh.at(-1)
+    if(isPoolRow(first))return {tone:"",title:"积分池可用",text:first.name+(first.plan?" "+first.plan:"")+" 当前可用余额 "+balanceAmount(first.items[0])+"。"}
     const w=peak(first)
     if(first.value>=90)return {tone:"hot",title:"建议等待重置",text:"可用来源均已接近上限，暂时没有更宽裕的选择。"}
     const detail=w?"（"+w.label+"还剩 "+pct(100-w.value)+"）":""
@@ -873,7 +893,7 @@ function jadeMount(host, refresh, usage, opts={}) {
   const pct = v => v === null || !Number.isFinite(v) ? "—" : v === 0 ? "0%" : v > 0 && v < 0.1 ? "<0.1%" : Number(v.toFixed(1)) + "%"
   const display = v=>remaining&&v!=null?100-v:v
   const levelClass = v => v >= 90 ? "hot" : v >= 70 ? "warn" : v === 0 ? "zero" : v == null ? "none" : ""
-  const isZeroPlaceholder = w => w.value === 0 && !Number.isFinite(w.reset)
+  const isZeroPlaceholder = w => !balanceAmount(w) && !cappedRatio(w) && w.value === 0 && !Number.isFinite(w.reset)
   const bjDate = t => new Date(t + 28800000).toISOString().slice(5, 16).replace("T", " ").replace("-", "/")
   const bjTime = t => new Date(t + 28800000).toISOString().slice(11, 16)
   function compactReset(reset) {
@@ -1062,8 +1082,26 @@ function jadeMount(host, refresh, usage, opts={}) {
 
       for (const w of visibleItems) {
         const line = node(group, "div", "line")
-        const lbl = node(line, "span", "label", w.label)
-        lbl.title = w.fullLabel
+        const bal = balanceAmount(w)
+        const cap = cappedRatio(w)
+        if (bal) {
+          const lbl = node(line, "span", "label", "余额")
+          lbl.title = "积分池可用余额"
+          const track = node(line, "div", "track")
+          const fill = node(track, "div", "fill nonzero")
+          fill.style.setProperty("--level", "100")
+          fill.style.setProperty("--tone", toneVar(1, r.key, r.driver, r.name))
+          const value = node(line, "button", "val", bal)
+          value.type = "button"
+          value.disabled = true
+          value.title = "积分池可用余额：" + bal
+          const stamp = node(line, "span", "stamp", "积分池")
+          stamp.title = "当前未设单密钥上限，显示账号池可用积分"
+          line.title = r.name + (r.plan ? " · " + r.plan : "") + " · 可用余额 " + bal
+          continue
+        }
+        const lbl = node(line, "span", "label", cap ? "额度" : w.label)
+        lbl.title = cap ? "配额已用比例" : w.fullLabel
         const cls = levelClass(w.value)
         const track = node(line, "div", "track")
         const shown=display(w.value)
@@ -1080,11 +1118,14 @@ function jadeMount(host, refresh, usage, opts={}) {
         value.onclick=flip
         value.title="切换已用和剩余"
 
-        const stamp = node(line, "span", "stamp", compactReset(w.reset))
+        const stamp = node(line, "span", "stamp", cap && !Number.isFinite(w.reset) ? cap : compactReset(w.reset))
         if (Number.isFinite(w.reset)) {
           const full = new Date(w.reset).toLocaleString("zh-CN", {timeZone:"Asia/Shanghai"}) + " 北京时间重置"
           stamp.title = full+" · "+countdown(w.reset)
           line.title = w.fullLabel + " · 已用 " + pct(w.value) + " · " + stamp.title
+        } else if (cap) {
+          stamp.title = "剩余 / 总额：" + cap
+          line.title = "已用 " + pct(w.value) + " · 剩余/总额 " + cap
         } else {
           line.title = w.fullLabel + " · 已用 " + pct(w.value)
         }
@@ -1103,29 +1144,33 @@ function jadeMount(host, refresh, usage, opts={}) {
     if (visible.length) {
       bar.classList.remove("empty")
       bar.style.setProperty("--cols", String(Math.min(3,visible.length)))
+      const nameCounts = new Map()
+      for (const [, r] of visible) nameCounts.set(r.name, (nameCounts.get(r.name) || 0) + 1)
       for (const [index, r] of visible) {
         const item = node(bar, "button", "item")
         item.type = "button"
         item.dataset.index = String(index)
+        const poolVal = isPoolRow(r) ? balanceAmount(r.items[0]) : null
         const top = node(item, "span", "item-top")
-        const gauge = node(top,"span","gauge"+(r.value>=90?" alert":""))
-        gauge.style.setProperty("--progress",(display(r.value)||0)+"%")
-        gauge.style.setProperty("--ink",jadeBrandKind(r.key,r.driver,r.name)==="antigravity" && r.value<70?"var(--line-ag)":toneVar(r.value,r.key,r.driver,r.name))
+        const gauge = node(top,"span","gauge"+(!poolVal && r.value>=90?" alert":""))
+        gauge.style.setProperty("--progress",(poolVal?100:(display(r.value)||0))+"%")
+        gauge.style.setProperty("--ink",jadeBrandKind(r.key,r.driver,r.name)==="antigravity" && r.value<70?"var(--line-ag)":toneVar(poolVal?1:r.value,r.key,r.driver,r.name))
         jadeIcon(gauge, r.key, r.name, r.driver)
-        const cls = levelClass(r.value)
-        const text=pct(display(r.value))
+        const cls = poolVal ? "" : levelClass(r.value)
+        const text = poolVal || pct(display(r.value))
         const number=node(top, "span", "pct" + (cls ? " " + cls : "") + (text.length>4?" wide":""),text)
         const oldValue=previousPercent.get(r.key)
         previousPercent.set(r.key,r.value)
-        if(oldValue!=null && r.value!=null && oldValue!==r.value && !reduced.matches){
+        if(!poolVal && oldValue!=null && r.value!=null && oldValue!==r.value && !reduced.matches){
           number.animate([{opacity:.55,transform:"translateY(2px)"},{opacity:1,transform:"translateY(0)"}],{duration:220,easing:"ease-out"})
         }
-        node(item, "span", "name", r.name)
+        const tileName = (nameCounts.get(r.name) || 0) > 1 && r.plan ? r.plan : r.name
+        node(item, "span", "name", tileName)
         const mini=node(item,"span","mini-bar")
-        const fill=node(mini,"span","mini-fill"+(display(r.value)>0?" nonzero":""))
-        fill.style.setProperty("--level",String(display(r.value)||0))
-        fill.style.setProperty("--tone",toneVar(r.value,r.key,r.driver,r.name))
-        item.title = accessible(r)
+        const fill=node(mini,"span","mini-fill"+((poolVal || display(r.value)>0)?" nonzero":""))
+        fill.style.setProperty("--level",String(poolVal?100:(display(r.value)||0)))
+        fill.style.setProperty("--tone",toneVar(poolVal?1:r.value,r.key,r.driver,r.name))
+        item.title = poolVal ? (r.name + (r.plan ? " · " + r.plan : "") + " · 余额 " + poolVal) : accessible(r)
         item.setAttribute("aria-label",item.title)
         item.onclick = () => {
           if (open && selected === index && !settings) {

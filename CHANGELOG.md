@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.7 - 2026-12-29
+
+- 本地采集服务 `all_quota_source.py` 新增动态中转发现：自动读取 DSH `acp` / `desktop` 配置中的 `WorkBuddy` 及兼容 `/api/usage/token/` 的 OneAPI/NewAPI 中转（仅允许 HTTPS 或本机回环 HTTP、禁止重定向、不打印凭据）。
+- 前端支持积分池余额（`余额 5054` / `积分池`）与配额上限（`额度 65/100`）双模式展示；顶部多个 DSH 中转并存时自动区分 `OpenCode` / `WorkBuddy` 等标签；调度建议自动避免把纯积分池与百分比周期混排。
+- 修复 T3X `host/limits.js` 拼接多组 DSH 来源（如 `DSH · OpenCode Go · DSH · WorkBuddy`）时的副标提取；补充 `test_service.py` 中转解析与 URL 安全单测并同步中英文 README。
+
 ## 0.2.6 - 2026-12-29
 
 - 修复 Antigravity 等 5 小时滚动窗口在 T3X 下显示「短期」的问题，统一映射为「5 小时」（支持 `session` / `5h` / `five_hour` / `rolling` / `daily` / `weekly` / `seven_day` / `monthly` 及 Cursor 专用窗口）。

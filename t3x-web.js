@@ -41,18 +41,30 @@ return (function () {
     if (tail === "antigravity") return { key: "antigravity", driver: "antigravity", name: "Antigravity", relay: "" };
 
     if (parts.some((p) => /^dsh\b/i.test(p))) {
-      const seenRelay = new Set();
-      const relaySegs = [];
-      for (const p of parts) {
-        const cleaned = p.replace(/^dsh\s*[·|:/\\-]?\s*/i, "").trim();
-        if (!cleaned || /^dsh$/i.test(cleaned) || /^go$/i.test(cleaned)) continue;
-        const norm = normalizeRelayToken(cleaned);
-        if (!norm || /^go$/i.test(norm)) continue;
-        const lk = norm.toLowerCase();
-        if (seenRelay.has(lk)) continue;
-        seenRelay.add(lk);
-        relaySegs.push(norm);
+      let lastDshIdx = -1;
+      for (let i = parts.length - 1; i >= 0; i--) {
+        if (/^dsh\b/i.test(parts[i])) {
+          lastDshIdx = i;
+          break;
+        }
       }
+      const extractRelays = (list) => {
+        const seenRelay = new Set();
+        const out = [];
+        for (const p of list) {
+          const cleaned = p.replace(/^dsh\s*[·|:/\\-]?\s*/i, "").trim();
+          if (!cleaned || /^dsh$/i.test(cleaned) || /^go$/i.test(cleaned)) continue;
+          const norm = normalizeRelayToken(cleaned);
+          if (!norm || /^go$/i.test(norm)) continue;
+          const lk = norm.toLowerCase();
+          if (seenRelay.has(lk)) continue;
+          seenRelay.add(lk);
+          out.push(norm);
+        }
+        return out;
+      };
+      const tailRelays = lastDshIdx >= 0 ? extractRelays(parts.slice(lastDshIdx)) : [];
+      const relaySegs = tailRelays.length ? tailRelays : extractRelays(parts);
       const relay = relaySegs.join(" · ");
       return { key: "dsh:" + (relay ? relay.toLowerCase() : "default"), driver: "dsh", name: "DSH", relay };
     }

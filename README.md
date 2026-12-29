@@ -2,7 +2,7 @@
 
 简体中文 | [English](README.en.md)
 
-一个嵌在 [T3 Code](https://t3.codes) 会话详情卡里的紧凑额度面板：不用离开侧栏就能看到 **Codex**、**Antigravity**、**OpenCode Go** 的已用/剩余额度、重置倒计时、真实采样趋势和额度调度建议。
+一个嵌在 [T3 Code](https://t3.codes) 会话详情卡最底部的紧凑额度面板：支持 **Codex、Antigravity、Claude、DSH（自动识别 OpenCode Go / WorkBuddy / 兼容 OneAPI 中转余额）、OpenCode、Grok、Grok Build、Pi、GitHub Copilot、Kiro、Muse** 等全部 T3 Agent 与中转源，统一显示 `5 小时 / 每周 / 每月` 或积分池余额、重置倒计时、真实采样趋势和额度调度建议。
 
 ![收起与展开卡片（浅色）](screenshots/card-light.png)
 ![收起与展开卡片（深色）](screenshots/card-dark.png)
@@ -14,10 +14,10 @@
 - **已用 / 剩余切换**：抽屉内分段开关，点任意百分比也能切换；预警色始终按已用比例计算（70% 橙色、90% 红色轻呼吸，支持减少动态效果）。
 - **真实趋势**：每个来源独立的 24 小时 / 7 天曲线，仅使用面板打开期间的真实采样，断档和重置不强行连线。
 - **调度建议**：只在数据新鲜完整的来源里推荐额度最宽裕的一家，绝不自动切换模型或账号。
-- **OpenCode Go 抗抖动**：本地回环 HTTP 额度源失败自动重试 3 次、遵守 429 `Retry-After`、记录脱敏失败原因，并在断线后快速重试。
+- **DSH 多中转与积分池余额**：本地回环 HTTP 额度源自动发现 DSH `acp` / `desktop` 配置中的 `WorkBuddy` 及兼容 `/api/usage/token/` 的 OneAPI/NewAPI 中转（仅允许 HTTPS 或本机回环 HTTP、禁重定向、不打印密钥），自动区分 `DSH OpenCode` / `DSH WorkBuddy` 与积分池余额；OpenCode Go 失败自动重试 3 次、遵守 429 `Retry-After`。
 - **上次成功读数兜底**：单个来源暂时为空时保留上次数值并显示提示圆点，不会误显示成 0% 或空白。
 - **版本锁定的安全安装器**：校验原版 T3 构建哈希、自动保留原版备份，校验失败自动回退。
-- **T3 Code Extensions（T3X）插件版**：同时提供 `plugin.json` + `t3x-web.js`，可在 T3X 扩展市场直接安装（侧栏卡片 + 完整额度页，无需打补丁）。
+- **T3 Code Extensions（T3X）插件版**：提供 `plugin.json` + `t3x-web.js`，永久锁定在右侧会话详情卡最底部（紧跟本地工作副本及所有其他项下方），并附带右侧「额度」标签页与独立额度页，无需改包。
 
 更多截图：[趋势（浅色）](screenshots/trends-light.png) · [建议（浅色）](screenshots/advice-light.png) · [趋势（深色）](screenshots/trends-dark.png) · [建议（深色）](screenshots/advice-dark.png)
 

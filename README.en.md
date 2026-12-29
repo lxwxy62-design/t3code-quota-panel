@@ -2,7 +2,7 @@
 
 English | [简体中文](README.md)
 
-A compact, native-looking quota card for [T3 Code](https://t3.codes): see **Codex**, **Antigravity** and **OpenCode Go** usage, remaining limits, reset countdowns, observed trends and routing hints without leaving the thread sidebar.
+A compact, native-looking quota card locked to the bottom of the right-side [T3 Code](https://t3.codes) thread details card: see **Codex, Antigravity, Claude, DSH (dynamic OpenCode Go, WorkBuddy and OneAPI/NewAPI relay balances), OpenCode, Grok, Grok Build, Pi, GitHub Copilot, Kiro and Muse** with unified `5h / weekly / monthly` labels, reset countdowns, observed trends and routing hints.
 
 ![Collapsed and expanded card (light)](screenshots/card-light.png)
 ![Collapsed and expanded card (dark)](screenshots/card-dark.png)
@@ -14,10 +14,10 @@ A compact, native-looking quota card for [T3 Code](https://t3.codes): see **Code
 - **Used / remaining toggle**: segmented switch in the drawer; clicking any percentage also flips the display. Warning colours always follow the *used* ratio (70% orange, 90% red with a subtle pulse, reduced-motion aware).
 - **Observed trends**: per-source 24-hour and 7-day cards, built only from real samples while the panel is open; gaps and resets are never interpolated.
 - **Routing hints**: prioritises the freshest complete source with the most headroom. Never switches models or accounts automatically.
-- **Resilient OpenCode Go feed**: local loopback HTTP source retries three times with backoff, respects `Retry-After`, logs the sanitised failure reason, and retries quickly after an outage.
+- **Dynamic DSH relays & pool balances**: the loopback HTTP source auto-discovers `WorkBuddy` and OneAPI/NewAPI `/api/usage/token/` relays configured in DSH `acp` / `desktop` profiles (HTTPS or loopback HTTP only, redirects blocked, never logs secrets), showing distinct `DSH OpenCode` / `DSH WorkBuddy` cards and credit pool balances; OpenCode Go retries three times with backoff and respects `Retry-After`.
 - **Last-good fallback**: if one source is temporarily empty, the card keeps its last successful reading and marks it with a stale dot and tooltip instead of showing a false `0%`.
 - **Safe, version-pinned installer**: verifies the exact T3 Code build, records a stock `server.asar` backup and rolls back on failed verification.
-- **T3 Code Extensions (T3X) plugin**: also ships `plugin.json` + `t3x-web.js` for the T3X marketplace (sidebar card + full quota page, no package patch needed).
+- **T3 Code Extensions (T3X) plugin**: ships `plugin.json` + `t3x-web.js`, permanently locked to the bottom of the right thread details card (below Local Checkout and all other sections), plus a right-panel tab and full quota page with no package patch needed.
 
 More screenshots: [trends (light)](screenshots/trends-light.png) · [advice (light)](screenshots/advice-light.png) · [trends (dark)](screenshots/trends-dark.png) · [advice (dark)](screenshots/advice-dark.png)
 
