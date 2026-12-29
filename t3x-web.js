@@ -4,23 +4,8 @@ return (function () {
   if (typeof host === "undefined" || !host || !host.agent || typeof host.register !== "function") return;
   const React = host.React;
   const h = host.h;
-  const DEFAULT_PLACEMENT = "details";
   const SLOT_ATTR = "data-t3x-quota-slot";
   const ITEMS_SELECTOR = ".group\\/details-items";
-
-  function validPlacement(value) {
-    return value === "details" || value === "sidebar" || value === "both" ? value : DEFAULT_PLACEMENT;
-  }
-
-  function usePlacement() {
-    if (host.storage && typeof host.storage.use === "function") {
-      return validPlacement(host.storage.use("placement", DEFAULT_PLACEMENT));
-    }
-    if (host.storage && typeof host.storage.get === "function") {
-      return validPlacement(host.storage.get("placement", DEFAULT_PLACEMENT));
-    }
-    return DEFAULT_PLACEMENT;
-  }
 
   function groupIdentity(group) {
     const rawId = String(group.id || group.name || "group");
@@ -130,8 +115,6 @@ return (function () {
 
   function DetailsCardHost() {
     const state = host.agent.useLimits();
-    const placement = usePlacement();
-    const showInDetails = placement === "details" || placement === "both";
     const mountsRef = React.useRef(null);
     if (!mountsRef.current) mountsRef.current = new Map();
     const dataRef = React.useRef(null);
@@ -148,7 +131,7 @@ return (function () {
         for (const [card, entry] of Array.from(mounts.entries())) disposeEntry(card, entry);
         removeAllDetailsSlots();
       }
-      if (!showInDetails || typeof document === "undefined" || !document.body) {
+      if (typeof document === "undefined" || !document.body) {
         disposeAll();
         return;
       }
@@ -166,6 +149,8 @@ return (function () {
         }
         const cards = document.querySelectorAll("[data-thread-details-card]");
         for (const card of cards) {
+          const itemsEl = card.querySelector(ITEMS_SELECTOR);
+          const targetParent = (itemsEl && itemsEl.parentNode) || card;
           let entry = mounts.get(card);
           if (!entry || !entry.slot || !entry.slot.isConnected) {
             if (entry) disposeEntry(card, entry);
@@ -175,26 +160,22 @@ return (function () {
             }
             const slot = document.createElement("div");
             slot.setAttribute(SLOT_ATTR, "details");
-            slot.style.cssText = "min-width:0;width:100%;box-sizing:border-box;padding:4px 10px 8px;border-bottom:1px solid var(--border, rgba(128,128,128,0.14));";
+            slot.style.cssText = "min-width:0;width:100%;box-sizing:border-box;padding:0 10px 8px;";
             const inner = document.createElement("div");
-            inner.setAttribute("data-flush-top", "1");
             inner.style.cssText = "min-width:0;width:100%;";
             slot.appendChild(inner);
-
-            const itemsEl = card.querySelector(ITEMS_SELECTOR);
-            if (itemsEl && itemsEl.parentNode) {
-              itemsEl.parentNode.insertBefore(slot, itemsEl);
-            } else if (card.firstChild) {
-              card.insertBefore(slot, card.firstChild);
-            } else {
-              card.appendChild(slot);
-            }
+            targetParent.appendChild(slot);
 
             const view = jadeMount(inner, () => Promise.resolve(), openDetails, { persist: true, scope: "t3x-details" });
-            entry = { slot, inner, view };
+            entry = { slot, inner, view, lastData: null };
             mounts.set(card, entry);
+          } else if (entry.slot.parentNode !== targetParent || targetParent.lastElementChild !== entry.slot) {
+            targetParent.appendChild(entry.slot);
           }
-          entry.view.update(data.providers, data.sources);
+          if (entry.lastData !== data) {
+            entry.view.update(data.providers, data.sources);
+            entry.lastData = data;
+          }
         }
       }
 
@@ -225,103 +206,56 @@ return (function () {
         if (observer) observer.disconnect();
         disposeAll();
       };
-    }, [showInDetails]);
+    }, []);
 
     React.useEffect(() => {
-      if (!showInDetails) return;
       const data = dataRef.current || { providers: [], sources: [] };
       for (const entry of mountsRef.current.values()) {
         if (entry && entry.view && typeof entry.view.update === "function") {
           entry.view.update(data.providers, data.sources);
+          entry.lastData = data;
         }
       }
-    }, [state, showInDetails]);
+    }, [state]);
 
     return null;
   }
 
-  function SidebarHost() {
-    const placement = usePlacement();
-    if (placement !== "sidebar" && placement !== "both") return null;
-    return h(QuotaSurface, { scope: "t3x-sidebar" });
-  }
-
   function QuotaSettings(props) {
     const ui = (props && props.ui) || {};
-    const placement = usePlacement();
-    const options = [
-      { id: "details", label: "右侧会话详情卡（默认）" },
-      { id: "sidebar", label: "左侧栏" },
-      { id: "both", label: "左右两侧同时显示" },
-    ];
-    const setPlacement = (val) => {
-      if (host.storage && typeof host.storage.set === "function") {
-        Promise.resolve(host.storage.set("placement", val)).catch(() => {});
-      }
-    };
-    const controls = h(
-      "div",
-      { style: { display: "flex", flexWrap: "wrap", gap: "6px" } },
-      options.map((opt) => {
-        const active = placement === opt.id;
-        if (ui.Button) {
-          return h(
-            ui.Button,
-            {
-              key: opt.id,
-              size: "xs",
-              variant: active ? "default" : "outline",
-              "aria-pressed": active,
-              onClick: () => setPlacement(opt.id),
-            },
-            opt.label
-          );
-        }
-        return h(
-          "button",
-          {
-            key: opt.id,
-            type: "button",
-            "aria-pressed": active,
-            onClick: () => setPlacement(opt.id),
-            style: {
-              padding: "4px 10px",
-              borderRadius: "6px",
-              fontSize: "12px",
-              cursor: "pointer",
-              border: "1px solid var(--border, rgba(128,128,128,0.28))",
-              background: active ? "var(--foreground, #222)" : "transparent",
-              color: active ? "var(--background, #fff)" : "inherit",
-            },
-          },
-          opt.label
-        );
-      })
+    const statusText = h(
+      "span",
+      { style: { fontSize: "12px", opacity: 0.85, whiteSpace: "nowrap" } },
+      "右侧底部（已锁定）"
     );
-
+    const description = "已固定在右侧会话详情卡最底部（本地工作副本及所有其他项下方），不会显示在左侧栏。";
     if (ui.Section && ui.Row) {
       return h(
         ui.Section,
         { title: "显示位置" },
         h(ui.Row, {
           title: "额度面板位置",
-          description: "默认显示在右侧会话详情卡顶部，不占左侧会话列表。",
-          control: controls,
+          description,
+          control: statusText,
         })
       );
     }
     if (ui.Row) {
       return h(ui.Row, {
         title: "额度面板位置",
-        description: "默认显示在右侧会话详情卡顶部，不占左侧会话列表。",
-        control: controls,
+        description,
+        control: statusText,
       });
     }
-    return h("div", { style: { display: "flex", flexDirection: "column", gap: "8px" } }, h("div", null, "额度面板位置"), controls);
+    return h(
+      "div",
+      { style: { display: "flex", flexDirection: "column", gap: "4px" } },
+      h("div", null, "额度面板位置：右侧底部（已锁定）"),
+      h("div", { style: { fontSize: "12px", opacity: 0.75 } }, description)
+    );
   }
 
   const offApp = host.register("app", () => h(DetailsCardHost, null));
-  const offSidebar = host.register("sidebar.section", () => h(SidebarHost, null), { order: 0 });
   let offPanel = null;
   if (host.panels && typeof host.panels.register === "function") {
     try {
@@ -349,7 +283,6 @@ return (function () {
 
   return function () {
     try { if (typeof offApp === "function") offApp(); } catch (e) {}
-    try { if (typeof offSidebar === "function") offSidebar(); } catch (e) {}
     try { if (typeof offPanel === "function") offPanel(); } catch (e) {}
     try { if (typeof offPage === "function") offPage(); } catch (e) {}
     removeAllDetailsSlots();
