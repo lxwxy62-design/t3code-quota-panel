@@ -2,14 +2,14 @@
   "id": "t3-quota-panel",
   "apiVersion": 11,
   "name": "T3 额度面板",
-  "version": "0.4.0",
-  "description": "以接入的 Agent 为载体（直连标「官方」，DSH 下聚合「OpenCode Go 订阅 / WorkBuddy 与多中转」），打通 Antigravity 双池与多中转四级自适应命名去重，完成全链路稳定性封装（原子重试写盘、瞬断兜底、双配置合并、并发采集、只读健康 RPC）。",
+  "version": "0.5.0",
+  "description": "Agent 载体极简额度面板：树形引导轨与单行积分池余额（去假满格条）、Antigravity 附带池轻态折叠、默认剩余且趋势图同步、全中英双语、多中转四级命名与超 4 自动折叠、GLM/MiniMax/OpenAI 协议、CLI 与 CI 全闭环。",
   "author": "lxwxy62-design",
   "repository": "https://github.com/lxwxy62-design/t3code-quota-panel",
   "locales": {
     "en": {
       "name": "T3 Quota Panel",
-      "description": "Agent-as-carrier quota card locked to the bottom of the right thread details card: '官方 / 订阅 / 中转' tags, 4-tier multi-relay adaptive naming & disambiguation, Antigravity Gemini + Claude/GPT dual pools, and full-stack stability hardening."
+      "description": "Minimal Agent-as-carrier quota card: left tree guide & single-row credit balances (no fake full bar), quiet collapsible Antigravity extra pool, Remaining-first UI & synced trends, full bilingual i18n, 4-tier multi-relay naming/collapse, GLM/MiniMax/Billing, CLI & CI."
     }
   },
   "permissions": ["ui", "agent", "server"],

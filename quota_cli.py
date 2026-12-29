@@ -1,17 +1,23 @@
-"""T3 quota snapshot, health and measured history. Only prints allowlisted fields."""
+"""T3 quota snapshot, health, relays and measured history. Only prints allowlisted fields."""
+from __future__ import annotations
+
 import argparse
 import json
-import time
+import os
 import subprocess
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from all_quota_source import (
     ROOT,
     T3_CMD,
-    _norm_pct,
+    _discover_dsh_relays,
+    _fetch_dsh_relays,
     _fetch_dsh_windows,
     _load_dsh_query,
+    _norm_pct,
+    _relay_host_summary,
     _resolve_t3_install,
     _safe_read_json,
 )
@@ -36,11 +42,51 @@ def read(name, default):
     return _safe_read_json(ROOT / name, default)
 
 
+def _compute_relay_stats(relays_store: dict, now_sec: int) -> dict:
+    out = {}
+    if not isinstance(relays_store, dict):
+        return out
+    bj_day = (now_sec + 28800) // 86400
+    cutoff = now_sec - 604800
+    for slug, arr in relays_store.items():
+        if not isinstance(arr, list) or not arr:
+            continue
+        valid = [
+            (int(p[0]), float(p[1]))
+            for p in arr
+            if isinstance(p, list) and len(p) >= 2 and isinstance(p[0], (int, float)) and isinstance(p[1], (int, float))
+            and cutoff <= p[0] <= now_sec + 60 and p[1] >= 0
+        ]
+        if not valid:
+            continue
+        valid.sort(key=lambda x: x[0])
+        total_drop = 0.0
+        today_drop = 0.0
+        for i in range(1, len(valid)):
+            prev_b = valid[i - 1][1]
+            ts, cur_b = valid[i]
+            if cur_b < prev_b:
+                drop = prev_b - cur_b
+                total_drop += drop
+                if (ts + 28800) // 86400 == bj_day:
+                    today_drop += drop
+        span_days = (valid[-1][0] - valid[0][0]) / 86400.0
+        avg_daily = round(total_drop / span_days, 2) if span_days >= 1.0 and total_drop > 0 else 0.0
+        out[slug] = {
+            "latest": valid[-1][1],
+            "at": when(valid[-1][0]),
+            "samples": len(valid),
+            "todayBurn": round(today_drop, 2),
+            "avgDailyBurn": avg_daily,
+            "spanDays": round(span_days, 2),
+        }
+    return out
+
+
 def _read_t3_limits_doc():
     exe, bin_mjs, _asar, mode = _resolve_t3_install()
     env = None
     if exe and bin_mjs:
-        import os
         env = os.environ.copy()
         env.setdefault("T3CODE_HOME", str(Path.home() / ".t3"))
         env["ELECTRON_RUN_AS_NODE"] = "1"
@@ -51,16 +97,29 @@ def _read_t3_limits_doc():
     else:
         return {}, mode
     try:
-        raw = subprocess.check_output(
-            cmd,
-            env=env,
-            timeout=20,
-            stderr=subprocess.DEVNULL,
-            creationflags=0x08000000,
-        )
+        kwargs = {"env": env, "timeout": 20, "stderr": subprocess.DEVNULL}
+        if os.name == "nt":
+            kwargs["creationflags"] = 0x08000000
+        raw = subprocess.check_output(cmd, **kwargs)
         return json.loads(raw), mode
     except (OSError, subprocess.SubprocessError, ValueError):
         return {}, mode
+
+
+def _antigravity_pool_stats(account: dict) -> tuple[float | None, float | None, str]:
+    wins = account.get("windows") or []
+    gem_vals = [w["used"] for w in wins if w.get("used") is not None and "3p" not in str(w.get("period") or "").lower()]
+    tp_vals = [w["used"] for w in wins if w.get("used") is not None and "3p" in str(w.get("period") or "").lower()]
+    if not (gem_vals and tp_vals):
+        return None, None, ""
+    g_peak = max(gem_vals)
+    t_peak = max(tp_vals)
+    if max(g_peak, t_peak) >= 65 and min(g_peak, t_peak) <= 25:
+        idle_name = "Claude / GPT" if t_peak <= g_peak else "Gemini"
+        idle_pct = round(min(g_peak, t_peak), 1)
+        hint = f"Antigravity 的 {idle_name} 附带池当前仅用 {idle_pct:g}%（剩 {100 - idle_pct:g}%），可按需切换。"
+        return g_peak, t_peak, hint
+    return g_peak, t_peak, ""
 
 
 def doctor():
@@ -68,27 +127,22 @@ def doctor():
     version = read("version.json", {})
     frontend = "unknown"
     verified_backup = False
-    if install.target.is_file():
+    stock_present = install.target.is_file()
+    _exe, _bin, t3x_asar, mode = _resolve_t3_install()
+    if mode == "t3x" and t3x_asar and t3x_asar.is_file():
+        frontend = "t3x"
+        verified_backup = any(install.backup.glob("*.original.asar")) if install.backup.is_dir() else False
+    elif stock_present:
         actual = install.sha(install.target.read_bytes())
         match = actual == version.get("installed")
         frontend = "installed" if match else "stock" if actual == install.stock_sha else "check_required"
         bak = install.backup / (actual + ".original.asar")
         verified_backup = bak.exists() and install.sha(bak.read_bytes()) == install.stock_sha
-    else:
-        _exe, _bin, asar, mode = _resolve_t3_install()
-        if mode == "t3x" and asar and asar.is_file():
-            frontend = "t3x"
-            verified_backup = any(install.backup.glob("*.original.asar")) if install.backup.is_dir() else False
-    relays_store = read("relay_balances.json", {})
-    relay_summary = {}
-    if isinstance(relays_store, dict):
-        for slug, arr in relays_store.items():
-            if isinstance(arr, list) and arr:
-                last = arr[-1]
-                if isinstance(last, list) and len(last) >= 2:
-                    relay_summary[slug] = {"latest": last[1], "at": when(last[0]), "samples": len(arr)}
+
+    relay_summary = _compute_relay_stats(read("relay_balances.json", {}), int(time.time()))
     return dict(
         frontend=frontend,
+        stock_present=stock_present,
         verified_backup=verified_backup,
         service=status.get("result", "unknown"),
         compatibility=status.get("compatibility", "unknown"),
@@ -102,6 +156,57 @@ def doctor():
         samples=len(read("samples.json", [])),
         relays=relay_summary,
     )
+
+
+def _format_relay_rows(relay_results: list[dict], relay_stats: dict) -> list[dict]:
+    rows = []
+    for r in relay_results:
+        slug = r.get("slug") or ""
+        st = relay_stats.get(slug) or {}
+        rows.append(
+            dict(
+                slug=slug,
+                label=r.get("label") or slug,
+                carrier=r.get("carrier") or "dsh",
+                tag=r.get("tag") or "中转",
+                windows=r.get("windows") or [],
+                balance=r.get("balance_num"),
+                unit=r.get("unit") or "",
+                todayBurn=st.get("todayBurn", 0.0),
+                avgDailyBurn=st.get("avgDailyBurn", 0.0),
+            )
+        )
+    return rows
+
+
+def relays_report():
+    now = int(time.time())
+    relay_stats = _compute_relay_stats(read("relay_balances.json", {}), now)
+    configured = _discover_dsh_relays()
+    fetched, status = _fetch_dsh_relays()
+    by_slug = {r.get("slug"): r for r in fetched if r.get("slug")}
+    rows = []
+    for cfg in configured:
+        slug = cfg["slug"]
+        live = by_slug.get(slug)
+        st = relay_stats.get(slug) or {}
+        rows.append(
+            dict(
+                slug=slug,
+                label=cfg.get("label") or slug,
+                carrier=cfg.get("carrier") or "dsh",
+                tag=cfg.get("tag") or "中转",
+                protocol=cfg.get("protocol") or "auto",
+                host=_relay_host_summary(cfg.get("root_url") or ""),
+                ok=bool(live),
+                balance=live.get("balance_num") if live else st.get("latest"),
+                unit=(live.get("unit") or "") if live else "",
+                windows=(live.get("windows") or []) if live else [],
+                todayBurn=st.get("todayBurn", 0.0),
+                avgDailyBurn=st.get("avgDailyBurn", 0.0),
+            )
+        )
+    return dict(count=len(rows), status=status, relays=rows)
 
 
 def report():
@@ -138,13 +243,37 @@ def report():
             add(f"{source.get('id')}/{index+1}", epoch(source.get("checkedAt")), a.get("windows") or [])
     dsh, result = _fetch_dsh_windows(_load_dsh_query())
     add("dsh-go", now if dsh else None, dsh or [])
-    valid = [(max(w["used"] for w in a["windows"]), a["provider"]) for a in accounts if a["eligible"]]
-    return dict(
+
+    relay_results, relay_status = _fetch_dsh_relays()
+    relay_stats = _compute_relay_stats(read("relay_balances.json", {}), now)
+    relays = _format_relay_rows(relay_results, relay_stats)
+
+    scored = []
+    dual_pool_hint = ""
+    for a in accounts:
+        if not a["eligible"]:
+            continue
+        if a["provider"] == "antigravity":
+            g_peak, t_peak, hint = _antigravity_pool_stats(a)
+            if hint and not dual_pool_hint:
+                dual_pool_hint = hint
+            eff = min(g_peak, t_peak) if (g_peak is not None and t_peak is not None) else max(w["used"] for w in a["windows"])
+        else:
+            eff = max(w["used"] for w in a["windows"])
+        scored.append((eff, a["provider"]))
+    scored.sort()
+    suggestion = scored[0][1] if scored and scored[0][0] < 90 else None
+    out = dict(
         accounts=accounts,
+        relays=relays,
+        relayStatus=relay_status,
         dsh=result,
         t3="ok" if doc else "unavailable",
-        suggestion=min(valid)[1] if valid and min(valid)[0] < 90 else None,
+        suggestion=suggestion,
     )
+    if dual_pool_hint:
+        out["dualPoolHint"] = dual_pool_hint
+    return out
 
 
 def summary(period):
@@ -172,7 +301,14 @@ def summary(period):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=["now", "doctor", "today", "24h", "7d"])
+    parser.add_argument("command", choices=["now", "doctor", "relays", "today", "24h", "7d"])
     cmd = parser.parse_args().command
-    data = doctor() if cmd == "doctor" else report() if cmd == "now" else summary(cmd)
+    if cmd == "doctor":
+        data = doctor()
+    elif cmd == "relays":
+        data = relays_report()
+    elif cmd == "now":
+        data = report()
+    else:
+        data = summary(cmd)
     print(json.dumps(data, ensure_ascii=False, indent=2))

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.5.0 - 2026-12-29
+
+- **方案 A 整卡视觉精修（高度瘦身约 35%）**：
+  - **`Antigravity` 附带池轻态收拢**：移除多余 `Gemini` 子标题，`5 小时 / 每周` 直接归属 `Antigravity 官方`；`Claude / GPT` 收为 1 行极轻可折叠附带条（未消耗显示 `100% 未消耗`，有消耗才自动亮起摘要，点击可展开明细），不再用两条满格砖红粗条抢戏。
+  - **`DSH` 左侧树形引导轨 + 单行积分池余额**：新增 `1.5px` 极淡左侧引导轨、右对齐轻描边 `订阅 / 中转` 标签、`WorkBuddy` 单节点自动简化冗余「本地站点」并**移除假 100% 满格进度条**合成清爽单行（如 `WorkBuddy 中转  5,553 积分`）。
+  - **进度条精致化与防假告警**：条高由 `5.5px` 收细至 `4px`，未消耗满格条轻降透明度把视线让给活跃消耗项；修复 `每周` 还剩 `90%` 却误报 `偏快 · 约30.8h耗尽` 的线性外推 Bug（中长周期 ≥50% 已用、短周期 ≥45% 已用才触发）。
+  - **轻环与在线微点**：展开态顶部圆环略收细并增加呼吸留白；底部时间戳旁增加 `5px` 淡绿/淡橙采集健康点（悬停看在线/瞬断状态）。
+- **全中英双语（i18n）+ 趋势同步剩余 + 超 4 中转自动折叠**：
+  - 通过 `host.t` 全面贯通中英文（按钮、周期、标签、提示、倒计时、分析与设置项自动切换，英文模式下零中文残留）。
+  - 「分析」页折线图跟随主卡片 `剩余 / 已用` 模式（默认看剩余曲线）。
+  - 单载体中转数 `> 4` 时默认显示前 4 项，底部提供 `其余 N 个渠道 ⌄` 折叠按钮。
+  - `设置 → 扩展 → T3 额度面板` 新增只读「本地采集状态」行。
+- **跨平台采集 + 新协议 + CLI / Skill 同步 + 自动化 CI**：
+  - `all_quota_source.py` 与 `install.py` 移除顶层 Windows `LOCALAPPDATA` 强依赖，Linux/macOS CI 可直接导入运行；新增 OpenAI Legacy Billing（`/dashboard/billing/credit_grants`）、智谱 GLM、MiniMax Coding Plan 协议解析与脱敏 `_relay_host_summary`。
+  - `quota_cli.py`：`now` 接入全部中转余额与 Antigravity 双池感知建议（与 UI 同口径）；`doctor` 修复 T3X 下 `frontend` 与 `compatibility` 矛盾统一返回 `"t3x"`；新增 `quota_cli.py relays` 多中转命名与协议体检命令。
+  - 重写并同步 `skills/t3-quota/SKILL.md` 至 v0.5.0；修复 `test.py`，新增永久随仓 `tests/test_t3x_server.mjs`（`node --test`）与 `tests/test_t3x_ui.py`（Playwright E2E + `--screenshots`）；新增 `.github/workflows/ci.yml` 并在 `release.yml` 接入全量单测与禁用词门禁。
+  - README 拆分「方式 A：T3X 跨平台不锁哈希」与「方式 B：原版 Windows 锁哈希」，补齐 `relays.json` 配置模板与协议速查表；发行包改打 `tests/` 不再携带宣传草稿。
+
 ## 0.4.0 - 2026-12-29
 
 - **以 Agent 为载体与顶层图标（`官方` / `订阅` / `中转` 标签体系）**：

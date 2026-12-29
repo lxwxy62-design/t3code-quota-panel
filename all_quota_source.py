@@ -27,17 +27,18 @@ PORT = 48673
 ROUTE = None  # Loaded only by the loopback server at startup.
 REFRESH_OK_SEC = 60
 STALE_TTL_SEC = 1800
-CREATE_NO_WINDOW = 0x08000000
+_LOCALAPPDATA = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / ".local" / "share"))
+CREATE_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 
 DSH_QUOTA_CANDIDATES = [
     Path.home() / ".dsh" / "skills" / "dsh-go-quota" / "scripts",
     Path.home() / ".agents" / "skills" / "dsh-go-quota" / "scripts",
 ]
 
-T3X_HOME = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "T3 Code Extensions"
+T3X_HOME = _LOCALAPPDATA / "Programs" / "T3 Code Extensions"
 T3X_EXE = T3X_HOME / "T3 Code Extensions.exe"
 T3X_BIN_MJS = T3X_HOME / "resources/server.asar/apps/server/dist/bin.mjs"
-T3_HOME = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "t3code"
+T3_HOME = _LOCALAPPDATA / "Programs" / "t3code"
 T3_EXE = T3_HOME / "T3 Code (Beta).exe"
 T3_BIN_MJS = T3_HOME / "resources/server.asar/apps/server/dist/bin.mjs"
 T3_CMD = Path.home() / ".t3" / "bin" / "t3.cmd"
@@ -334,10 +335,107 @@ def _parse_moonshot_balance(slug: str, label: str, payload) -> dict | None:
     return {"windows": [_make_window(f"relay_{slug}_bal", "other", f"余额 {unit}{_fmt_num(bal)}", used_pct)], "balance_num": bal, "unit": unit}
 
 
+def _parse_openai_billing_grants(slug: str, label: str, payload) -> dict | None:
+    """Parse legacy OpenAI-compatible /dashboard/billing/credit_grants payload."""
+    if not isinstance(payload, dict) or payload.get("error"):
+        return None
+    granted = _parse_num(payload.get("total_granted"))
+    used = _parse_num(payload.get("total_used"))
+    avail = _parse_num(payload.get("total_available"))
+    if avail is None and granted is not None and used is not None:
+        avail = max(0.0, granted - used)
+    if avail is None and granted is None:
+        return None
+    if granted is not None and granted > 0 and used is not None:
+        used_pct = round(min(100.0, max(0.0, used / granted * 100.0)), 1)
+        lbl = f"额度 ${_fmt_num(avail if avail is not None else max(0.0, granted - used))}/${_fmt_num(granted)}"
+        return {"windows": [_make_window(f"relay_{slug}_quota", "other", lbl, used_pct)], "balance_num": avail, "unit": "$"}
+    if avail is not None:
+        used_pct = 0.0 if avail > 0 else 100.0
+        return {"windows": [_make_window(f"relay_{slug}_bal", "other", f"余额 ${_fmt_num(avail)}", used_pct)], "balance_num": avail, "unit": "$"}
+    return None
+
+
+def _parse_glm_balance(slug: str, label: str, payload) -> dict | None:
+    """Parse Zhipu GLM /api/paas/v4/account/balance or compatible credits payload."""
+    if not isinstance(payload, dict) or payload.get("code") not in (None, 0, 200, True):
+        return None
+    data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
+    if not isinstance(data, dict):
+        return None
+    for key in ("available_balance", "balance", "remaining_credits", "total_balance"):
+        bal = _parse_num(data.get(key))
+        if bal is not None:
+            unit = _currency_unit(data.get("currency") or "CNY") or "¥"
+            used_pct = 0.0 if bal > 0 else 100.0
+            return {"windows": [_make_window(f"relay_{slug}_bal", "other", f"余额 {unit}{_fmt_num(bal)}", used_pct)], "balance_num": bal, "unit": unit}
+    return None
+
+
+def _parse_minimax_balance(slug: str, label: str, payload) -> dict | None:
+    """Parse MiniMax coding plan remains (/v1/api/openplatform/coding_plan/remains) or credits payload."""
+    if not isinstance(payload, dict):
+        return None
+    base_resp = payload.get("base_resp")
+    if isinstance(base_resp, dict) and base_resp.get("status_code") not in (None, 0):
+        return None
+    remains = payload.get("model_remains")
+    if isinstance(remains, list) and remains:
+        wins: list[dict] = []
+        for idx, item in enumerate(remains):
+            if not isinstance(item, dict):
+                continue
+            total = _parse_num(item.get("current_interval_total_count"))
+            used_or_rem = _parse_num(item.get("current_interval_usage_count"))
+            if total and total > 0 and used_or_rem is not None:
+                # MiniMax reports remaining count in current_interval_usage_count on coding plan API.
+                used_count = max(0.0, total - used_or_rem) if used_or_rem <= total else total
+                used_pct = round(min(100.0, max(0.0, used_count / total * 100.0)), 1)
+                resets_at = None
+                end_ms = _parse_num(item.get("end_time"))
+                if end_ms and end_ms > 1_000_000_000_000:
+                    resets_at = datetime.fromtimestamp(end_ms / 1000.0).astimezone().isoformat()
+                elif end_ms and end_ms > 1_000_000_000:
+                    resets_at = datetime.fromtimestamp(end_ms).astimezone().isoformat()
+                mname = str(item.get("model_name") or f"M{idx + 1}").strip()
+                wid = f"relay_{slug}_5h" if idx == 0 else f"relay_{slug}_{idx}"
+                lbl = "5 小时" if len(remains) == 1 else f"{mname[:12]}"
+                wins.append(_make_window(wid, "session", lbl, used_pct, resets_at))
+                if len(wins) >= 2:
+                    break
+        if wins:
+            return {"windows": wins, "balance_num": None, "unit": ""}
+    data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
+    if isinstance(data, dict):
+        for key in ("total_remains", "available_balance", "balance", "remaining_credits"):
+            bal = _parse_num(data.get(key))
+            if bal is not None:
+                unit = _currency_unit(data.get("currency") or "CNY") or "¥"
+                used_pct = 0.0 if bal > 0 else 100.0
+                return {"windows": [_make_window(f"relay_{slug}_bal", "other", f"余额 {unit}{_fmt_num(bal)}", used_pct)], "balance_num": bal, "unit": unit}
+    return None
+
+
+def _relay_host_summary(root_url: str) -> str:
+    """Return sanitized hostname[:port] only (never path, query, or credentials)."""
+    try:
+        parsed = urllib.parse.urlparse(str(root_url or "").strip())
+        host = (parsed.hostname or "").strip()
+        if not host:
+            return ""
+        return f"{host}:{parsed.port}" if parsed.port else host
+    except Exception:
+        return ""
+
+
 def _infer_relay_protocol(base_url: str, hint: str = "") -> str:
     h = str(hint or "").strip().lower()
-    if h in ("oneapi", "newapi", "workbuddy", "credits", "openrouter", "deepseek", "siliconflow", "moonshot", "kimi", "auto"):
-        return "kimi" if h == "moonshot" else h
+    if h in ("oneapi", "newapi", "workbuddy", "credits", "openrouter", "deepseek", "siliconflow", "moonshot", "kimi", "glm", "zhipu", "minimax", "openai_billing", "auto"):
+        if h == "moonshot":
+            return "kimi"
+        if h == "zhipu":
+            return "glm"
+        return h
     host = (urllib.parse.urlparse(base_url).hostname or "").lower()
     if "openrouter.ai" in host:
         return "openrouter"
@@ -347,6 +445,10 @@ def _infer_relay_protocol(base_url: str, hint: str = "") -> str:
         return "siliconflow"
     if "moonshot." in host:
         return "moonshot"
+    if "bigmodel.cn" in host:
+        return "glm"
+    if "api.minimax." in host or "minimaxi." in host:
+        return "minimax"
     return "auto"
 
 
@@ -458,6 +560,10 @@ def _nice_relay_label(pid: str, display: str, base_url: str) -> str:
     disp_s = re.sub(r"\s+", " ", str(display or "")).strip()
     pid_low = pid_s.lower()
     disp_low = disp_s.lower()
+
+    # Clean redundant default WorkBuddy local-site suffix while keeping custom names like "WorkBuddy 2号"
+    if pid_low in ("workbuddy", "workbuddy-local") and disp_s and re.fullmatch(r"workbuddy(?:\s*(?:本地站点|本地|local))?", disp_s, re.I):
+        return "WorkBuddy"
 
     # Tier 1: user gave a distinct custom displayName / label — preserve verbatim!
     if disp_s and disp_low != pid_low:
@@ -634,6 +740,21 @@ def _fetch_relay_one(opener, r: dict) -> dict | None:
         "siliconflow": [("/v1/user/info", lambda p: _parse_siliconflow_balance(slug, label, p))],
         "moonshot": [("/v1/users/me/balance", lambda p: _parse_moonshot_balance(slug, label, p))],
         "kimi": [("/v1/users/me/balance", lambda p: _parse_moonshot_balance(slug, label, p))],
+        "glm": [
+            ("/api/paas/v4/account/balance", lambda p: _parse_glm_balance(slug, label, p)),
+            ("/v1/credits", lambda p: _parse_credits_balance(slug, label, p, "¥")),
+        ],
+        "zhipu": [
+            ("/api/paas/v4/account/balance", lambda p: _parse_glm_balance(slug, label, p)),
+            ("/v1/credits", lambda p: _parse_credits_balance(slug, label, p, "¥")),
+        ],
+        "minimax": [
+            ("/v1/api/openplatform/coding_plan/remains", lambda p: _parse_minimax_balance(slug, label, p)),
+            ("/v1/credits", lambda p: _parse_credits_balance(slug, label, p, "¥")),
+        ],
+        "openai_billing": [
+            ("/dashboard/billing/credit_grants", lambda p: _parse_openai_billing_grants(slug, label, p)),
+        ],
         "credits": [
             ("/v1/credits", lambda p: _parse_credits_balance(slug, label, p, "")),
             ("/api/v1/credits", lambda p: _parse_credits_balance(slug, label, p, "")),
@@ -645,6 +766,7 @@ def _fetch_relay_one(opener, r: dict) -> dict | None:
             ("/api/usage/token/", lambda p: _parse_relay_entry(slug, label, p)),
             ("/v1/credits", lambda p: _parse_credits_balance(slug, label, p, "")),
             ("/api/v1/credits", lambda p: _parse_credits_balance(slug, label, p, "")),
+            ("/dashboard/billing/credit_grants", lambda p: _parse_openai_billing_grants(slug, label, p)),
         ],
     }
     for path, parser in probes.get(proto, probes["auto"]):
@@ -1195,7 +1317,8 @@ class LocalServer(ThreadingHTTPServer):
     daemon_threads = True
 
     def server_bind(self):
-        self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         super().server_bind()
 
     def get_request(self):

@@ -27,7 +27,8 @@ More screenshots: [analysis (light)](screenshots/analysis-light.png) · [analysi
 
 ## Compatibility
 
-This release is tested with **T3 Code (Beta) 0.1.18 on Windows** and is intentionally pinned to the stock `server.asar` hash:
+- **Option A (T3 Code Extensions / T3X plugin)**: **cross-platform (Windows / macOS / Linux)** with **no `server.asar` hash pin** (uses T3X Host API `apiVersion 11`).
+- **Option B (Stock T3 Code patch)**: tested on **T3 Code (Beta) 0.1.18 on Windows** and intentionally pinned to the stock `server.asar` hash:
 
 `3697f07bf1ca9a472b25a7cb06ad0aece6e52272be7f0273555dcb5a0b5fd3ef`
 
@@ -76,6 +77,21 @@ This route needs no `server.asar` patch. It uses T3 native limits plus any confi
 5. Reopen T3 Code.
 6. In T3 Code open **Settings → Usage limit sources → Add an HTTP quota source**, set the label to `DSH · OpenCode Go`, paste the URL printed in step 3, leave the bearer token empty and save.
 7. Optional agent skills: copy `skills/t3-quota` to your skill directory (for DSH: `~/.agents/skills/t3-quota`) and copy `skills/dsh-go-quota` to `~/.dsh/skills/dsh-go-quota`.
+
+### Optional multi-relay `relays.json` & protocols
+
+Add optional relays in `~/.t3/dsh-go-quota/relays.json` (**`apiKeyEnv` env-var refs only; plaintext `apiKey` is ignored**) and inspect them safely via `python -B -X utf8 quota_cli.py relays`:
+
+```json
+{
+  "relays": [
+    { "id": "or-bak", "label": "OpenRouter Backup", "baseURL": "https://openrouter.ai/api/v1", "apiKeyEnv": "OPENROUTER_API_KEY" },
+    { "id": "glm-main", "label": "GLM Plan", "baseURL": "https://open.bigmodel.cn/api/paas/v4", "apiKeyEnv": "GLM_API_KEY", "kind": "subscription" }
+  ]
+}
+```
+
+Supported protocols: `oneapi`/`newapi`/`workbuddy` (`/api/usage/token/`), `openrouter` (`/api/v1/credits`), `credits` (`/v1/credits`, `/api/v1/credits`), `deepseek` (`/user/balance`), `siliconflow` (`/v1/user/info`), `kimi`/`moonshot` (`/v1/users/me/balance`), `glm`/`zhipu` (`/api/paas/v4/account/balance`), `minimax` (`/v1/api/openplatform/coding_plan/remains`), and `openai_billing` (`/dashboard/billing/credit_grants`).
 
 ### OpenCode Go credentials
 

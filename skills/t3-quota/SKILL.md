@@ -1,15 +1,17 @@
 ---
 name: t3-quota
-description: 查询 T3 Code 各 Agent 的额度、剩余、重置、消耗趋势、调度建议，诊断和恢复本机额度组件。只问 DSH OpenCode Go 当期数据时用 dsh-go-quota。不要用于账单或充值。
+description: 查询 T3 Code 各 Agent 的额度、剩余、重置、消耗趋势、多中转余额与调度建议，诊断和恢复本机额度组件。只问 DSH OpenCode Go 当期数据时用 dsh-go-quota。不要用于账单或充值。
 ---
 
-# T3 额度
+# T3 额度（v0.5.0）
 
 后台使用 PowerShell，工作目录为本仓库根目录（含 `quota_cli.py`）。无需启动桌面 DSH。按问题只选相关查询。
 
-- 当前额度或调度建议用 `python -B -X utf8 quota_cli.py now`。按来源、周期列已用和剩余百分比、北京时间重置、采样时间。缺失、过期或不可用单列，绝不算成零。建议只按各家最高已用比例筛选，不代表可替代性或价格。禁止自动切换模型或账号。
-- 额度接口短暂失败会自动重试 3 次；仍失败时界面保留上次成功读数并标为缓存/需刷新，不当作新鲜数据参与建议。状态文件 `detail` 记录具体原因（HTTP 状态或异常类型，不含凭据），失败日志只保留最近 100 条。
-- 趋势用 `python -B -X utf8 quota_cli.py 24h`、`7d` 或 `today`。这些参数替换最后一项。报告实际覆盖区间与样本数。样本不足时说明。不同周期的峰值不相加，跨重置不直接相减。问今天谁消耗最多，优先使用 T3 原生用量统计的同口径 token 数据，只有配额快照时不能推算消耗排名。
-- 故障或升级先运行 `python -B -X utf8 quota_cli.py doctor`，再查登录任务 T3-DSH-Go-Quota 和本机 .t3/dsh-go-quota/failures.log。installed 仅表示文件版本匹配。状态过期或来源不全必须列明。禁止输出密钥、路由、邮箱和原始账号响应。
-- 安装前运行 `python -B install.py check`、`python -B -X utf8 test.py` 和 `python -B -m unittest test_service`。版本未知立刻停止，禁止覆盖新版本。仅在获准且 T3 已正常退出后用 `python -B install.py install` 重装或 `python -B install.py restore` 恢复原版。重启需要本次明确同意。恢复前端不删除历史、设置或额度服务。
-- 用户明确要求暂停采样时，停用并停止 T3-DSH-Go-Quota。恢复时启用并启动同一任务，核对状态和首次读数。不得触碰正式 DSH 进程。
+- **当前额度与调度建议**：运行 `python -B -X utf8 quota_cli.py now`。返回各原生 Agent 周期的 `used` / `left`（界面默认优先汇报**剩余**百分比）、北京时间重置、`relays`（含 WorkBuddy 与全部外部中转余额及真实日耗）和 `suggestion` / `dualPoolHint`（支持 Antigravity Gemini 主池 + Claude / GPT 附带池双池感知）。缺失、过期或不可用单列，绝不算成零。禁止自动切换模型或账号。
+- **多中转命名与协议体检**：运行 `python -B -X utf8 quota_cli.py relays`。返回已发现中转的 `slug`、四级自适应显示名 `label`、`carrier`、来源标签（仅用 `官方` / `订阅` / `中转`）、`protocol`、脱敏 `host`、在线状态与余额/今日实耗。严禁输出密钥、环境变量值、邮箱、完整路径路由或原始账号响应。
+- **历史趋势**：运行 `python -B -X utf8 quota_cli.py 24h`、`7d` 或 `today`。报告实际覆盖区间与样本数，样本不足时如实说明。不同周期峰值不相加，跨重置不直接相减。问今天谁消耗最多时，优先看 T3 原生用量页（`#/usage`）的同口径 Token 数据。
+- **健康诊断与升级**：运行 `python -B -X utf8 quota_cli.py doctor`。在 T3 Code Extensions（T3X）下 `frontend` 返回 `"t3x"`、`compatibility` 返回 `"t3x"`（不再与原版 `installed` 冲突）；关注 `staleFallback`（瞬断 30 分钟每源兜底列表）、`dshAttempts`、`relays` 与 `~/.t3/dsh-go-quota/failures.log`。
+- **界面规范与安装路径**：
+  - **T3X 扩展模式（推荐）**：通过 `Settings → Extensions` 安装或升级 `t3-quota-panel`（跨平台、不锁 `server.asar` 哈希），卡片永久固定在右侧会话详情卡最底部、零左侧栏占位、默认显示「剩余」、无「短期」统一为「5 小时」、来源标签统一使用 `官方 / 订阅 / 中转`。
+  - **原版 Windows 线程内卡片**：安装前运行 `python -B install.py check`、`python -B -X utf8 test.py` 和 `python -B -X utf8 -m unittest test_service.py`；版本未知立刻停止，获准且 T3 退出后才可执行 `install` 或 `restore`。
+- **暂停 / 恢复采样**：仅在用户明确要求时停用或启用登录任务 `T3-DSH-Go-Quota`，核对 `status.json` 与首次读数；不得触碰正式 DSH 进程。

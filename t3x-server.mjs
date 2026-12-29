@@ -1,4 +1,4 @@
-// Read-only T3X background bridge for T3 Quota Panel v0.4.0 (apiVersion 11, entries.server).
+// Read-only T3X background bridge for T3 Quota Panel v0.5.0 (apiVersion 11, entries.server).
 // Exposes 7-day background samples, relay balance history, read-only health summary, and throttled loopback refresh.
 // Never prints, logs, or returns route tokens, URLs, or credentials. Cross-platform (Windows/macOS/Linux).
 import fsp from "node:fs/promises";
@@ -58,7 +58,11 @@ async function readJsonSafe(filePath, fallback, lastGoodKey) {
   }
 }
 
-function downsample(points, limit = MAX_POINTS) {
+export function isValidRouteToken(token) {
+  return ROUTE_RE.test(String(token || ""));
+}
+
+export function downsample(points, limit = MAX_POINTS) {
   if (!Array.isArray(points) || points.length <= limit) return points;
   const out = [];
   const lastIdx = points.length - 1;
@@ -69,7 +73,7 @@ function downsample(points, limit = MAX_POINTS) {
   return out;
 }
 
-function normalizeWindowKey(rawId) {
+export function normalizeWindowKey(rawId) {
   const s = String(rawId || "").toLowerCase();
   if (!s) return "";
   if (s === "primary" || s === "weekly" || s === "seven_day" || s.includes("gemini-weekly") || s.includes("agy_weekly")) return "weekly";
@@ -81,7 +85,7 @@ function normalizeWindowKey(rawId) {
   return s;
 }
 
-function buildHealthSummary(rawStatus, relayCount, nowSec) {
+export function buildHealthSummary(rawStatus, relayCount, nowSec) {
   if (!rawStatus || typeof rawStatus !== "object") {
     return {
       ok: false,
@@ -120,7 +124,7 @@ function buildHealthSummary(rawStatus, relayCount, nowSec) {
   };
 }
 
-function computeRelaySeries(rawRelays, nowSec) {
+export function computeRelaySeries(rawRelays, nowSec) {
   const relayBalances = {};
   const relayStats = {};
   if (!rawRelays || typeof rawRelays !== "object" || Array.isArray(rawRelays)) {

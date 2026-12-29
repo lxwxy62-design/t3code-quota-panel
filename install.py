@@ -1,8 +1,9 @@
 import json, os, struct, hashlib, subprocess, sys, tempfile, shutil
 from pathlib import Path
 
+_LOCALAPPDATA=Path(os.environ.get("LOCALAPPDATA") or (Path.home()/".local"/"share"))
 base=Path(__file__).resolve().parent
-target=Path(os.environ["LOCALAPPDATA"])/"Programs/t3code/resources/server.asar"
+target=_LOCALAPPDATA/"Programs/t3code/resources/server.asar"
 backup=Path.home()/".t3"/"jade-quota-backups"
 asset="apps/server/dist/client/assets/ChatView-C7QGXF8Z.js"
 digest="18134442ae2fe7a85bb198f8ea551ef8c585855c4947f87388fe001a596a278a"
@@ -115,7 +116,7 @@ def replace(target,data,expected):
     assert sha(target.read_bytes())==sha(data)
 
 def write_manifest(data):
-    if target.parent!=Path(os.environ["LOCALAPPDATA"])/"Programs/t3code/resources":
+    if target.parent!=_LOCALAPPDATA/"Programs/t3code/resources":
         return
     manifest=Path.home()/".t3/dsh-go-quota/version.json"
     if not manifest.parent.is_dir():

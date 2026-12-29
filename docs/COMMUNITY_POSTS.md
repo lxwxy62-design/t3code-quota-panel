@@ -9,7 +9,7 @@
 
 **简介（About）**：
 
-> T3 Code 三端额度面板：Codex、Antigravity、OpenCode Go 的已用/剩余额度、重置倒计时、真实趋势与调度建议，支持 T3X 扩展市场与原版线程内卡片。
+> T3 Code 额度面板：Agent 载体树形引导轨与单行积分池余额、Antigravity 附带池轻态折叠、默认剩余且趋势图同步、全中英双语、多中转四级命名与超 4 折叠，附 CLI / Skill 与自动化 CI。
 
 **Topics**：
 
@@ -19,11 +19,11 @@
 
 `https://github.com/lxwxy62-design/t3code-quota-panel/releases/latest`
 
-## 二、GitHub Release v0.2.4 文案
+## 二、GitHub Release v0.5.0 文案
 
 **标题**：
 
-> v0.2.4 — T3 额度面板：默认显示在右侧会话详情卡，支持位置切换与右侧面板标签页
+> v0.5.0 — 方案 A 树形精修、Antigravity 附带池折叠、全中英双语与 CLI/CI 闭环
 
 **正文**：
 

@@ -18,13 +18,21 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Static checks
+      - name: Install Python test dependencies
+        run: python -m pip install --disable-pip-version-check pyyaml requests
+      - name: Static checks and restricted-word guard
         run: |
           python -m py_compile update.py install.py after_exit.py all_quota_source.py quota_cli.py scripts/build_release.py test_service.py
           node --check quota.js
           node --check t3x-web.js
           node --check t3x-server.mjs
-          node -e "const fs=require('fs');const m=JSON.parse(fs.readFileSync('plugin.json','utf8'));if(!Array.isArray(m.permissions)||!m.permissions.includes('agent')||!m.permissions.includes('server'))throw new Error('missing agent/server permission');if(!m.entries||m.entries.server!=='t3x-server.mjs')throw new Error('missing server entry');new Function('host',\"'use strict';\n\"+fs.readFileSync('quota.js','utf8')+'\n;\n'+fs.readFileSync('t3x-web.js','utf8'));"
+          node --check tests/test_t3x_server.mjs
+          node -e "const fs=require('fs');const m=JSON.parse(fs.readFileSync('plugin.json','utf8'));if(!Array.isArray(m.permissions)||!m.permissions.includes('agent')||!m.permissions.includes('server'))throw new Error('missing agent/server permission');if(!m.entries||m.entries.server!=='t3x-server.mjs')throw new Error('missing server entry');if((m.description||'').length>300||((m.locales&&m.locales.en&&m.locales.en.description)||'').length>300)throw new Error('description exceeds 300 chars');new Function('host',\"'use strict';\n\"+fs.readFileSync('quota.js','utf8')+'\n;\n'+fs.readFileSync('t3x-web.js','utf8'));"
+          python -c "import pathlib,re;pat=re.compile(r'\u53cd\u4ee3|reverse[\s-]*proxy|\bproxied\b',re.I);hits=[];[hits.append(f'{p}:{i+1}') for p in sorted(pathlib.Path('.').rglob('*')) if p.is_file() and not any(x in p.parts for x in ('.git','__pycache__','dist','screenshots')) and p.suffix in ('.py','.js','.mjs','.md','.json','.yml','.ps1','.yaml') for i,l in enumerate(p.read_text('utf-8',errors='ignore').splitlines()) if pat.search(l)];assert not hits, f'Restricted wording found: {hits}'"
+      - name: Python unit tests
+        run: python -B -X utf8 -m unittest -v test_service.py
+      - name: Node server bridge tests
+        run: node --test tests/test_t3x_server.mjs
       - name: Build release package
         run: python scripts/build_release.py
       - name: Create GitHub Release

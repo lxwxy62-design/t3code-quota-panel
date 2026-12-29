@@ -1,5 +1,5 @@
-// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v0.4.0.
-// Agent-as-Carrier architecture with official carrier & sub-channel icons, 官方/订阅/中转 tags,
+// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v0.5.0.
+// Agent-as-Carrier architecture, bilingual i18n, live health settings row, official icons & 官方/订阅/中转 tags,
 // permanent bottom lock inside the right thread details card, zero duplicate pages/panels/sidebar slots.
 return (function () {
   if (typeof host === "undefined" || !host || !host.agent || typeof host.register !== "function") return;
@@ -650,6 +650,7 @@ return (function () {
                 persist: true,
                 scope: "t3x-details",
                 hideSettingsBtn: true,
+                t: typeof host.t === "function" ? host.t : null,
               });
               entry = { slot, inner, view, lastData: null, lastUsage: null, lastExtra: null };
               mounts.set(card, entry);
@@ -708,20 +709,64 @@ return (function () {
     return null;
   }
 
+  function formatHealthSummary(health, t) {
+    if (!health || typeof health !== "object") {
+      return { text: t("暂未连接本地采集服务", "Local collector unavailable"), color: "var(--muted-foreground, #8a8792)" };
+    }
+    const timeStr = health.statusAt
+      ? new Date(health.statusAt + 8 * 3600000).toISOString().slice(11, 16)
+      : "";
+    const srcCount = Array.isArray(health.sources) ? health.sources.length : 0;
+    const relayCount = Number.isFinite(health.relayCount) ? health.relayCount : 0;
+    if (health.staleFallback && health.staleFallback.length) {
+      return {
+        text: t(`降级缓存 · ${health.staleFallback.length} 源瞬断` + (timeStr ? ` · ${timeStr}` : ""), `Fallback · ${health.staleFallback.length} transient` + (timeStr ? ` · ${timeStr}` : "")),
+        color: "#d8890e",
+      };
+    }
+    if (health.stale || !health.ok) {
+      return {
+        text: t(`数据偏旧` + (timeStr ? ` · 上次 ${timeStr}` : ""), `Stale` + (timeStr ? ` · last ${timeStr}` : "")),
+        color: "#d8890e",
+      };
+    }
+    return {
+      text: t(`在线 · ${srcCount} 源` + (relayCount ? ` · ${relayCount} 中转` : "") + (timeStr ? ` · ${timeStr}` : ""), `Online · ${srcCount} src` + (relayCount ? ` · ${relayCount} relay` : "") + (timeStr ? ` · ${timeStr}` : "")),
+      color: "#22a06b",
+    };
+  }
+
   function QuotaSettings(props) {
     const ui = (props && props.ui) || {};
+    const t = (zh, en) => (typeof host.t === "function" ? host.t(zh, en) : zh);
     const showPace = useBoolPref("showPace", true);
     const hideZero = useBoolPref("hideZero", true);
     const compactBar = useBoolPref("compactBar", false);
     const hiddenNames = useHiddenNamesPref();
     const names = useKnownNames();
+    const sharedHist = useSharedHistory();
+    const [directHealth, setDirectHealth] = React.useState(null);
+
+    React.useEffect(() => {
+      if (sharedHist && sharedHist.health) return;
+      if (!canServerCall()) return;
+      let alive = true;
+      host.server.call("health").then((res) => { if (alive && res) setDirectHealth(res); }).catch(() => {});
+      return () => { alive = false; };
+    }, [sharedHist]);
+
+    const healthInfo = (sharedHist && sharedHist.health) || directHealth;
+    const healthView = formatHealthSummary(healthInfo, t);
 
     const statusText = h(
       "span",
       { style: { fontSize: "12px", opacity: 0.85, whiteSpace: "nowrap" } },
-      "右侧底部（已锁定）"
+      t("右侧底部（已锁定）", "Right bottom (locked)")
     );
-    const description = "以接入的 Agent 为载体固定在右侧会话详情卡最底部；直连标「官方」，DSH 下按渠道标「订阅 / 中转」。";
+    const description = t(
+      "以接入的 Agent 为载体固定在右侧会话详情卡最底部；直连标「官方」，DSH 下按渠道标「订阅 / 中转」。",
+      "Anchored to the bottom of the right thread details card by carrier Agent; direct drivers show Official and DSH channels show Sub / Relay."
+    );
     const makeSwitch = (checked, onToggle) =>
       ui.Switch
         ? h(ui.Switch, { checked, onCheckedChange: (val) => onToggle(!!val) })
@@ -736,26 +781,32 @@ return (function () {
       rows.push(
         h(ui.Row, {
           key: "pos",
-          title: "额度面板位置",
+          title: t("额度面板位置", "Panel Position"),
           description,
           control: statusText,
         }),
         h(ui.Row, {
+          key: "health",
+          title: t("本地采集状态", "Local Collector"),
+          description: t("只读检测 ~/.t3/dsh-go-quota 后台采样与多中转健康状况（不暴露路由或密钥）。", "Read-only health check for the local quota collector (no routes or secrets exposed)."),
+          control: h("span", { style: { fontSize: "12px", fontWeight: 500, color: healthView.color, whiteSpace: "nowrap" } }, healthView.text),
+        }),
+        h(ui.Row, {
           key: "compactBar",
-          title: "紧凑收起模式",
-          description: "收起时仅显示极简图标与数值胶囊条，点击展开完整明细。",
+          title: t("紧凑收起模式", "Compact Pill Bar"),
+          description: t("收起时仅显示极简图标与数值胶囊条，点击展开完整明细。", "Collapse the summary bar into a slim icon + number pill row."),
           control: makeSwitch(compactBar, (v) => writeRawPref("compactBar", v)),
         }),
         h(ui.Row, {
           key: "pace",
-          title: "显示消耗速率与预警",
-          description: "增速偏快时显示预计耗尽时间，积分池显示真实日均可用天数。",
+          title: t("显示消耗速率与预警", "Pace & Forecasts"),
+          description: t("中长周期已用 ≥50%、短周期已用 ≥45% 且增速偏快时显示预计耗尽时间，积分池显示真实日均可用天数。", "Show exhaustion forecasts when usage is >=50% (long) or >=45% (short) and running fast, plus real credit burn days."),
           control: makeSwitch(showPace, (v) => writeRawPref("showPace", v)),
         }),
         h(ui.Row, {
           key: "hideZero",
-          title: "折叠 0% 项",
-          description: "隐藏同一渠道下未使用的 0% 占位窗口（独立模型池如 Antigravity Claude/GPT 始终保留）。",
+          title: t("折叠 0% 项", "Hide 0% placeholders"),
+          description: t("隐藏同一渠道下未使用的 0% 占位窗口（Antigravity 的 Claude/GPT 附带池始终以 1 行轻态保留）。", "Hide unused 0% placeholder windows (Antigravity's Claude/GPT extra pool stays as a subtle 1-line row)."),
           control: makeSwitch(hideZero, (v) => writeRawPref("hideZero", v)),
         })
       );
@@ -764,8 +815,8 @@ return (function () {
         rows.push(
           h(ui.Row, {
             key: "show:" + name,
-            title: "横幅显示 " + name,
-            description: "控制顶部摘要栏是否显示 " + name + "。",
+            title: t("横幅显示 " + name, "Show " + name),
+            description: t("控制顶部摘要栏是否显示 " + name + "。", "Toggle " + name + " in the summary bar."),
             control: makeSwitch(visible, (nextVisible) => {
               const next = nextVisible
                 ? hiddenNames.filter((x) => x !== name)
@@ -776,14 +827,14 @@ return (function () {
         );
       }
       if (ui.Section) {
-        return h(ui.Section, { title: "显示与功能" }, ...rows);
+        return h(ui.Section, { title: t("显示与功能", "Display & Diagnostics") }, ...rows);
       }
       return h("div", { style: { display: "flex", flexDirection: "column", gap: "8px" } }, ...rows);
     }
     return h(
       "div",
       { style: { display: "flex", flexDirection: "column", gap: "6px" } },
-      h("div", null, "额度面板位置：右侧底部（已锁定）"),
+      h("div", null, t("额度面板位置：右侧底部（已锁定）", "Panel position: right bottom (locked)")),
       h("div", { style: { fontSize: "12px", opacity: 0.75 } }, description)
     );
   }

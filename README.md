@@ -27,7 +27,8 @@
 
 ## 兼容性
 
-当前版本只在 **Windows + T3 Code (Beta) 0.1.18** 实测，安装器固定校验原版 `server.asar` 哈希：
+- **方式 A（T3 Code Extensions / T3X 插件版）**：**跨平台（Windows / macOS / Linux），不锁 `server.asar` 哈希**，通过 T3X Host API `apiVersion 11` 自动运行。
+- **方式 B（原版 T3 Code 线程内卡片）**：只在 **Windows + T3 Code (Beta) 0.1.18** 实测，安装器固定校验原版 `server.asar` 哈希：
 
 `3697f07bf1ca9a472b25a7cb06ad0aece6e52272be7f0273555dcb5a0b5fd3ef`
 
@@ -76,6 +77,31 @@
 5. 重新打开 T3 Code。
 6. 在 T3 Code 中进入 **Settings → Usage limit sources → Add an HTTP quota source**，标签填 `DSH · OpenCode Go`，粘贴第 3 步打印的 URL，Bearer token 留空并保存。
 7. 可选：把 `skills/t3-quota` 复制到你的 Agent Skill 目录（DSH 为 `~/.agents/skills/t3-quota`），把 `skills/dsh-go-quota` 复制到 `~/.dsh/skills/dsh-go-quota`。
+
+### 可选：多中转 `relays.json` 配置与协议速查
+
+在 `~/.t3/dsh-go-quota/relays.json` 可额外声明中转（**仅允许 `apiKeyEnv` 环境变量引用，自动忽略明文 `apiKey`**），支持 `quota_cli.py relays` 一键体检（脱敏不泄密）：
+
+```json
+{
+  "relays": [
+    { "id": "or-bak", "label": "OpenRouter 备用", "baseURL": "https://openrouter.ai/api/v1", "apiKeyEnv": "OPENROUTER_API_KEY" },
+    { "id": "glm-main", "label": "GLM 主力", "baseURL": "https://open.bigmodel.cn/api/paas/v4", "apiKeyEnv": "GLM_API_KEY", "kind": "subscription" }
+  ]
+}
+```
+
+| 协议 / `protocol` | 默认检测端点 | 支持说明 |
+|---|---|---|
+| `oneapi` / `newapi` / `workbuddy` | `/api/usage/token/` | 积分池余额或单密钥配额比例 |
+| `openrouter` | `/api/v1/credits` | 美元余额 / 已用额度 |
+| `credits`（Veloera / Sub2API / RikkaHub） | `/v1/credits`、`/api/v1/credits` | 通用额度或余额 |
+| `deepseek` | `/user/balance` | 官方人民币余额 |
+| `siliconflow` | `/v1/user/info` | 硅基流动余额 |
+| `kimi` / `moonshot` | `/v1/users/me/balance` | Moonshot / Kimi 余额 |
+| `glm` / `zhipu` | `/api/paas/v4/account/balance` | 智谱 GLM 余额 |
+| `minimax` | `/v1/api/openplatform/coding_plan/remains` | Coding Plan 剩余次数比例 / 余额 |
+| `openai_billing` | `/dashboard/billing/credit_grants` | 旧版 OpenAI 兼容余额回退 |
 
 ### OpenCode Go 凭据
 

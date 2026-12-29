@@ -14,7 +14,7 @@ INCLUDE_FILES = [
     "update.py", "install.py", "after_exit.py", "all_quota_source.py",
     "quota_cli.py", "quota.js", "test.py", "test_service.py",
 ]
-INCLUDE_DIRS = ["scripts", "skills", "docs", "screenshots"]
+INCLUDE_DIRS = ["scripts", "skills", "tests", "screenshots"]
 
 
 def collect():

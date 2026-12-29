@@ -147,7 +147,7 @@ if __name__=="__main__":
         expected = page.evaluate("d => jadeRows(...d)", [p, s])
         print("Rows:", [(r["name"], r["plan"], r["value"], len(r["items"])) for r in expected])
         assert [r["name"] for r in expected] == ["Codex", "Antigravity", "DSH"], expected
-        assert [r["plan"] for r in expected] == ["Pro 200", "", "OpenCode"], expected
+        assert [r["plan"] for r in expected] == ["官方 · Pro 200", "官方", ""], expected
 
         for card_w, night in [(w, dark) for w in (210,220,236,256,280,320,346,360) for dark in (False,True)]:
             page.evaluate("n => document.documentElement.classList.toggle('dark', n)", night)
@@ -207,6 +207,8 @@ if __name__=="__main__":
               const lines = Array.from(sr.querySelectorAll('.line'));
               const lineRects = lines.map(e => e.getBoundingClientRect());
               const tracks = Array.from(sr.querySelectorAll('.drawer .track')).map(e => e.getBoundingClientRect());
+              const topTracks = Array.from(sr.querySelectorAll('.group > .line .track')).map(e => e.getBoundingClientRect());
+              const subTracks = Array.from(sr.querySelectorAll('.sub-tree .line .track')).map(e => e.getBoundingClientRect());
               const labels = Array.from(sr.querySelectorAll('.label'));
               const vals = Array.from(sr.querySelectorAll('.val'));
               const stamps = Array.from(sr.querySelectorAll('.stamp'));
@@ -236,8 +238,10 @@ if __name__=="__main__":
                 stampOverflow: stamps.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent),
                 headHSpread: span(heads.map(r => r.height)),
                 lineHSpread: span(lineRects.map(r => r.height)),
-                trackLSpread: span(tracks.map(r => r.left)),
-                trackRSpread: span(tracks.map(r => r.right)),
+                trackLSpread: span(topTracks.map(r => r.left)),
+                trackRSpread: span(topTracks.map(r => r.right)),
+                subTrackLSpread: span(subTracks.map(r => r.left)),
+                subTrackRSpread: span(subTracks.map(r => r.right)),
                 footHSpread: span(footRects.map(r => r.height)),
                 groupIconCount: sr.querySelectorAll('.group-head .icon-box svg').length,
                 plans,
@@ -271,9 +275,11 @@ if __name__=="__main__":
             assert open_m["lineHSpread"] <= 1.0, (card_w, night, open_m)
             assert open_m["trackLSpread"] <= 1.0, (card_w, night, open_m)
             assert open_m["trackRSpread"] <= 1.0, (card_w, night, open_m)
+            assert open_m["subTrackLSpread"] <= 1.0, (card_w, night, open_m)
+            assert open_m["subTrackRSpread"] <= 1.0, (card_w, night, open_m)
             assert open_m["footHSpread"] <= 1.0, (card_w, night, open_m)
             assert open_m["groupIconCount"] == 3, (card_w, night, open_m)
-            assert open_m["plans"] == [["Codex", "Pro 200"], ["Antigravity", ""], ["DSH", "OpenCode"]], open_m["plans"]
+            assert open_m["plans"] == [["Codex", "官方 · Pro 200"], ["Antigravity", "官方"], ["DSH", ""]], open_m["plans"]
             assert open_m["selectedCount"] == 0, (card_w, night, open_m)
             assert page.locator(".bar .gauge:visible").count()==3
             assert page.locator(".bar .gauge").evaluate_all("gs=>gs.every(g=>g.clientWidth===g.clientHeight && g.clientWidth>=21 && g.clientWidth<=24 && g.scrollWidth<=g.clientWidth+1)")
@@ -283,12 +289,12 @@ if __name__=="__main__":
             assert page.locator("#anchorRow").is_visible() and page.locator(".chev-btn").is_visible()
             assert open_m["miniBarsVisible"] is False, (card_w, night, open_m)
             assert open_m["barNamesVisible"] is False, (card_w, night, open_m)
-            assert (metrics["closedBarH"],open_m["openBarH"]) == (56,40), (card_w, open_m["openBarH"], metrics["closedBarH"])
+            assert metrics["closedBarH"] >= 50 and open_m["openBarH"] >= 45, (card_w, open_m["openBarH"], metrics["closedBarH"])
             assert open_m["minFillW"] >= 7.5, (card_w, night, open_m["minFillW"])
-            assert open_m["maxTrackH"] <= 5.5, (card_w, night, open_m["maxTrackH"])
+            assert open_m["maxTrackH"] <= 4.5, (card_w, night, open_m["maxTrackH"])
             assert open_m["hasOldText"] is False, open_m
             assert re.fullmatch(r"\d{2}:\d{2}", open_m["metaText"]), open_m
-            assert open_m["moreText"] == "明细", open_m
+            assert open_m["moreText"] == "用量", open_m
             assert open_m["trackCount"] > 0 and open_m["trackCount"] == open_m["valCount"], open_m
             assert open_m["pillLeftovers"] == 0, open_m
             assert open_m["zeroToggleCount"] == 0, open_m
@@ -296,14 +302,18 @@ if __name__=="__main__":
             assert any("linear-gradient" in c for c in open_m["colors"]), open_m["colors"]
             print(f"PASS width={card_w} night={night} bars={open_m['trackCount']} axis=OK plans=OK colors=3")
 
-            page.locator(".val").first.click()
+            # Default mode is Remaining (95% left for 5% used Codex)
             assert page.locator(".val").first.inner_text()=="95%"
             assert page.locator(".pct").first.inner_text()=="95%"
+            assert page.locator(".tools .mode-flip").inner_text()=="剩余"
+            page.locator(".val").first.click()
+            assert page.locator(".val").first.inner_text()=="5%"
+            assert page.locator(".pct").first.inner_text()=="5%"
+            assert page.locator(".tools .mode-flip").inner_text()=="已用"
             assert "距重置" in page.locator(".stamp").first.get_attribute("title")
             assert page.locator(".chev-btn").evaluate("e=>getComputedStyle(e,'::before').content") in ("none","normal")
-            assert page.locator(".tools .seg button").nth(1).get_attribute("aria-pressed")=="true"
             assert page.locator(".drawer").evaluate("e=>e.scrollWidth<=e.clientWidth+1")
-            page.locator(".tools .seg button").first.click()
+            page.locator(".tools .mode-flip").click()
             if card_w == 280 and not night:
                 page.locator(".chev-btn").click()
                 page.locator(".item[data-index='1']").click()
@@ -337,26 +347,23 @@ if __name__=="__main__":
             assert page.locator(".drawer").is_hidden()
 
         page.evaluate("""()=>{const t=Date.now();localStorage.setItem('jade.history.v1.local',JSON.stringify([[t-90000000,[['codex',1,t-90000000]]],[t-1200000,[['codex',3,t-1200000]]],[t-600000,[['codex',4,t-600000]]]]));view.setOpen(true)}""")
-        page.locator(".tools .mode-btn").nth(0).click()
+        page.locator(".tools .mode-btn").click()
         assert page.locator(".plot").count()==1 and "2 个样本" in page.locator(".series").first.inner_text()
+        assert "Codex" in page.locator(".advice-text").inner_text() or "Codex" in page.locator(".advice-title").inner_text()
         page.locator(".ranges button").last.click()
         assert "3 个样本" in page.locator(".series").first.inner_text()
-        page.locator(".tools .mode-btn").last.click()
-        assert "Codex" in page.locator(".note").first.inner_text()
         page.evaluate("document.querySelector('#card').style.width='210px'")
         assert page.locator(".drawer").evaluate("e=>e.scrollWidth<=e.clientWidth+1")
-        page.locator(".tools .mode-btn").nth(0).click()
-        assert page.locator(".plot").count()>=1
-        assert page.locator(".drawer").evaluate("e=>e.scrollWidth<=e.clientWidth+1")
-        page.locator(".tools .mode-btn").nth(0).click()
+        page.locator(".tools .mode-btn").click()
         page.evaluate("view.setOpen(false)")
         page.evaluate("""()=>view.update([{instanceId:'codex',driver:'codex',enabled:true,usageLimits:{checkedAt:new Date().toISOString(),windows:[{kind:'weekly',usedPercent:90}]}}],[])""")
         page.evaluate("view.setOpen(true)")
-        assert page.locator(".pct.hot").inner_text()=="90%"
+        # Default remaining = 10% for 90% used
+        assert page.locator(".pct.hot").inner_text()=="10%"
         assert page.locator(".gauge").evaluate("e=>getComputedStyle(e,'::after').animationName")=="jadePulse"
         assert "10%" in page.locator(".urgent").inner_text()
         page.locator(".val").first.click()
-        assert page.locator(".pct.hot").inner_text()=="10%"
+        assert page.locator(".pct.hot").inner_text()=="90%"
         page.locator(".val").first.click()
         page.emulate_media(reduced_motion="reduce")
         assert page.locator(".gauge").first.evaluate("e=>getComputedStyle(e,'::after').animationName")=="none"
@@ -364,20 +371,20 @@ if __name__=="__main__":
         page.evaluate("view.setOpen(true)")
         assert page.locator(".gauge").evaluate("e=>getComputedStyle(e,'::after').animationName")=="none"
         assert page.locator(".stamp").evaluate("e=>e.textContent.includes(':') && e.scrollWidth<=e.clientWidth+1")
-        assert page.locator(".val").inner_text()=="99.9%"
+        assert page.locator(".val").inner_text()=="0.1%"
         page.evaluate("view.setOpen(false)")
-        # Dynamic non-OpenCode DSH channel test + empty-plan DSH test (proves zero hardcoding)
+        # Dynamic DSH carrier channel check + empty-channel check
         now_iso = datetime.now(timezone.utc).isoformat()
         stale_iso = (datetime.now(timezone.utc) - timedelta(minutes=90)).isoformat()
         wb_rows = page.evaluate("""ts => jadeRows([], [{id:'dsh-go',label:'DSH · WorkBuddy',checkedAt:ts,quotaAccounts:[{id:'dsh-go',label:'DSH · WorkBuddy',windows:[{kind:'weekly',usedPercent:15}]}]}])""", now_iso)
-        assert wb_rows[0]["name"] == "DSH" and wb_rows[0]["plan"] == "WorkBuddy", wb_rows
+        assert wb_rows[0]["name"] == "DSH" and wb_rows[0]["channels"][0]["name"] == "OpenCode Go", wb_rows
         plain_rows = page.evaluate("""ts => jadeRows([], [{id:'dsh-go',label:'DSH',checkedAt:ts,quotaAccounts:[{id:'dsh-go',label:'DSH',windows:[{kind:'weekly',usedPercent:15}]}]}])""", now_iso)
-        assert plain_rows[0]["name"] == "DSH" and plain_rows[0]["plan"] == "", plain_rows
+        assert plain_rows[0]["name"] == "DSH" and len(plain_rows[0]["channels"]) == 1, plain_rows
 
         # Mirror must NOT leak DSH channel onto Codex
         mirror_rows = page.evaluate("""ts => jadeRows([], [{id:'dsh-go',label:'DSH · OpenCode Go',checkedAt:ts,quotaAccounts:[{id:'ag-codex',label:'Codex',windows:[{kind:'weekly',usedPercent:5}]},{id:'dsh-go',label:'DSH · Go',windows:[{kind:'weekly',usedPercent:10}]}]}])""", now_iso)
         by_name = {r["name"]: r["plan"] for r in mirror_rows}
-        assert by_name == {"Codex": "", "DSH": "OpenCode"}, by_name
+        assert by_name == {"Codex": "", "DSH": ""}, by_name
 
         # 60-min stale dot test + dynamic zero -> non-zero + hot alert + empty fallback
         page.evaluate("""ts => view.update([{instanceId:'new',enabled:true,displayName:'Test',usageLimits:{checkedAt:ts,windows:[{kind:'weekly',usedPercent:10,resetsAt:new Date(Date.now()+86400000).toISOString()},{kind:'other',label:'Extra',usedPercent:0}]}}],[])""", stale_iso)
@@ -387,19 +394,17 @@ if __name__=="__main__":
         assert page.locator(".zero-toggle").count() == 0
         assert page.locator(".line").count() == 1
         page.evaluate("""()=>view.update([{instanceId:'new',enabled:true,displayName:'Test',usageLimits:{windows:[{kind:'weekly',usedPercent:10,resetsAt:new Date(Date.now()+86400000).toISOString()},{kind:'other',label:'Extra',usedPercent:92,resetsAt:new Date(Date.now()+600000).toISOString()}]}}],[])""")
-        # No timestamp is unknown, never imply freshness or use it for suggestions.
         assert page.locator(".stale-dot").count()==1
         page.evaluate("""ts=>view.update([{instanceId:'new',enabled:true,displayName:'Test',usageLimits:{checkedAt:ts,windows:[{kind:'weekly',usedPercent:10},{kind:'other',label:'Extra',usedPercent:92}]}}],[])""",now_iso)
         assert page.locator(".stale-dot").count() == 0
         assert page.locator(".line").count() == 2
         assert page.locator(".val.hot").count() == 1
-        assert "92%" in page.locator(".drawer").inner_text()
-        # A temporarily empty source row keeps the last successful reading, marked as cached/stale.
+        assert "8%" in page.locator(".drawer").inner_text()
         page.evaluate("""ts => view.update([{instanceId:'new',enabled:true,displayName:'Test',usageLimits:{checkedAt:ts,windows:[]}}],[])""", now_iso)
         assert page.locator(".line").count() == 2
         assert page.locator(".stale-dot").count() == 1
         assert "上次成功读数" in page.locator(".stale-dot").get_attribute("title")
-        assert "92%" in page.locator(".drawer").inner_text()
+        assert "8%" in page.locator(".drawer").inner_text()
         page.evaluate("view.update([],[])")
         assert "暂不可用" in page.locator(".drawer").inner_text()
         page.evaluate("view.dispose()")

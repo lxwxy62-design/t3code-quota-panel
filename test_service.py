@@ -344,6 +344,67 @@ class Service(unittest.TestCase):
         raw_out = json.dumps(built, ensure_ascii=False)
         self.assertNotIn("\u53cd\u4ee3", raw_out)
 
+    def test_extra_relay_protocols_and_workbuddy_clean_name(self):
+        # Clean redundant default WorkBuddy local-site suffix, preserve custom suffix
+        self.assertEqual(q._nice_relay_label("workbuddy-local", "WorkBuddy 本地站点", "http://127.0.0.1:7864/v1"), "WorkBuddy")
+        self.assertEqual(q._nice_relay_label("workbuddy-local", "WorkBuddy 主力 2号", "http://127.0.0.1:7864/v1"), "WorkBuddy 主力 2号")
+        # Protocol inference
+        self.assertEqual(q._infer_relay_protocol("https://open.bigmodel.cn/api/paas/v4"), "glm")
+        self.assertEqual(q._infer_relay_protocol("https://api.minimax.chat/v1"), "minimax")
+        self.assertEqual(q._infer_relay_protocol("https://example.com/v1", "openai_billing"), "openai_billing")
+        self.assertEqual(q._relay_host_summary("https://api.foxcode.cc:8443/v1/secret"), "api.foxcode.cc:8443")
+        # OpenAI legacy credit grants
+        oa = q._parse_openai_billing_grants("oa", "OpenAI", {"total_granted": 20, "total_used": 5, "total_available": 15})
+        self.assertEqual(oa["balance_num"], 15.0)
+        self.assertEqual(oa["windows"][0]["usedPercent"], 25.0)
+        self.assertEqual(oa["windows"][0]["label"], "额度 $15/$20")
+        # GLM balance
+        glm = q._parse_glm_balance("glm", "GLM", {"code": 200, "data": {"available_balance": 68.5}})
+        self.assertEqual(glm["balance_num"], 68.5)
+        self.assertEqual(glm["windows"][0]["label"], "余额 ¥68.5")
+        # MiniMax coding plan remains (usage_count = remaining)
+        mm = q._parse_minimax_balance("mm", "MiniMax", {
+            "base_resp": {"status_code": 0},
+            "model_remains": [{"model_name": "MiniMax-M2", "current_interval_total_count": 100, "current_interval_usage_count": 75}],
+        })
+        self.assertEqual(mm["windows"][0]["usedPercent"], 25.0)
+        self.assertEqual(mm["windows"][0]["label"], "5 小时")
+
+    def test_quota_cli_relays_and_dual_pool_now(self):
+        fake_limits = {
+            "accounts": [
+                {"driver": "codex", "limits": {"checkedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "windows": [{"id": "primary", "kind": "weekly", "usedPercent": 12}]}},
+                {"driver": "antigravity", "limits": {"checkedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "windows": [
+                    {"id": "gemini-5h", "kind": "session", "usedPercent": 72},
+                    {"id": "gemini-weekly", "kind": "weekly", "usedPercent": 18},
+                    {"id": "3p-5h", "kind": "session", "usedPercent": 0},
+                    {"id": "3p-weekly", "kind": "weekly", "usedPercent": 0},
+                ]}},
+            ],
+            "quotaSources": [],
+        }
+        fake_relay = [{
+            "slug": "workbuddy-local", "label": "WorkBuddy", "carrier": "dsh", "tag": "中转",
+            "windows": [q._make_window("relay_workbuddy-local_bal", "other", "余额 5553", 0)],
+            "balance_num": 5553.0, "unit": "",
+        }]
+        fake_cfg = [{"slug": "workbuddy-local", "label": "WorkBuddy", "root_url": "http://127.0.0.1:7864", "token": "SECRET_TOK", "protocol": "oneapi", "carrier": "dsh", "tag": "中转"}]
+        with patch.object(cli, "_read_t3_limits_doc", return_value=(fake_limits, "t3x")), \
+             patch.object(cli, "_load_dsh_query", return_value=lambda: {"usage": {"weekly": {"used": 5}}}), \
+             patch.object(cli, "_fetch_dsh_relays", return_value=(fake_relay, "ok")), \
+             patch.object(cli, "_discover_dsh_relays", return_value=fake_cfg):
+            now_rep = cli.report()
+            rel_rep = cli.relays_report()
+        self.assertEqual(now_rep["suggestion"], "antigravity")
+        self.assertIn("Claude / GPT", now_rep.get("dualPoolHint", ""))
+        self.assertEqual(now_rep["relays"][0]["label"], "WorkBuddy")
+        self.assertEqual(now_rep["relays"][0]["tag"], "中转")
+        self.assertEqual(rel_rep["count"], 1)
+        self.assertEqual(rel_rep["relays"][0]["host"], "127.0.0.1:7864")
+        self.assertNotIn("SECRET_TOK", json.dumps(rel_rep))
+        self.assertNotIn("\u53cd\u4ee3", json.dumps(now_rep, ensure_ascii=False))
+
+    @unittest.skipUnless(install.target.is_file(), "Requires local stock T3 Code server.asar")
     def test_version(self):
         with self.assertRaises(RuntimeError):
             install.require_compatible(b"unknown build")
