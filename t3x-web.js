@@ -561,6 +561,31 @@ return (function () {
     return null;
   }
 
+  function buildCarrierPulse(providers) {
+    const carriers = {};
+    let bestAlternative = null;
+    for (const p of Array.isArray(providers) ? providers : []) {
+      const wins = (p && p.usageLimits && Array.isArray(p.usageLimits.windows) ? p.usageLimits.windows : []).filter((w) => {
+        if (!w || !Number.isFinite(w.usedPercent)) return false;
+        const lbl = String(w.label || w.id || "");
+        if (w.kind === "balance" || /余额|balance|credit/i.test(lbl)) return false;
+        if (p.driver === "antigravity" && /claude|gpt/i.test(lbl)) return false;
+        return true;
+      });
+      if (!wins.length) continue;
+      const rolling = wins.find((w) => /5\s*h|5\s*小时|session|rolling|five_hour|primary/i.test(String(w.id || "") + " " + String(w.label || "")));
+      const minRem = Math.round(Math.max(0, Math.min(100, 100 - (rolling ? rolling.usedPercent : Math.max(...wins.map((w) => w.usedPercent))))));
+      const id = String(p.driver || p.instanceId || p.displayName || "").toLowerCase();
+      const normId = id.includes("antigravity") ? "antigravity" : id.includes("codex") ? "codex" : id.includes("claude") ? "claude" : id.includes("dsh") ? "dsh" : id;
+      const label = String(p.displayName || normId);
+      carriers[normId] = { remPct: minRem, label };
+      if (!bestAlternative || minRem > bestAlternative.remPct) {
+        bestAlternative = { id: normId, label, remPct: minRem };
+      }
+    }
+    return { updatedAt: Date.now(), carriers, bestAlternative };
+  }
+
   function DetailsCardHost() {
     const state = host.agent.useLimits();
     const u24 = useSafeUsage("24h");
@@ -596,6 +621,13 @@ return (function () {
 
     React.useEffect(() => {
       setKnownNames(nextData.providers.map((p) => p.displayName));
+      try {
+        const pulse = buildCarrierPulse(nextData.providers);
+        if (typeof window !== "undefined") {
+          window.__t3xCarrierPulse = pulse;
+          window.dispatchEvent(new CustomEvent("t3x:carrier-pulse", { detail: pulse }));
+        }
+      } catch {}
     }, [state]);
 
     React.useEffect(() => {
@@ -679,7 +711,23 @@ return (function () {
       const observer = typeof MutationObserver === "function" ? new MutationObserver(schedule) : null;
       if (observer) observer.observe(document.body, { childList: true, subtree: true });
 
+      const onFocusPanel = () => {
+        const slot = document.querySelector("[" + SLOT_ATTR + '="details"]');
+        if (!slot) return;
+        try { slot.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch {}
+        const prevShadow = slot.style.boxShadow;
+        const prevRadius = slot.style.borderRadius;
+        slot.style.borderRadius = "10px";
+        slot.style.boxShadow = "0 0 0 2px rgba(56,189,248,0.68)";
+        setTimeout(() => {
+          slot.style.boxShadow = prevShadow;
+          slot.style.borderRadius = prevRadius;
+        }, 1100);
+      };
+      window.addEventListener("t3x:focus-carrier-panel", onFocusPanel);
+
       return () => {
+        window.removeEventListener("t3x:focus-carrier-panel", onFocusPanel);
         if (rafId) {
           if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(rafId);
           else clearTimeout(rafId);

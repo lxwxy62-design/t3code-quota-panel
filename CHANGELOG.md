@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1 - 2026-12-30
+
+- **可选只读脱敏跨插件事件桥（UI 与 `quota.js` 零改动）**：
+  - `t3x-web.js` 新增只读 `buildCarrierPulse(providers)`，通过 `CustomEvent("t3x:carrier-pulse")` 与 `window.__t3xCarrierPulse` 仅广播脱敏后的载体余量百分比与推荐备选载体（严禁包含 URL、密钥或余额数值）。
+  - 监听可选 `t3x:focus-carrier-panel` 事件，平滑定位并短暂高亮右侧详情卡底部的额度面板 `[data-t3x-quota-slot="details"]`。
+
 ## 0.5.0 - 2026-12-29
 
 - **方案 A 整卡视觉精修（高度瘦身约 35%）**：

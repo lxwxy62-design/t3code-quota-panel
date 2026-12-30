@@ -2,7 +2,7 @@
   "id": "t3-quota-panel",
   "apiVersion": 11,
   "name": "T3 额度面板",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Agent 载体极简额度面板：树形引导轨与单行积分池余额（去假满格条）、Antigravity 附带池轻态折叠、默认剩余且趋势图同步、全中英双语、多中转四级命名与超 4 自动折叠、GLM/MiniMax/OpenAI 协议、CLI 与 CI 全闭环。",
   "author": "lxwxy62-design",
   "repository": "https://github.com/lxwxy62-design/t3code-quota-panel",
