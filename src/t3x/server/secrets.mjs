@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -6,26 +6,63 @@ import path from "node:path";
 const secretsFileCache = new Map();
 const decryptedCache = new Map();
 let _vaultBackendCache = null;
+let _vaultBackendPromise = null;
 
 export function clearSecretsCache() {
   secretsFileCache.clear();
   decryptedCache.clear();
   _vaultBackendCache = null;
+  _vaultBackendPromise = null;
 }
 
-export function vaultBackendInfo() {
+function probeCmdExistsAsync(cmd, args, timeoutMs = 1500) {
+  return new Promise((resolve) => {
+    let settled = false;
+    let timer = null;
+    const done = (ok) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      resolve(ok);
+    };
+    try {
+      const child = spawn(cmd, args, { windowsHide: true, stdio: "ignore" });
+      timer = setTimeout(() => {
+        try { child.kill(); } catch {}
+        done(false);
+      }, timeoutMs);
+      child.on("error", () => done(false));
+      child.on("close", () => done(true));
+    } catch {
+      done(false);
+    }
+  });
+}
+
+export function cachedVaultBackend() {
+  return _vaultBackendCache || (process.platform === "win32" ? "dpapi" : "file-0600");
+}
+
+export async function vaultBackendInfo() {
   if (_vaultBackendCache) return _vaultBackendCache;
-  if (process.platform === "win32") _vaultBackendCache = "dpapi";
-  else if (process.platform === "darwin") {
-    const r = spawnSync("security", ["-h"], { stdio: "ignore", timeout: 1500 });
-    _vaultBackendCache = r && !r.error ? "keychain" : "file-0600";
-  } else if (process.platform === "linux") {
-    const r = spawnSync("secret-tool", ["--help"], { stdio: "ignore", timeout: 1500 });
-    _vaultBackendCache = r && !r.error ? "libsecret" : "file-0600";
-  } else {
-    _vaultBackendCache = "file-0600";
+  if (process.platform === "win32") {
+    _vaultBackendCache = "dpapi";
+    return _vaultBackendCache;
   }
-  return _vaultBackendCache;
+  if (_vaultBackendPromise) return _vaultBackendPromise;
+  _vaultBackendPromise = (async () => {
+    let backend = "file-0600";
+    if (process.platform === "darwin") {
+      backend = (await probeCmdExistsAsync("security", ["-h"], 1500)) ? "keychain" : "file-0600";
+    } else if (process.platform === "linux") {
+      backend = (await probeCmdExistsAsync("secret-tool", ["--help"], 1500)) ? "libsecret" : "file-0600";
+    }
+    _vaultBackendCache = backend;
+    return backend;
+  })().finally(() => {
+    _vaultBackendPromise = null;
+  });
+  return _vaultBackendPromise;
 }
 
 export const FORBIDDEN_HEADERS = new Set([
@@ -114,56 +151,6 @@ export async function readJsonFile(filePath, fallback) {
   } catch {
     return fallback;
   }
-}
-
-export function dpapiProtect(plain) {
-  const s = String(plain || "");
-  if (!s) return "";
-  if (s.startsWith("dpapi:")) return s;
-  if (process.platform !== "win32") return s;
-  const ps = [
-    "$ErrorActionPreference='Stop'",
-    "Add-Type -AssemblyName System.Security",
-    "$text=[Console]::In.ReadToEnd()",
-    "$bytes=[System.Text.Encoding]::UTF8.GetBytes($text)",
-    "$enc=[System.Security.Cryptography.ProtectedData]::Protect($bytes,$null,[System.Security.Cryptography.DataProtectionScope]::CurrentUser)",
-    "[Console]::Out.Write('dpapi:' + [Convert]::ToBase64String($enc))",
-  ].join("; ");
-  const res = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], {
-    input: s,
-    encoding: "utf8",
-    windowsHide: true,
-    timeout: 8000,
-  });
-  if (res.status === 0 && res.stdout && res.stdout.trim().startsWith("dpapi:")) {
-    return res.stdout.trim();
-  }
-  throw new Error("DPAPI protect failed");
-}
-
-export function dpapiUnprotect(stored) {
-  const s = String(stored || "").trim();
-  if (!s) return "";
-  if (!s.startsWith("dpapi:")) return s;
-  if (process.platform !== "win32") return "";
-  const ps = [
-    "$ErrorActionPreference='Stop'",
-    "Add-Type -AssemblyName System.Security",
-    "$b64=[Console]::In.ReadToEnd().Trim()",
-    "$enc=[Convert]::FromBase64String($b64)",
-    "$dec=[System.Security.Cryptography.ProtectedData]::Unprotect($enc,$null,[System.Security.Cryptography.DataProtectionScope]::CurrentUser)",
-    "[Console]::Out.Write([System.Text.Encoding]::UTF8.GetString($dec))",
-  ].join("; ");
-  const res = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], {
-    input: s.slice(6),
-    encoding: "utf8",
-    windowsHide: true,
-    timeout: 8000,
-  });
-  if (res.status === 0 && typeof res.stdout === "string") {
-    return res.stdout.trim();
-  }
-  return "";
 }
 
 function runPsStdinAsync(script, inputStr, timeoutMs = 10000) {

@@ -1,4 +1,4 @@
-# 发布文案（`v2.0.2`）
+# 发布文案（`v2.0.3`）
 
 仓库：<https://github.com/lxwxy62-design/t3code-quota-panel>
 最新版本：<https://github.com/lxwxy62-design/t3code-quota-panel/releases/latest>
@@ -20,16 +20,16 @@ T3X 签名注册表：`https://raw.githubusercontent.com/lxwxy62-design/t3code-q
 
 `https://lxwxy62-design.github.io/t3code-quota-panel/demo.html`
 
-## 二、GitHub Release `v2.0.2` 文案
+## 二、GitHub Release `v2.0.3` 文案
 
 **标题**：
 
-> v2.0.2 — 企业级跨平台额度面板 · 全市场发布与零掉线常驻 DSH
+> v2.0.3 — 零同步阻塞 t3x-server · 企业级跨平台额度面板与全市场发布
 
 **正文**：
 
 ```markdown
-T3 额度面板 `v2.0.2` 正式发布：面向企业级与多 Agent 开发者打磨的跨平台额度监控扩展与双语 Skill，现已完成 T3X 社区扩展市场（`t3code-extension`）、T3X 签名注册表（`registry/index.json` · SHA-256 逐文件校验）、`t3-code-extension` 目录标签与 `skills.sh`（`npx skills`）全通道就绪，并同步纳入 `native_dsh.mjs` 冷启动 `await poller.hydrated` 预热保底。
+T3 额度面板 `v2.0.3` 正式发布：彻底移除 `t3x-server.mjs` 中全部同步阻塞子进程调用（`spawnSync`），避免任何情况阻塞 T3 后台主事件循环；`vaultBackendInfo()` 升级为异步探测并缓存，DPAPI 统一仅保留异步实现，并新增打包产物零 `spawnSync`/`execSync`/`execFileSync` 回归测试。
 
 ![收起与展开卡片（浅色）](https://raw.githubusercontent.com/lxwxy62-design/t3code-quota-panel/main/screenshots/card-light.png)
 ![收起与展开卡片（深色）](https://raw.githubusercontent.com/lxwxy62-design/t3code-quota-panel/main/screenshots/card-dark.png)
@@ -58,7 +58,7 @@ T3 额度面板 `v2.0.2` 正式发布：面向企业级与多 Agent 开发者打
 发布地址：<https://github.com/pingdotgg/t3code/discussions/new?category=ideas>
 
 ```markdown
-Sharing a community cross-platform quota panel for T3 Code: **T3 Quota Panel (`v2.0.2`)** — docks cleanly at the bottom of the right thread details card and ships both as a T3X extension (`apiVersion: 11`) and a bilingual Agent Skill (`skills/t3-quota/SKILL.md`).
+Sharing a community cross-platform quota panel for T3 Code: **T3 Quota Panel (`v2.0.3`)** — docks cleanly at the bottom of the right thread details card and ships both as a T3X extension (`apiVersion: 11`, zero blocking `spawnSync` in `t3x-server`) and a bilingual Agent Skill (`skills/t3-quota/SKILL.md`).
 
 - Always-on zero-vanish DSH (`OpenCode Go` / `WorkBuddy`) and relay polling directly inside `t3x-server`
 - Official org billing & enterprise gateways (`openai_org`, `anthropic_org`, `litellm`), New-API/One-API/Veloera/Sub2API, OpenRouter, DeepSeek, GLM, Kimi, Qwen, MiniMax, plus monthly calibrated Budget Ledgers

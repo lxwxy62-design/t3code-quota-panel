@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.3 - 2026-12-30
+
+彻底消除 `t3x-server` 主进程线程中的同步阻塞子进程调用，并补齐回归单测。
+
+- **彻底移除全部 `spawnSync`**：删除 `src/t3x/server/secrets.mjs` 中的同步 `dpapiProtect` / `dpapiUnprotect`，统一只保留异步批量 `dpapiProtectBatchAsync` 与异步 `dpapiUnprotectAsync`。
+- **异步缓存 `vaultBackendInfo()`**：将 macOS `security` / Linux `secret-tool` 探测改为异步 `spawn`（`1500ms` 超时保护）并缓存结果与在途 Promise；新增纯读缓存 `cachedVaultBackend()` 供 `buildHealthSummary()` 同步调用，`relaysList` / `loadHealth` / `loadHistory` / `exportDiagnostics` 均提前并行 `await vaultBackendInfo()`。
+- **零同步阻塞回归门禁**：`tests/test_t3x_server.mjs` 新增断言校验打包后的 `t3x-server.mjs` 中零 `spawnSync` / `execSync` / `execFileSync`，并同步更新 `exportDiagnostics` 版本号与签名注册表 `registry/index.json`（`v2.0.3`）。
+
 ## 2.0.2 - 2026-12-30
 
 全市场发布与签名注册表升级版，并同步纳入 `native_dsh.mjs` 冷启动 `hydrated` 保底。

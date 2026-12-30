@@ -1,4 +1,4 @@
-// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.0.0 (apiVersion 11, entries.server).
+// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.0.3 (apiVersion 11, entries.server).
 // Never prints, logs, or returns route tokens, plaintext API keys, or secret values. Cross-platform (Windows/macOS/Linux).
 import http from "node:http";
 import fsp from "node:fs/promises";
@@ -10,9 +10,8 @@ import { scanLocalConfigSources } from "./scanner.mjs";
 import {
   atomicWritePrivateJson,
   clearSecretsCache,
-  dpapiProtect,
   dpapiProtectBatchAsync,
-  dpapiUnprotect,
+  dpapiUnprotectAsync,
   isSafeRelPath,
   isSafeRelayUrl,
   loadSecretsMap,
@@ -98,15 +97,16 @@ export async function activate(t3x) {
   });
   t3x.handle("relaysList", async () => {
     const dir = quotaDir();
-    const [items, secrets, config, rawStatus] = await Promise.all([
+    const [items, secrets, config, rawStatus, vaultBackend] = await Promise.all([
       readRelaysDoc(),
       loadSecretsMap(dir),
       readCollectorConfig(),
       readJsonSafe(path.join(dir, "status.json"), null, "status"),
+      vaultBackendInfo(),
     ]);
     const relayErrors = sanitizeRelayErrors(rawStatus && rawStatus.relayErrors);
     const relayMetrics = sanitizeRelayMetrics(rawStatus && rawStatus.relayMetrics);
-    return { relays: items.map((item) => sanitizeRelayForUi(item, secrets, relayErrors, relayMetrics)), config, vaultBackend: vaultBackendInfo() };
+    return { relays: items.map((item) => sanitizeRelayForUi(item, secrets, relayErrors, relayMetrics)), config, vaultBackend };
   });
   t3x.handle("relaySave", async (params) => {
     const p = params && typeof params === "object" ? params : {};
@@ -272,9 +272,8 @@ export {
   detectRelayLive,
   discoverDshRelaysNative,
   downsample,
-  dpapiProtect,
   dpapiProtectBatchAsync,
-  dpapiUnprotect,
+  dpapiUnprotectAsync,
   ensureCollectorAlive,
   exportDiagnostics,
   exportRelaysTemplate,

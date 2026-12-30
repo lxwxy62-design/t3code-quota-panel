@@ -14,9 +14,8 @@ import {
   detectRelayLive,
   discoverDshRelaysNative,
   downsample,
-  dpapiProtect,
   dpapiProtectBatchAsync,
-  dpapiUnprotect,
+  dpapiUnprotectAsync,
   ensureCollectorAlive,
   exportDiagnostics,
   exportRelaysTemplate,
@@ -333,12 +332,12 @@ test("v1.3.0 bilingual probes, error priority, self-heal, budget ledger, GLM Cod
   assert.equal(rLin.cmd, "systemctl");
   assert.equal(calls.length, 3);
 
-  // S1: DPAPI round-trip (Windows only)
+  // S1: async DPAPI round-trip (Windows only)
   if (process.platform === "win32") {
     const rawSec = "sk-node-dpapi-test-130";
-    const enc = dpapiProtect(rawSec);
+    const [enc] = await dpapiProtectBatchAsync([rawSec]);
     assert.ok(enc.startsWith("dpapi:") && !enc.includes(rawSec));
-    assert.equal(dpapiUnprotect(enc), rawSec);
+    assert.equal(await dpapiUnprotectAsync(enc), rawSec);
   }
 
   // C1 + G1 + L1: mock GLM Coding Plan + 401>403>429>404 priority + zero CJK in messageEn/labelEn
@@ -416,8 +415,8 @@ test("v1.4.0 protocol contract fixtures, async batched DPAPI, cache, and relayEr
     const batch = await dpapiProtectBatchAsync(["sk-batch-1", "sk-batch-2"]);
     assert.equal(batch.length, 2);
     assert.ok(batch.every((x) => x.startsWith("dpapi:")));
-    assert.equal(dpapiUnprotect(batch[0]), "sk-batch-1");
-    assert.equal(dpapiUnprotect(batch[1]), "sk-batch-2");
+    assert.equal(await dpapiUnprotectAsync(batch[0]), "sk-batch-1");
+    assert.equal(await dpapiUnprotectAsync(batch[1]), "sk-batch-2");
   }
 
   const tmpHome = await fs.mkdtemp(path.join(os.tmpdir(), "t3qp-v140-"));
@@ -458,7 +457,7 @@ test("v1.4.0 protocol contract fixtures, async batched DPAPI, cache, and relayEr
 
 test("v2.0.0 smart detect, export/import template scrubbing, diagnostics, localDayKey, and relayRetry", async () => {
   assert.match(localDayKey(Date.now()), /^\d{4}-\d{2}-\d{2}$/);
-  assert.ok(["dpapi", "keychain", "libsecret", "file-0600"].includes(vaultBackendInfo()));
+  assert.ok(["dpapi", "keychain", "libsecret", "file-0600"].includes(await vaultBackendInfo()));
 
   const tpl = exportRelaysTemplate([
     { id: "r1", label: "My LiteLLM", protocol: "litellm", baseURL: "https://llm.example.com", secretRef: "relay:r1", userId: "99", headers: { "X-Secret": "top-secret" }, apiKeyEnv: "LITELLM_KEY" },
@@ -616,4 +615,17 @@ test("v2.0.1 native DSH poller hydrates t3x_live_cache, probes OpenCode Go + Wor
     else process.env.OPENCODE_API_KEY = oldKey;
     await fs.rm(tmpHome, { recursive: true, force: true });
   }
+});
+
+test("v2.0.3 bundled t3x-server.mjs contains zero sync subprocess calls and vaultBackendInfo is async + cached", async () => {
+  const root = path.resolve(import.meta.dirname, "..");
+  const bundled = await fs.readFile(path.join(root, "t3x-server.mjs"), "utf8");
+  assert.equal(/\bspawnSync\b/.test(bundled), false, "t3x-server.mjs must not contain spawnSync");
+  assert.equal(/\bexecSync\b/.test(bundled), false, "t3x-server.mjs must not contain execSync");
+  assert.equal(/\bexecFileSync\b/.test(bundled), false, "t3x-server.mjs must not contain execFileSync");
+  clearSecretsCache();
+  const b1 = await vaultBackendInfo();
+  const b2 = await vaultBackendInfo();
+  assert.equal(b1, b2);
+  assert.ok(["dpapi", "keychain", "libsecret", "file-0600"].includes(b1));
 });

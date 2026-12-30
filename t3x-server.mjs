@@ -1,6 +1,6 @@
-// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.0.2 (apiVersion 11, entries.server).
+// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.0.3 (apiVersion 11, entries.server).
 // Generated deterministically by scripts/build_bundle.py from src/shared/protocol_specs.json and src/t3x/server/{secrets,probes,scanner,self_heal,store,native_dsh,index}.mjs.
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -241,26 +241,63 @@ const PROTOCOL_SPECS = {
 const secretsFileCache = new Map();
 const decryptedCache = new Map();
 let _vaultBackendCache = null;
+let _vaultBackendPromise = null;
 
 export function clearSecretsCache() {
   secretsFileCache.clear();
   decryptedCache.clear();
   _vaultBackendCache = null;
+  _vaultBackendPromise = null;
 }
 
-export function vaultBackendInfo() {
+function probeCmdExistsAsync(cmd, args, timeoutMs = 1500) {
+  return new Promise((resolve) => {
+    let settled = false;
+    let timer = null;
+    const done = (ok) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      resolve(ok);
+    };
+    try {
+      const child = spawn(cmd, args, { windowsHide: true, stdio: "ignore" });
+      timer = setTimeout(() => {
+        try { child.kill(); } catch {}
+        done(false);
+      }, timeoutMs);
+      child.on("error", () => done(false));
+      child.on("close", () => done(true));
+    } catch {
+      done(false);
+    }
+  });
+}
+
+export function cachedVaultBackend() {
+  return _vaultBackendCache || (process.platform === "win32" ? "dpapi" : "file-0600");
+}
+
+export async function vaultBackendInfo() {
   if (_vaultBackendCache) return _vaultBackendCache;
-  if (process.platform === "win32") _vaultBackendCache = "dpapi";
-  else if (process.platform === "darwin") {
-    const r = spawnSync("security", ["-h"], { stdio: "ignore", timeout: 1500 });
-    _vaultBackendCache = r && !r.error ? "keychain" : "file-0600";
-  } else if (process.platform === "linux") {
-    const r = spawnSync("secret-tool", ["--help"], { stdio: "ignore", timeout: 1500 });
-    _vaultBackendCache = r && !r.error ? "libsecret" : "file-0600";
-  } else {
-    _vaultBackendCache = "file-0600";
+  if (process.platform === "win32") {
+    _vaultBackendCache = "dpapi";
+    return _vaultBackendCache;
   }
-  return _vaultBackendCache;
+  if (_vaultBackendPromise) return _vaultBackendPromise;
+  _vaultBackendPromise = (async () => {
+    let backend = "file-0600";
+    if (process.platform === "darwin") {
+      backend = (await probeCmdExistsAsync("security", ["-h"], 1500)) ? "keychain" : "file-0600";
+    } else if (process.platform === "linux") {
+      backend = (await probeCmdExistsAsync("secret-tool", ["--help"], 1500)) ? "libsecret" : "file-0600";
+    }
+    _vaultBackendCache = backend;
+    return backend;
+  })().finally(() => {
+    _vaultBackendPromise = null;
+  });
+  return _vaultBackendPromise;
 }
 
 export const FORBIDDEN_HEADERS = new Set([
@@ -349,56 +386,6 @@ export async function readJsonFile(filePath, fallback) {
   } catch {
     return fallback;
   }
-}
-
-export function dpapiProtect(plain) {
-  const s = String(plain || "");
-  if (!s) return "";
-  if (s.startsWith("dpapi:")) return s;
-  if (process.platform !== "win32") return s;
-  const ps = [
-    "$ErrorActionPreference='Stop'",
-    "Add-Type -AssemblyName System.Security",
-    "$text=[Console]::In.ReadToEnd()",
-    "$bytes=[System.Text.Encoding]::UTF8.GetBytes($text)",
-    "$enc=[System.Security.Cryptography.ProtectedData]::Protect($bytes,$null,[System.Security.Cryptography.DataProtectionScope]::CurrentUser)",
-    "[Console]::Out.Write('dpapi:' + [Convert]::ToBase64String($enc))",
-  ].join("; ");
-  const res = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], {
-    input: s,
-    encoding: "utf8",
-    windowsHide: true,
-    timeout: 8000,
-  });
-  if (res.status === 0 && res.stdout && res.stdout.trim().startsWith("dpapi:")) {
-    return res.stdout.trim();
-  }
-  throw new Error("DPAPI protect failed");
-}
-
-export function dpapiUnprotect(stored) {
-  const s = String(stored || "").trim();
-  if (!s) return "";
-  if (!s.startsWith("dpapi:")) return s;
-  if (process.platform !== "win32") return "";
-  const ps = [
-    "$ErrorActionPreference='Stop'",
-    "Add-Type -AssemblyName System.Security",
-    "$b64=[Console]::In.ReadToEnd().Trim()",
-    "$enc=[Convert]::FromBase64String($b64)",
-    "$dec=[System.Security.Cryptography.ProtectedData]::Unprotect($enc,$null,[System.Security.Cryptography.DataProtectionScope]::CurrentUser)",
-    "[Console]::Out.Write([System.Text.Encoding]::UTF8.GetString($dec))",
-  ].join("; ");
-  const res = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], {
-    input: s.slice(6),
-    encoding: "utf8",
-    windowsHide: true,
-    timeout: 8000,
-  });
-  if (res.status === 0 && typeof res.stdout === "string") {
-    return res.stdout.trim();
-  }
-  return "";
 }
 
 function runPsStdinAsync(script, inputStr, timeoutMs = 10000) {
@@ -1408,13 +1395,13 @@ export function sanitizeRelayMetrics(raw) {
   return out;
 }
 
-export function buildHealthSummary(rawStatus, relayCount, nowSec) {
-  const vaultBackend = vaultBackendInfo();
+export function buildHealthSummary(rawStatus, relayCount, nowSec, vaultBackend = cachedVaultBackend()) {
+  const vb = vaultBackend || cachedVaultBackend();
   if (!rawStatus || typeof rawStatus !== "object") {
     return {
       ok: false, statusAt: null, ageSec: null, stale: true, result: null,
       sources: [], staleFallback: [], relayErrors: {}, relayMetrics: {},
-      dshAttempts: 1, relayCount, vaultBackend,
+      dshAttempts: 1, relayCount, vaultBackend: vb,
     };
   }
   const atSec = Number.isFinite(Number(rawStatus.at)) ? Number(rawStatus.at) : null;
@@ -1431,7 +1418,7 @@ export function buildHealthSummary(rawStatus, relayCount, nowSec) {
     ok: result === "ok" && !stale && staleFallback.length === 0,
     statusAt: atSec != null ? atSec * 1000 : null,
     ageSec, stale, result, sources, staleFallback, relayErrors, relayMetrics,
-    dshAttempts, relayCount, vaultBackend,
+    dshAttempts, relayCount, vaultBackend: vb,
   };
 }
 
@@ -1532,12 +1519,13 @@ export async function readCollectorConfig() {
 export async function loadHealth() {
   const dir = quotaDir();
   const nowSec = Math.floor(Date.now() / 1000);
-  const [rawRelays, rawStatus] = await Promise.all([
+  const [rawRelays, rawStatus, vaultBackend] = await Promise.all([
     readJsonSafe(path.join(dir, "relay_balances.json"), {}, "relays"),
     readJsonSafe(path.join(dir, "status.json"), null, "status"),
+    vaultBackendInfo(),
   ]);
   const relayCount = rawRelays && typeof rawRelays === "object" && !Array.isArray(rawRelays) ? Object.keys(rawRelays).length : 0;
-  return buildHealthSummary(rawStatus, relayCount, nowSec);
+  return buildHealthSummary(rawStatus, relayCount, nowSec, vaultBackend);
 }
 
 export async function loadHistory(rawHours) {
@@ -1547,11 +1535,12 @@ export async function loadHistory(rawHours) {
   const nowSec = Math.floor(Date.now() / 1000);
   const cutoffSec = nowSec - hours * 3600;
   const recentCutoffSec = nowSec - RECENT_WINDOW_SEC;
-  const [rawSamples, rawRelays, rawStatus, relayList] = await Promise.all([
+  const [rawSamples, rawRelays, rawStatus, relayList, vaultBackend] = await Promise.all([
     readJsonSafe(path.join(dir, "samples.json"), [], "samples"),
     readJsonSafe(path.join(dir, "relay_balances.json"), {}, "relays"),
     readJsonSafe(path.join(dir, "status.json"), null, "status"),
     readRelaysDoc(),
+    vaultBackendInfo(),
   ]);
   const series = [];
   const recentPoints = {};
@@ -1597,7 +1586,7 @@ export async function loadHistory(rawHours) {
     }
   }
   const { relayBalances, relayStats } = computeRelaySeries(rawRelays, nowSec);
-  const health = buildHealthSummary(rawStatus, Object.keys(relayBalances).length, nowSec);
+  const health = buildHealthSummary(rawStatus, Object.keys(relayBalances).length, nowSec, vaultBackend);
   const relayMeta = {};
   const budgets = [];
   for (const item of relayList) {
@@ -1735,11 +1724,12 @@ function scrubLogLine(line) {
 }
 
 export async function exportDiagnostics(dir = quotaDir()) {
-  const [rawStatus, items] = await Promise.all([
+  const [rawStatus, items, vaultBackend] = await Promise.all([
     readJsonSafe(path.join(dir, "status.json"), null, "status"),
     readRelaysDoc(),
+    vaultBackendInfo(),
   ]);
-  const health = buildHealthSummary(rawStatus, items.length, Math.floor(Date.now() / 1000));
+  const health = buildHealthSummary(rawStatus, items.length, Math.floor(Date.now() / 1000), vaultBackend);
   let failuresTail = [];
   try {
     const raw = await fsp.readFile(path.join(dir, "failures.log"), "utf8");
@@ -1747,13 +1737,13 @@ export async function exportDiagnostics(dir = quotaDir()) {
   } catch {}
   return {
     schemaVersion: 1,
-    version: "2.0.1",
+    version: "2.0.3",
     generatedAt: new Date().toISOString(),
     platform: process.platform,
     arch: process.arch,
     node: process.version,
     osRelease: os.release(),
-    vaultBackend: vaultBackendInfo(),
+    vaultBackend,
     health,
     relays: items.map((it) => ({
       slug: slugifyRelayId(it.id || it.slug || it.label || ""),
@@ -2092,7 +2082,7 @@ export function createNativePoller(dir, opts = {}) {
   };
 }
 
-// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.0.0 (apiVersion 11, entries.server).
+// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.0.3 (apiVersion 11, entries.server).
 // Never prints, logs, or returns route tokens, plaintext API keys, or secret values. Cross-platform (Windows/macOS/Linux).
 
 
@@ -2149,15 +2139,16 @@ export async function activate(t3x) {
   });
   t3x.handle("relaysList", async () => {
     const dir = quotaDir();
-    const [items, secrets, config, rawStatus] = await Promise.all([
+    const [items, secrets, config, rawStatus, vaultBackend] = await Promise.all([
       readRelaysDoc(),
       loadSecretsMap(dir),
       readCollectorConfig(),
       readJsonSafe(path.join(dir, "status.json"), null, "status"),
+      vaultBackendInfo(),
     ]);
     const relayErrors = sanitizeRelayErrors(rawStatus && rawStatus.relayErrors);
     const relayMetrics = sanitizeRelayMetrics(rawStatus && rawStatus.relayMetrics);
-    return { relays: items.map((item) => sanitizeRelayForUi(item, secrets, relayErrors, relayMetrics)), config, vaultBackend: vaultBackendInfo() };
+    return { relays: items.map((item) => sanitizeRelayForUi(item, secrets, relayErrors, relayMetrics)), config, vaultBackend };
   });
   t3x.handle("relaySave", async (params) => {
     const p = params && typeof params === "object" ? params : {};

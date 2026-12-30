@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { inferProtocol, parseFiniteNum } from "./probes.mjs";
 import {
+  cachedVaultBackend,
   hostSummary,
   isSafeRelPath,
   isSafeRelayUrl,
@@ -121,13 +122,13 @@ export function sanitizeRelayMetrics(raw) {
   return out;
 }
 
-export function buildHealthSummary(rawStatus, relayCount, nowSec) {
-  const vaultBackend = vaultBackendInfo();
+export function buildHealthSummary(rawStatus, relayCount, nowSec, vaultBackend = cachedVaultBackend()) {
+  const vb = vaultBackend || cachedVaultBackend();
   if (!rawStatus || typeof rawStatus !== "object") {
     return {
       ok: false, statusAt: null, ageSec: null, stale: true, result: null,
       sources: [], staleFallback: [], relayErrors: {}, relayMetrics: {},
-      dshAttempts: 1, relayCount, vaultBackend,
+      dshAttempts: 1, relayCount, vaultBackend: vb,
     };
   }
   const atSec = Number.isFinite(Number(rawStatus.at)) ? Number(rawStatus.at) : null;
@@ -144,7 +145,7 @@ export function buildHealthSummary(rawStatus, relayCount, nowSec) {
     ok: result === "ok" && !stale && staleFallback.length === 0,
     statusAt: atSec != null ? atSec * 1000 : null,
     ageSec, stale, result, sources, staleFallback, relayErrors, relayMetrics,
-    dshAttempts, relayCount, vaultBackend,
+    dshAttempts, relayCount, vaultBackend: vb,
   };
 }
 
@@ -245,12 +246,13 @@ export async function readCollectorConfig() {
 export async function loadHealth() {
   const dir = quotaDir();
   const nowSec = Math.floor(Date.now() / 1000);
-  const [rawRelays, rawStatus] = await Promise.all([
+  const [rawRelays, rawStatus, vaultBackend] = await Promise.all([
     readJsonSafe(path.join(dir, "relay_balances.json"), {}, "relays"),
     readJsonSafe(path.join(dir, "status.json"), null, "status"),
+    vaultBackendInfo(),
   ]);
   const relayCount = rawRelays && typeof rawRelays === "object" && !Array.isArray(rawRelays) ? Object.keys(rawRelays).length : 0;
-  return buildHealthSummary(rawStatus, relayCount, nowSec);
+  return buildHealthSummary(rawStatus, relayCount, nowSec, vaultBackend);
 }
 
 export async function loadHistory(rawHours) {
@@ -260,11 +262,12 @@ export async function loadHistory(rawHours) {
   const nowSec = Math.floor(Date.now() / 1000);
   const cutoffSec = nowSec - hours * 3600;
   const recentCutoffSec = nowSec - RECENT_WINDOW_SEC;
-  const [rawSamples, rawRelays, rawStatus, relayList] = await Promise.all([
+  const [rawSamples, rawRelays, rawStatus, relayList, vaultBackend] = await Promise.all([
     readJsonSafe(path.join(dir, "samples.json"), [], "samples"),
     readJsonSafe(path.join(dir, "relay_balances.json"), {}, "relays"),
     readJsonSafe(path.join(dir, "status.json"), null, "status"),
     readRelaysDoc(),
+    vaultBackendInfo(),
   ]);
   const series = [];
   const recentPoints = {};
@@ -310,7 +313,7 @@ export async function loadHistory(rawHours) {
     }
   }
   const { relayBalances, relayStats } = computeRelaySeries(rawRelays, nowSec);
-  const health = buildHealthSummary(rawStatus, Object.keys(relayBalances).length, nowSec);
+  const health = buildHealthSummary(rawStatus, Object.keys(relayBalances).length, nowSec, vaultBackend);
   const relayMeta = {};
   const budgets = [];
   for (const item of relayList) {
@@ -448,11 +451,12 @@ function scrubLogLine(line) {
 }
 
 export async function exportDiagnostics(dir = quotaDir()) {
-  const [rawStatus, items] = await Promise.all([
+  const [rawStatus, items, vaultBackend] = await Promise.all([
     readJsonSafe(path.join(dir, "status.json"), null, "status"),
     readRelaysDoc(),
+    vaultBackendInfo(),
   ]);
-  const health = buildHealthSummary(rawStatus, items.length, Math.floor(Date.now() / 1000));
+  const health = buildHealthSummary(rawStatus, items.length, Math.floor(Date.now() / 1000), vaultBackend);
   let failuresTail = [];
   try {
     const raw = await fsp.readFile(path.join(dir, "failures.log"), "utf8");
@@ -460,13 +464,13 @@ export async function exportDiagnostics(dir = quotaDir()) {
   } catch {}
   return {
     schemaVersion: 1,
-    version: "2.0.1",
+    version: "2.0.3",
     generatedAt: new Date().toISOString(),
     platform: process.platform,
     arch: process.arch,
     node: process.version,
     osRelease: os.release(),
-    vaultBackend: vaultBackendInfo(),
+    vaultBackend,
     health,
     relays: items.map((it) => ({
       slug: slugifyRelayId(it.id || it.slug || it.label || ""),
