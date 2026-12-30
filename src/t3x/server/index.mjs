@@ -4,6 +4,7 @@ import http from "node:http";
 import fsp from "node:fs/promises";
 import path from "node:path";
 
+import { createNativePoller, discoverDshRelaysNative, fetchOpenCodeGoNative, probeBuiltinsOnce } from "./native_dsh.mjs";
 import { detectRelayLive, inferProtocol, parseFiniteNum, parseProbePayload, probeRelayLive } from "./probes.mjs";
 import { scanLocalConfigSources } from "./scanner.mjs";
 import {
@@ -73,16 +74,21 @@ function triggerLoopbackRefresh() {
 }
 
 export async function activate(t3x) {
+  const poller = createNativePoller(quotaDir());
   loadHealth().then((h) => {
     if (h && (h.ageSec === null || h.ageSec > 180)) ensureCollectorAlive();
   }).catch(() => {});
 
-  t3x.handle("history", async (params) => loadHistory(params && params.hours));
+  t3x.handle("history", async (params) => {
+    const hist = await loadHistory(params && params.hours);
+    return { ...hist, builtinGroups: poller.getGroups() };
+  });
+  t3x.handle("liveGroups", async () => ({ groups: poller.getGroups(), updatedAt: Date.now() }));
   t3x.handle("health", async () => loadHealth());
   t3x.handle("refresh", async () => {
-    const refreshedLocalSource = await triggerLoopbackRefresh();
+    const [refreshedLocalSource] = await Promise.all([triggerLoopbackRefresh(), poller.refreshNow()]);
     const history = await loadHistory(168);
-    return { ok: true, refreshedLocalSource, at: Date.now(), health: history.health, history };
+    return { ok: true, refreshedLocalSource, at: Date.now(), health: history.health, history: { ...history, builtinGroups: poller.getGroups() } };
   });
   t3x.handle("relaysList", async () => {
     const dir = quotaDir();
@@ -177,7 +183,7 @@ export async function activate(t3x) {
     const next = items.filter((it) => slugifyRelayId(it.id || it.slug || it.label || "") !== slug);
     next.push(entry);
     await atomicWritePrivateJson(path.join(dir, "relays.json"), { relays: next });
-    const refreshedLocalSource = isBudget ? true : await triggerLoopbackRefresh();
+    const [refreshedLocalSource] = isBudget ? [true] : await Promise.all([triggerLoopbackRefresh(), poller.refreshNow()]);
     return { ok: true, refreshedLocalSource, relays: next.map((it) => sanitizeRelayForUi(it, secrets)) };
   });
   t3x.handle("relayDelete", async (params) => {
@@ -197,7 +203,7 @@ export async function activate(t3x) {
       }
     }
     if (secChanged) await saveSecretsMap(secrets, dir);
-    const refreshedLocalSource = await triggerLoopbackRefresh();
+    const [refreshedLocalSource] = await Promise.all([triggerLoopbackRefresh(), poller.refreshNow()]);
     return { ok: true, refreshedLocalSource, relays: next.map((it) => sanitizeRelayForUi(it, secrets)) };
   });
   t3x.handle("relayTest", async (params) => {
@@ -220,7 +226,7 @@ export async function activate(t3x) {
     if (!target) return { ok: false, error: "未找到来源", errorEn: "Source not found" };
     const secret = await resolveSecretForRelay(target, secrets);
     const probe = await probeRelayLive(target, secret);
-    const refreshedLocalSource = await triggerLoopbackRefresh();
+    const [refreshedLocalSource] = await Promise.all([triggerLoopbackRefresh(), poller.refreshNow()]);
     return { ...probe, refreshedLocalSource };
   });
   t3x.handle("relaysExport", async () => exportRelaysTemplate(await readRelaysDoc()));
@@ -231,7 +237,7 @@ export async function activate(t3x) {
     if (!res.ok) return res;
     if (res.added > 0) {
       await atomicWritePrivateJson(path.join(dir, "relays.json"), { relays: res.relays });
-      await triggerLoopbackRefresh();
+      await Promise.all([triggerLoopbackRefresh(), poller.refreshNow()]);
     }
     return { ok: true, added: res.added, skipped: res.skipped, rejected: res.rejected, relays: res.relays.map((it) => sanitizeRelayForUi(it, secrets)) };
   });
@@ -248,7 +254,7 @@ export async function activate(t3x) {
     const refreshedLocalSource = await triggerLoopbackRefresh();
     return { ok: true, config: next, refreshedLocalSource };
   });
-  return () => {};
+  return () => { poller.stop(); };
 }
 
 export {
@@ -256,7 +262,9 @@ export {
   buildHealthSummary,
   clearSecretsCache,
   computeRelaySeries,
+  createNativePoller,
   detectRelayLive,
+  discoverDshRelaysNative,
   downsample,
   dpapiProtect,
   dpapiProtectBatchAsync,
@@ -264,6 +272,7 @@ export {
   ensureCollectorAlive,
   exportDiagnostics,
   exportRelaysTemplate,
+  fetchOpenCodeGoNative,
   importRelaysTemplate,
   inferProtocol,
   isAuxiliaryWindow,
@@ -273,6 +282,7 @@ export {
   localDayKey,
   normalizeWindowKey,
   parseProbePayload,
+  probeBuiltinsOnce,
   probeRelayLive,
   resolveSecretForRelay,
   sanitizeHeaders,

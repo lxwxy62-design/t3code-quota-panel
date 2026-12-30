@@ -3,7 +3,7 @@
   const h = host.h;
   const SLOT_ATTR = "data-t3x-quota-slot";
   const ITEMS_SELECTOR = ".group\\/details-items";
-  const HISTORY_POLL_MS = 120000;
+  const HISTORY_POLL_MS = 60000;
 
   let knownNames = [];
   let knownCatalog = [];
@@ -233,16 +233,18 @@
     const lowBalanceFirst = useBoolPref("lowBalanceFirst", false);
     const [refreshTick, bumpRefresh] = React.useReducer((n) => n + 1, 0);
     const usageBundle = React.useMemo(() => (u24 || u7d || u30d ? { "24h": u24, "7d": u7d, "30d": u30d } : null), [u24, u7d, u30d]);
-    const rawData = quotaDataFromHost(state);
+    const builtinGroups = (history && Array.isArray(history.builtinGroups)) ? history.builtinGroups : [];
+    const mergedState = React.useMemo(() => mergeBuiltinGroups(state, builtinGroups), [state, builtinGroups]);
+    const rawData = quotaDataFromHost(mergedState);
     const budgets = (history && Array.isArray(history.budgets)) ? history.budgets : [];
     const nextData = React.useMemo(() => ({
       ...rawData,
       providers: applyBudgetLedgers(rawData.providers, budgets, usageBundle),
-    }), [state, budgets, usageBundle]);
+    }), [mergedState, budgets, usageBundle]);
     const groupsSig = React.useMemo(() => {
-      const rawGroups = Array.isArray(state && state.groups) ? state.groups : [];
+      const rawGroups = Array.isArray(mergedState && mergedState.groups) ? mergedState.groups : [];
       return rawGroups.map((g) => String((g && (g.id || g.name || g.driver)) || "") + ":" + windowSignature(g && g.windows)).sort().join("|||");
-    }, [state]);
+    }, [mergedState]);
     const lastSigRef = React.useRef("");
     const lastSyncAtRef = React.useRef(0);
     if (groupsSig !== lastSigRef.current || !lastSyncAtRef.current) {

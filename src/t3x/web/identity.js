@@ -395,6 +395,42 @@
     return String((b && b.budgetStart) || "").trim();
   }
 
+  function mergeBuiltinGroups(state, builtinGroups) {
+    if (!Array.isArray(builtinGroups) || !builtinGroups.length) return state;
+    const baseGroups = Array.isArray(state && state.groups) ? [...state.groups] : [];
+    const liveIds = new Set();
+    const liveNames = new Set();
+    let hasDshGoLive = false;
+    let hasWorkbuddyLive = false;
+    for (const g of baseGroups) {
+      if (!g || !Array.isArray(g.windows) || !g.windows.length) continue;
+      if (g.id) liveIds.add(String(g.id));
+      const gName = String(g.name || "").trim().toLowerCase();
+      if (gName) liveNames.add(gName);
+      const winBlob = g.windows.map((w) => String((w && (w.id || w.label)) || "")).join(" ").toLowerCase();
+      const drv = String(g.providerInstanceId || g.driver || "").toLowerCase();
+      if ((/dsh/.test(gName) || /dsh/.test(drv)) && (/go_rolling|go_weekly|go_monthly|opencode\s*go/.test(gName + " " + winBlob) || /\bdsh\s*·\s*go\b/.test(gName))) {
+        hasDshGoLive = true;
+      }
+      if (/workbuddy/.test(gName + " " + String(g.id || "").toLowerCase() + " " + winBlob)) {
+        hasWorkbuddyLive = true;
+      }
+    }
+    for (const bg of builtinGroups) {
+      if (!bg || !Array.isArray(bg.windows) || !bg.windows.length) continue;
+      const bid = String(bg.id || "");
+      const bName = String(bg.name || "").trim().toLowerCase();
+      if (bid && liveIds.has(bid)) continue;
+      if (bName && liveNames.has(bName)) continue;
+      if (bid === "dsh-go" && hasDshGoLive) continue;
+      if (/workbuddy/i.test(bid + " " + bName) && hasWorkbuddyLive) continue;
+      baseGroups.push(bg);
+      if (bid) liveIds.add(bid);
+      if (bName) liveNames.add(bName);
+    }
+    return { ...(state || {}), groups: baseGroups };
+  }
+
   function applyBudgetLedgers(providers, budgets, usageBundle) {
     if (!Array.isArray(budgets) || !budgets.length) return providers;
     const uEntry = (usageBundle && (usageBundle["30d"] || usageBundle["7d"] || usageBundle["24h"])) || null;

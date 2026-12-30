@@ -344,6 +344,7 @@ if __name__=="__main__":
         assert page.locator(".drawer").evaluate("e=>e.scrollWidth<=e.clientWidth+1")
         page.locator(".bar-toggle").click()
         page.evaluate("view.setOpen(false)")
+        page.evaluate("view.dispose(); window.view=jadeMount(document.getElementById('host'),async()=>{},()=>{},{persist:false})")
         page.evaluate("""()=>view.update([{instanceId:'codex',driver:'codex',enabled:true,usageLimits:{checkedAt:new Date().toISOString(),windows:[{kind:'weekly',usedPercent:90}]}}],[])""")
         page.evaluate("view.setOpen(true)")
         # Default remaining = 10% for 90% used
@@ -374,6 +375,7 @@ if __name__=="__main__":
         assert by_name == {"Codex": "", "DSH": ""}, by_name
 
         # 60-min stale dot test + dynamic zero -> non-zero + hot alert + empty fallback
+        page.evaluate("view.dispose(); window.view=jadeMount(document.getElementById('host'),async()=>{},()=>{},{persist:false})")
         page.evaluate("""ts => view.update([{instanceId:'new',enabled:true,displayName:'Test',usageLimits:{checkedAt:ts,windows:[{kind:'weekly',usedPercent:10,resetsAt:new Date(Date.now()+86400000).toISOString()},{kind:'other',label:'Extra',usedPercent:0}]}}],[])""", stale_iso)
         page.locator(".chev-btn").click()
         assert page.locator(".stale-dot").count() == 1

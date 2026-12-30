@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.0.1 - 2026-12-30
+
+彻底解决重启采集器或外部服务瞬断时 DSH 卡片消失的问题（四层零掉线常驻架构）。
+
+- **第 1 层 · `t3x-server` 原生常驻直采（`native_dsh.mjs`）**：将 OpenCode Go 与 `~/.dsh/profiles/*/cordis.patch.yml`、`relays.json` 中转轮询直接内置进随 T3 永远在线的 `t3x-server` 后端，60s 静默更新并原子缓存到 `t3x_live_cache.json`（`0600`），**即使完全没有外部 Python 采集器，DSH 与 WorkBuddy 也与 Codex / Antigravity 一样永久常驻**。
+- **第 2 层 · 前端智能去重合并（`mergeBuiltinGroups`）**：`host.js` / `identity.js` 自动把 `history.builtinGroups` 与宿主 `useLimits().groups` 合并去重（宿主正常时不重复；宿主一旦丢失 DSH 立即无缝顶上），并将 `HISTORY_POLL_MS` 缩短至 `60s`。
+- **第 3 层 · 采集器启动零 503 预热**：`src/collector/service.py` 每次成功采样原子写入 `last_payload.json`，启动时立即预加载（30 分钟有效），重启第 0 毫秒即返回 HTTP 200。
+- **第 4 层 · 前端缺失载体 30 分钟兜底**：`src/ui/state.js::restoreRows` 在部分载体瞬断缺失时从缓存补回核心载体（保留 `fresh === []` 空态引导与测试语义）。
+
 ## 2.0.0 - 2026-12-30
 
 商业企业级插件与双语 Skill 大版本（`E1 + E2 + E3 + E4`）。

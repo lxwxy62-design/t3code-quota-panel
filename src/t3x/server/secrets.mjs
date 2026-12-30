@@ -383,7 +383,7 @@ export async function saveSecretsMap(secretsMap, dir = quotaDir()) {
   return out;
 }
 
-async function loadDshCredentialRef(envName) {
+export async function loadDshCredentialRef(envName) {
   if (!envName) return "";
   try {
     const raw = await fsp.readFile(path.join(os.homedir(), ".dsh", ".credentials.yaml"), "utf8");

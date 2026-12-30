@@ -206,6 +206,61 @@ def run_balances_and_settings_tests(page, t3x_web_js: str) -> None:
           const tipEn = tzBox.shadowRoot.querySelector('.line')?.title || '';
           tzv.dispose(); tzBox.remove();
 
+          // V201: missing-carrier guard in restoreRows preserves transiently dropped DSH when fresh still has Codex/Antigravity,
+          // while intentional empty fresh ([]) stays empty for onboarding.
+          const mBox = document.createElement('div'); mBox.style.width = '292px'; document.body.appendChild(mBox);
+          const mv = jadeMount(mBox, async () => {}, () => {}, { persist: true, scope: 'v201-miss', open: false });
+          const fullSet = [
+            { instanceId: "codex", driver: "codex", enabled: true, displayName: "Codex", usageLimits: { checkedAt: now, windows: [{ id: "primary", kind: "weekly", label: "Weekly", usedPercent: 5, resetsAt: h(90) }] } },
+            { instanceId: "antigravity", driver: "antigravity", enabled: true, displayName: "Antigravity", usageLimits: { checkedAt: now, windows: [{ id: "gemini-5h", kind: "session", label: "Session", usedPercent: 30, resetsAt: h(2) }] } },
+            { instanceId: "dsh-acp", driver: "dsh-acp", enabled: true, displayName: "DSH", usageLimits: { checkedAt: now, windows: [{ id: "go_rolling", kind: "session", label: "5 小时", usedPercent: 10, resetsAt: h(3) }] } },
+          ];
+          mv.update(fullSet, [], null, {}); await wait(20);
+          const beforeNames = Array.from(mBox.shadowRoot.querySelectorAll('.item .name')).map((el) => el.textContent);
+          mv.update(fullSet.slice(0, 2), [], null, {}); await wait(20);
+          const afterDropNames = Array.from(mBox.shadowRoot.querySelectorAll('.item .name')).map((el) => el.textContent);
+          mv.update([], [], null, { hydrated: true }); await wait(20);
+          const emptyCount = mBox.shadowRoot.querySelectorAll('.item').length;
+          mv.dispose(); mBox.remove();
+
+          // V201: mergeBuiltinGroups deduplicates when live DSH present, and injects DSH when absent from useLimits()
+          const bgMock = [
+            { id: "dsh-go", name: "DSH · Go", providerInstanceId: "dsh-acp", checkedAt: now, windows: [{ id: "go_rolling", kind: "session", label: "5 小时", usedPercent: 10, resetsAt: h(3) }] },
+            { id: "dsh-relay-workbuddy-local", name: "DSH · WorkBuddy", plan: "中转", providerInstanceId: "dsh-acp", checkedAt: now, windows: [{ id: "relay_workbuddy-local_bal", kind: "other", label: "余额 6053", usedPercent: 0 }] },
+          ];
+          const mgHost = (() => {
+            const outSt = []; let hi = 0, fx = [], comp = null;
+            const mgR = {
+              useState: (init) => { const i = hi++; if (!(i in outSt)) outSt[i] = typeof init === 'function' ? init() : init; return [outSt[i], (v) => { outSt[i] = typeof v === 'function' ? v(outSt[i]) : v; }]; },
+              useReducer: (r, init) => { const i = hi++; if (!(i in outSt)) outSt[i] = init; return [outSt[i], () => {}]; },
+              useRef: (init) => { const i = hi++; if (!(i in outSt)) outSt[i] = { current: init }; return outSt[i]; },
+              useMemo: (fn) => fn(),
+              useCallback: (fn) => fn,
+              useEffect: (fn) => fx.push(fn),
+            };
+            let curG = [
+              { id: "codex", name: "Codex", driver: "codex", windows: [{ id: "primary", kind: "weekly", usedPercent: 5, resetsAt: h(90) }], checkedAt: now },
+            ];
+            const hostObj = {
+              React: mgR, h: (tag, props, ...c) => ({ tag, props: props || {}, children: c }),
+              t: (z) => z,
+              agent: { useLimits: () => ({ groups: curG, notices: [] }), useUsage: () => null },
+              server: { call: async (name) => name === 'history' ? { ...window.__MOCK_HISTORY, builtinGroups: bgMock } : null },
+              storage: { get: (_, fb) => fb, set: () => {}, subscribe: () => () => {} },
+              register: (slot, c) => { if (slot === 'app') comp = c; return () => {}; },
+              settings: () => {},
+            };
+            const dFn = new Function('host', '"use strict";\n' + t3xWebSrc)(hostObj);
+            const cardEl = document.createElement('div'); cardEl.setAttribute('data-thread-details-card', 'v201');
+            document.body.appendChild(cardEl);
+            const runCycle = () => { hi = 0; fx = []; const v = comp(); if (v && typeof v.tag === 'function') v.tag(v.props); for (const f of fx) f(); };
+            return { cardEl, runCycle, setGroups: (g) => { curG = g; }, dispose: () => { dFn(); cardEl.remove(); } };
+          })();
+          mgHost.runCycle(); await wait(60);
+          mgHost.runCycle(); await wait(40);
+          const mgTiles = Array.from(mgHost.cardEl.querySelector('[data-t3x-quota-slot="details"]')?.firstElementChild?.shadowRoot?.querySelectorAll('.item .name') || []).map((e) => e.textContent);
+          mgHost.dispose();
+
           return {
             v120: { quadCols, balTileWarn, hasUnlim, hasBalWarn, hasAvg, jumpedOk },
             l1: {
@@ -215,11 +270,12 @@ def run_balances_and_settings_tests(page, t3x_web_js: str) -> None:
             },
             q1: { errPillText, savedVisible, sEnNoCjk },
             v200: { obBtns, openedSettings, hasSkelAfterHydrateFalse, balSubtotal, firstBalName, hasUtc8Hardcode: /UTC\+8|北京时间/.test(tipEn) },
+            v201: { beforeNames, afterDropNames, emptyCount, mgTiles },
           };
         }""",
         [t3x_web_js],
     )
-    v120, l1, q1, v200 = out["v120"], out["l1"], out["q1"], out["v200"]
+    v120, l1, q1, v200, v201 = out["v120"], out["l1"], out["q1"], out["v200"], out["v201"]
     assert v120 == {"quadCols": "2", "balTileWarn": True, "hasUnlim": True, "hasBalWarn": True, "hasAvg": False, "jumpedOk": True}, v120
     assert l1["autoEnTitle"] == "Quota" and l1["autoZhTitle"] == "额度", l1
     assert not any((l1["cjkCard"], l1["cjkMenu"], l1["cjkTitles"], l1["cjkAria"], l1["cjkErr"], l1["cjkTrends"], l1["cjkTrendsAria"])), l1
@@ -227,4 +283,6 @@ def run_balances_and_settings_tests(page, t3x_web_js: str) -> None:
     assert v200["obBtns"] == ["设置", "刷新"] and v200["openedSettings"] is True and v200["hasSkelAfterHydrateFalse"] is True, v200
     assert "3 源" in v200["balSubtotal"] and "$25" in v200["balSubtotal"] and "¥68" in v200["balSubtotal"], v200
     assert v200["firstBalName"] == "LowRelay" and v200["hasUtc8Hardcode"] is False, v200
-    print("V200_BALANCES_LANG_SETTINGS_OK:", json.dumps(out, ensure_ascii=False))
+    assert "DSH" in v201["beforeNames"] and "DSH" in v201["afterDropNames"] and v201["emptyCount"] == 0, v201
+    assert "DSH" in v201["mgTiles"] and v201["mgTiles"].count("DSH") == 1, v201
+    print("V201_ALL_BALANCES_LANG_SETTINGS_ZEROVANISH_OK:", json.dumps(out, ensure_ascii=False))

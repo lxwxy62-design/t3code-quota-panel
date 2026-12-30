@@ -676,7 +676,7 @@ class Service(unittest.TestCase):
         # CLI v2 schemaVersion + export-diagnostics scrubbing + relay-probe SSRF guard
         doc = cli.doctor()
         self.assertEqual(doc["schemaVersion"], 1)
-        self.assertEqual(doc["version"], "2.0.0")
+        self.assertEqual(doc["version"], "2.0.1")
         (q.ROOT / "failures.log").write_text("Bearer secret123 sk-1234567890 /quota/abcdefghijkl user@example.com\n", encoding="utf-8")
         diag = cli.export_diagnostics()
         self.assertEqual(diag["schemaVersion"], 1)
@@ -686,6 +686,19 @@ class Service(unittest.TestCase):
         bad_probe = cli.relay_probe("http://evil.example.com/v1", env_name="NOPE")
         self.assertFalse(bad_probe["ok"])
         self.assertEqual(bad_probe["code"], "unsafe_url")
+
+    def test_v201_last_payload_preload_zero_503(self):
+        q._reset_runtime_state()
+        sample_payload = {"version": 1, "accounts": [{"id": "dsh-go", "label": "DSH · Go", "providerInstanceId": "dsh-acp", "windows": []}]}
+        q._atomic_write_json(q.ROOT / "last_payload.json", {"at": int(time.time()), "sources": ["dsh-go"], "payload": sample_payload}, compact=True)
+        self.assertTrue(q._preload_last_payload())
+        with q._cache_lock:
+            self.assertIsNotNone(q._cached_body)
+            self.assertIn("dsh-go", q._cached_sources)
+        # Expired cache must not preload
+        q._reset_runtime_state()
+        q._atomic_write_json(q.ROOT / "last_payload.json", {"at": int(time.time()) - q.STALE_TTL_SEC - 60, "sources": ["dsh-go"], "payload": sample_payload}, compact=True)
+        self.assertFalse(q._preload_last_payload())
 
     def test_v140_relay_circuit_breaker(self):
         import urllib.error

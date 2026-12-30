@@ -200,7 +200,7 @@ def _fetch_copilot_windows() -> tuple[list[dict] | None, str, str]:
         headers={
             "Authorization": f"token {token}",
             "Accept": "application/json",
-            "User-Agent": "t3code-quota-panel/2.0.0",
+            "User-Agent": "t3code-quota-panel/2.0.1",
         },
     )
     try:

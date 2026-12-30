@@ -10,7 +10,9 @@ import {
   buildHealthSummary,
   clearSecretsCache,
   computeRelaySeries,
+  createNativePoller,
   detectRelayLive,
+  discoverDshRelaysNative,
   downsample,
   dpapiProtect,
   dpapiProtectBatchAsync,
@@ -18,6 +20,7 @@ import {
   ensureCollectorAlive,
   exportDiagnostics,
   exportRelaysTemplate,
+  fetchOpenCodeGoNative,
   importRelaysTemplate,
   isAuxiliaryWindow,
   isSafeRelPath,
@@ -26,6 +29,7 @@ import {
   localDayKey,
   normalizeWindowKey,
   parseProbePayload,
+  probeBuiltinsOnce,
   probeRelayLive,
   sanitizeHeaders,
   vaultBackendInfo,
@@ -534,6 +538,82 @@ test("v2.0.0 smart detect, export/import template scrubbing, diagnostics, localD
     else process.env.HOME = oldHome;
     if (oldUserProfile === undefined) delete process.env.USERPROFILE;
     else process.env.USERPROFILE = oldUserProfile;
+    await fs.rm(tmpHome, { recursive: true, force: true });
+  }
+});
+
+test("v2.0.1 native DSH poller hydrates t3x_live_cache, probes OpenCode Go + WorkBuddy, and exposes builtinGroups", async () => {
+  const secretKey = "oc_test_secret_v201_never_leak";
+  const srv = http.createServer((req, res) => {
+    res.setHeader("Content-Type", "application/json");
+    if (req.url === "/zen/go/v1/usage") {
+      if (req.headers.authorization !== `Bearer ${secretKey}`) {
+        res.statusCode = 401;
+        return res.end("{}");
+      }
+      return res.end(JSON.stringify({
+        usage: {
+          rolling: { percent: 10, resetsAt: "2027-01-01T00:00:00Z", status: "ok" },
+          weekly: { percent: 20, resetsAt: "2027-01-05T00:00:00Z", status: "ok" },
+          monthly: { percent: 30, resetsAt: "2027-01-15T00:00:00Z", status: "ok" },
+        },
+      }));
+    }
+    if (req.url === "/api/usage/token/") {
+      return res.end(JSON.stringify({ code: true, data: { total_granted: 6053, total_used: 0, total_available: 6053, pool_available: true } }));
+    }
+    res.statusCode = 404;
+    res.end("{}");
+  });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const mockUrl = `http://127.0.0.1:${srv.address().port}`;
+  const tmpHome = await fs.mkdtemp(path.join(os.tmpdir(), "t3qp-v201-"));
+  const oldHome = process.env.HOME;
+  const oldUserProfile = process.env.USERPROFILE;
+  const oldKey = process.env.OPENCODE_API_KEY;
+  try {
+    process.env.HOME = tmpHome;
+    process.env.USERPROFILE = tmpHome;
+    process.env.OPENCODE_API_KEY = secretKey;
+    const qDir = path.join(tmpHome, ".t3", "dsh-go-quota");
+    await fs.mkdir(qDir, { recursive: true });
+    await fs.writeFile(path.join(qDir, "relays.json"), JSON.stringify({
+      relays: [{ id: "workbuddy-local", label: "WorkBuddy", baseURL: mockUrl, protocol: "oneapi", carrier: "dsh", apiKeyEnv: "OPENCODE_API_KEY" }],
+    }), "utf8");
+
+    const goWins = await fetchOpenCodeGoNative({ url: `${mockUrl}/zen/go/v1/usage`, tokenOverride: secretKey, attempts: 1 });
+    assert.equal(goWins.length, 3);
+    assert.equal(goWins[0].id, "go_rolling");
+
+    const poller = createNativePoller(qDir, { goOpts: { url: `${mockUrl}/zen/go/v1/usage`, attempts: 1 }, pollMs: 600000 });
+    await poller.ready;
+    await poller.refreshNow();
+    const groups = poller.getGroups();
+    poller.stop();
+    assert.ok(groups.some((g) => g.id === "dsh-go"), JSON.stringify(groups));
+    assert.ok(groups.some((g) => g.id === "dsh-relay-workbuddy-local" && g.windows[0].label.includes("6053")), JSON.stringify(groups));
+    assert.ok(!JSON.stringify(groups).includes(secretKey), "secret must never leak in builtinGroups");
+
+    const cacheDoc = JSON.parse(await fs.readFile(path.join(qDir, "t3x_live_cache.json"), "utf8"));
+    assert.ok(Array.isArray(cacheDoc.groups) && cacheDoc.groups.length >= 2);
+    const handlers = new Map();
+    const dispose = await activate({ handle: (name, fn) => handlers.set(name, fn) });
+    await new Promise((r) => setTimeout(r, 80));
+    const live = await handlers.get("liveGroups")();
+    assert.ok(Array.isArray(live.groups) && live.groups.length >= 2);
+    const hist = await handlers.get("history")({ hours: 24 });
+    assert.ok(Array.isArray(hist.builtinGroups) && hist.builtinGroups.length >= 2);
+    assert.ok(!JSON.stringify(hist).includes(secretKey));
+    if (typeof dispose === "function") dispose();
+  } finally {
+    srv.close();
+    clearSecretsCache();
+    if (oldHome === undefined) delete process.env.HOME;
+    else process.env.HOME = oldHome;
+    if (oldUserProfile === undefined) delete process.env.USERPROFILE;
+    else process.env.USERPROFILE = oldUserProfile;
+    if (oldKey === undefined) delete process.env.OPENCODE_API_KEY;
+    else process.env.OPENCODE_API_KEY = oldKey;
     await fs.rm(tmpHome, { recursive: true, force: true });
   }
 });

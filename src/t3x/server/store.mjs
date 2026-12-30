@@ -460,7 +460,7 @@ export async function exportDiagnostics(dir = quotaDir()) {
   } catch {}
   return {
     schemaVersion: 1,
-    version: "2.0.0",
+    version: "2.0.1",
     generatedAt: new Date().toISOString(),
     platform: process.platform,
     arch: process.arch,

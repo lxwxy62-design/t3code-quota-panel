@@ -110,18 +110,19 @@ function jadeCreateState(win, opts, resetGraceMs) {
     } catch {}
     return []
   }
+  let memLastGood = {}
   function rememberRows(fresh) {
-    let cache = {}
+    let cache = { ...memLastGood }
     try {
       const parsed = JSON.parse(store.get(keys.lastGood) || "{}")
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) cache = parsed
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) cache = { ...cache, ...parsed }
     } catch {}
     const now = Date.now()
     let changed = false
     for (const r of fresh) {
       if (r.cached || r.incomplete || !r.items.length) continue
       if (!Number.isFinite(r.stamp) || now - r.stamp > 3600000) continue
-      cache[r.key] = { name: r.name, plan: r.plan, value: r.value, stamp: r.stamp, items: r.items, channels: Array.isArray(r.channels) ? r.channels : null }
+      cache[r.key] = { name: r.name, driver: r.driver || r.key, plan: r.plan, value: r.value, stamp: r.stamp, items: r.items, channels: Array.isArray(r.channels) ? r.channels : null }
       changed = true
     }
     for (const k of Object.keys(cache)) {
@@ -131,12 +132,14 @@ function jadeCreateState(win, opts, resetGraceMs) {
         changed = true
       }
     }
+    memLastGood = cache
     if (changed) { try { store.set(keys.lastGood, JSON.stringify(cache)) } catch {} }
     return cache
   }
   function restoreRows(fresh, cache) {
+    if (!Array.isArray(fresh) || !fresh.length) return []
     const now = Date.now()
-    return fresh.map(r => {
+    const mapped = fresh.map(r => {
       if (r.items.length) return r
       const c = cache[r.key]
       if (!c || !Array.isArray(c.items) || !c.items.length || !Number.isFinite(c.stamp) || now - c.stamp > 86400000) return r
@@ -149,6 +152,31 @@ function jadeCreateState(win, opts, resetGraceMs) {
       restored.value = valSource.length ? Math.max(...valSource.map(x => x.value)) : null
       return restored
     })
+    const presentKeys = new Set(mapped.map(r => r.key))
+    const coreCarriers = new Set(["codex", "antigravity", "dsh", "dsh-acp", "claude", "opencode", "cursor", "githubCopilot"])
+    for (const k of coreCarriers) {
+      if (presentKeys.has(k)) continue
+      const c = cache[k]
+      if (!c || !Array.isArray(c.items) || !c.items.length || !Number.isFinite(c.stamp) || now - c.stamp > 1800000) continue
+      const items = c.items.map(w => ({ ...w, reset: Number.isFinite(w.reset) ? w.reset : NaN }))
+      const channels = Array.isArray(c.channels) ? c.channels.map(ch => ({ ...ch, items: (ch.items || []).map(w => ({ ...w, reset: Number.isFinite(w.reset) ? w.reset : NaN })) })) : null
+      const prim = jadePrimaryItems({ key: k, items, channels })
+      const pctItems = prim.filter(it => !jadeIsBalanceItem(it))
+      const valSource = pctItems.length ? pctItems : prim
+      mapped.push({
+        key: k,
+        name: c.name || k,
+        driver: c.driver || k,
+        plan: c.plan || "",
+        items,
+        channels,
+        value: valSource.length ? Math.max(...valSource.map(x => x.value)) : null,
+        stamp: c.stamp,
+        cached: true,
+        incomplete: false,
+      })
+    }
+    return mapped
   }
   function sample() {
     const now = Date.now(), h = readSamples()

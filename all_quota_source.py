@@ -1891,7 +1891,7 @@ def _fetch_copilot_windows() -> tuple[list[dict] | None, str, str]:
         headers={
             "Authorization": f"token {token}",
             "Accept": "application/json",
-            "User-Agent": "t3code-quota-panel/2.0.0",
+            "User-Agent": "t3code-quota-panel/2.0.1",
         },
     )
     try:
@@ -2241,6 +2241,11 @@ def _refresh_once(dsh_query, force_relays: bool = False):
         except Exception:
             pass
         body = json.dumps(_build_payload(dsh, ag, cx, relays, (cp_wins, cp_plan) if cp_wins else None), ensure_ascii=False, allow_nan=False).encode("utf-8") if sources else None
+        if body is not None:
+            try:
+                _atomic_write_json(ROOT / "last_payload.json", {"at": now_ts, "sources": sources, "payload": json.loads(body.decode("utf-8"))}, compact=True)
+            except OSError:
+                pass
         with _cache_lock:
             _cached_body = body
             _cached_sources = sources
@@ -2277,12 +2282,33 @@ def _refresh_loop():
         time.sleep(_delay)
 
 
+def _preload_last_payload() -> bool:
+    """Hydrate in-memory HTTP cache immediately on startup so restarts never serve HTTP 503."""
+    global _cached_body, _cached_sources
+    saved = _safe_read_json(ROOT / "last_payload.json", None)
+    if not isinstance(saved, dict):
+        return False
+    at_val = saved.get("at")
+    payload = saved.get("payload")
+    sources = saved.get("sources")
+    if not isinstance(at_val, (int, float)) or not isinstance(payload, dict) or not isinstance(sources, list):
+        return False
+    if (time.time() - float(at_val)) > STALE_TTL_SEC:
+        return False
+    body = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode("utf-8")
+    with _cache_lock:
+        _cached_body = body
+        _cached_sources = [str(x) for x in sources if isinstance(x, str)]
+    return True
+
+
 if __name__ == "__main__":
     _ensure_private_perms(ROOT / "route")
     _ensure_private_perms(ROOT / "relays.json")
     _ensure_private_perms(ROOT / "secrets.json")
     _ensure_private_perms(ROOT / "config.json")
     _repair_corrupt_files_on_start()
+    _preload_last_payload()
     ROUTE = "/quota/" + (ROOT / "route").read_text(encoding="ascii").strip()
     with LocalServer(("127.0.0.1", PORT), Handler) as server:
         threading.Thread(target=_refresh_loop, daemon=True).start()
