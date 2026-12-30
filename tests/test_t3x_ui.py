@@ -850,6 +850,29 @@ def run_tests(save_shots: bool) -> int:
             assert bal_hm["mainOpacity"] <= 0.05 and bal_hm["altOpacity"] >= 0.9 and not bal_hm["rowOverflow"], bal_hm
             assert "今日-62" in bal_hm["altContent"] and "38天" in bal_hm["altContent"], bal_hm
             print("HOVER_P1_OK:", json.dumps(bal_hm, ensure_ascii=False))
+            # Zero-burn fallback regression check (matches live WorkBuddy todayBurn=0, avgDailyBurn=0)
+            zero_bal = page.evaluate(
+                r"""() => {
+                  const make = (isEn, showPace) => {
+                    const box = document.createElement('div');
+                    box.style.width = '292px';
+                    document.body.appendChild(box);
+                    const v = jadeMount(box, async () => {}, () => {}, { persist: false, open: true, t: isEn ? (_z, e) => e : undefined });
+                    v.update([
+                      { instanceId: "dsh", driver: "dsh", enabled: true, displayName: "DSH", channels: [
+                        { id: "dsh:workbuddy", brand: "workbuddy", name: "WorkBuddy", tag: "中转", windows: [{ id: "wb_bal", kind: "other", label: "余额 5553", usedPercent: 0, resetsAt: null }] },
+                      ], usageLimits: { checkedAt: new Date().toISOString(), windows: [] } },
+                    ], [], null, { showPace, history: { relayStats: { "workbuddy-local": { avgDailyBurn: 0, todayBurn: 0, spanDays: 0.85, latest: 5553 } } } });
+                    const alt = box.shadowRoot.querySelector('.bal-right')?.dataset?.alt || '';
+                    v.dispose();
+                    box.remove();
+                    return alt;
+                  };
+                  return { zh: make(false, true), en: make(true, true), off: make(false, false) };
+                }"""
+            )
+            assert zero_bal == {"zh": "今日无消耗", "en": "No burn today", "off": ""}, zero_bal
+            print("ZERO_BURN_FALLBACK_OK:", json.dumps(zero_bal, ensure_ascii=False))
             assert not console_errors, console_errors
             ctx.close()
 
@@ -1023,7 +1046,7 @@ def run_tests(save_shots: bool) -> int:
                     sctx.close()
         finally:
             browser.close()
-    print("ALL_085_UI_E2E_OK" + ("_WITH_SCREENSHOTS" if save_shots else ""))
+    print("ALL_086_UI_E2E_OK" + ("_WITH_SCREENSHOTS" if save_shots else ""))
     return 0
 
 

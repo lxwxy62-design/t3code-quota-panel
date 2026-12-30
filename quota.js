@@ -574,7 +574,7 @@ function jadeMount(host, refresh, usage, opts={}) {
       --warn-fg:#8a4f00;--hot-fg:#a11f30;
       --btn-hover:rgba(23,19,10,0.09);
       --btn-active:rgba(23,19,10,0.12);
-      --usage-bg:rgba(23,19,10,0.055);--usage-hover:rgba(23,19,10,0.105);--usage-fg:#2c2924;
+      --usage-bg:rgba(23,19,10,0.055);--usage-hover:rgba(23,19,10,0.105);
       --bar-codex:#4a4742;--bar-ag:#3b8c74;--bar-dsh:#4e6dd8;--bar-other:#4a8f6d;
       --bar-claude:#c27d62;--bar-opencode:#5a829c;--opencode-inner:#cfcecd;--bar-grok:#4a4742;--bar-cursor:#6b7280;--bar-pi:#4d9f8a;--bar-copilot:#9e689c;--bar-kiro:#7b5ec7;--bar-muse:#4b74c9;--bar-workbuddy:#4a8fb0;
       --icon-cut:#ffffff;
@@ -586,7 +586,7 @@ function jadeMount(host, refresh, usage, opts={}) {
       --tone-warn:#cc8424;--tone-hot:#cf4b58;
       --tone-warn-solid:#cc8424;--tone-hot-solid:#cf4b58;--tone-zero:rgba(23,19,10,0.22);
       --dsh-icon:#4d6bfe;--accent-check:#3b3732;--focus:rgba(77,107,254,0.50);
-      --seg-bg:rgba(23,19,10,0.055);--seg-on:#ffffff;--seg-edge:rgba(23,19,10,0.08);--mode-on:rgba(23,19,10,0.095);
+      --seg-bg:rgba(23,19,10,0.055);--seg-on:#ffffff;--seg-edge:rgba(23,19,10,0.08);
     }
     :host([data-flush-top]){border-top:none;margin-top:0;padding-top:4px;}
     :host([night]){
@@ -605,7 +605,7 @@ function jadeMount(host, refresh, usage, opts={}) {
       --warn-fg:#ffd07a;--hot-fg:#ffb3b8;
       --btn-hover:rgba(255,255,255,0.12);
       --btn-active:rgba(255,255,255,0.16);
-      --usage-bg:rgba(255,255,255,0.085);--usage-hover:rgba(255,255,255,0.145);--usage-fg:#f4f3f8;
+      --usage-bg:rgba(255,255,255,0.085);--usage-hover:rgba(255,255,255,0.145);
       --bar-codex:#b8b5c2;--bar-ag:#56b395;--bar-dsh:#7892ec;--bar-other:#5cb085;
       --bar-claude:#cc896e;--bar-opencode:#729db8;--opencode-inner:#4b4646;--bar-grok:#b8b5c2;--bar-cursor:#9ca3af;--bar-pi:#5cad97;--bar-copilot:#b57fb3;--bar-kiro:#957be0;--bar-muse:#6b91e0;--bar-workbuddy:#62a8c9;
       --icon-cut:#19191e;
@@ -617,7 +617,7 @@ function jadeMount(host, refresh, usage, opts={}) {
       --tone-warn:#dfa03a;--tone-hot:#e3626e;
       --tone-warn-solid:#dfa03a;--tone-hot-solid:#e3626e;--tone-zero:rgba(255,255,255,0.24);
       --dsh-icon:#758eff;--accent-check:#9a97a8;--focus:rgba(117,142,255,0.55);
-      --seg-bg:rgba(255,255,255,0.085);--seg-on:rgba(255,255,255,0.16);--seg-edge:rgba(255,255,255,0.08);--mode-on:rgba(255,255,255,0.135);
+      --seg-bg:rgba(255,255,255,0.085);--seg-on:rgba(255,255,255,0.16);--seg-edge:rgba(255,255,255,0.08);
     }
     *,*::before,*::after{box-sizing:border-box;font-variant-numeric:tabular-nums;-webkit-app-region:no-drag}
     :where(button,input){font-family:inherit;color:inherit}
@@ -2279,6 +2279,7 @@ function jadeMount(host, refresh, usage, opts={}) {
           if (todayNum && daysCompact) balHoverAlt = tr("今日-" + todayNum + " · " + daysCompact, "Today -" + todayNum + " · " + daysCompact)
           else if (hasAvg) balHoverAlt = tr("日均-" + fmtSimpleNum(relayStatHint.avgDailyBurn) + " · " + daysCompact, "Avg -" + fmtSimpleNum(relayStatHint.avgDailyBurn) + " · " + daysCompact)
           else if (todayNum) balHoverAlt = tr("今日-" + todayNum, "Today -" + todayNum)
+          else balHoverAlt = tr("今日无消耗", "No burn today")
         }
         const balRight = node(row, "span", "bal-right")
         const unitLabel = emptyPool ? tr("已用尽", "Empty") : disp.unit

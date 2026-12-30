@@ -3,7 +3,7 @@ name: t3-quota
 description: 查询 T3 Code 各 Agent 的额度、剩余、重置、消耗趋势、多中转余额与调度建议，诊断和恢复本机额度组件。只问 DSH OpenCode Go 当期数据时用 dsh-go-quota。不要用于账单或充值。
 ---
 
-# T3 额度（v0.8.5）
+# T3 额度（v0.8.6）
 
 后台使用 PowerShell，工作目录为本仓库根目录（含 `quota_cli.py`）。无需启动桌面 DSH。按问题只选相关查询。
 
