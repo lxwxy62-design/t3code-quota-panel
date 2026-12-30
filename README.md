@@ -1,8 +1,10 @@
 # T3 额度面板（T3 Quota Panel）
 
-简体中文 | [English](README.en.md) | [交互预览](docs/demo.html) | [安全策略](SECURITY.md)
+[![Release](https://img.shields.io/github/v/release/lxwxy62-design/t3code-quota-panel?style=flat-square&color=4e6dd8)](https://github.com/lxwxy62-design/t3code-quota-panel/releases/latest) [![CI](https://img.shields.io/github/actions/workflow/status/lxwxy62-design/t3code-quota-panel/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/lxwxy62-design/t3code-quota-panel/actions/workflows/ci.yml) [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-64748b?style=flat-square)](https://github.com/lxwxy62-design/t3code-quota-panel#平台兼容性) [![License](https://img.shields.io/badge/license-MIT-22c55e?style=flat-square)](LICENSE) [![Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-0ea5e9?style=flat-square)](https://lxwxy62-design.github.io/t3code-quota-panel/docs/demo.html)
 
-一个嵌在 [T3 Code](https://t3.codes) 会话详情卡最底部的企业级极简跨平台额度面板（**`v2.0.3`**）：**DSH（OpenCode Go / WorkBuddy）与全部中转原生常驻在 `t3x-server` 后端，无需外部 Python 采集器也永不掉线**；**默认细横条摘要（可切圆环）**、**默认跟随 T3 Code 语言与本机时区**、`⋯` 菜单贴卡左侧零遮挡展开、`Antigravity ⌄` 附带箭头紧贴名称左侧、彻底移除常驻选中竖条；**打通官方组织账单、主流中转与企业网关生态**（OpenAI / Anthropic Org、LiteLLM、New-API、Veloera、Sub2API、One-Hub 等），配**智能协议探测、一键清熔断重试、脱敏模板导入导出、预算账本按月重置与实余校准、三端原生加密凭据库、JSON Schema 与静态类型门禁、以及跨 Agent 双语 Skill**。
+简体中文 | [English](README.en.md) | [在线演示](https://lxwxy62-design.github.io/t3code-quota-panel/docs/demo.html)（[源码](docs/demo.html)） | [安全策略](SECURITY.md)
+
+一个嵌在 [T3 Code](https://t3.codes) 会话详情卡最底部的企业级极简跨平台额度面板（**`v2.0.4`**）：**DSH（OpenCode Go / WorkBuddy）与全部中转原生常驻在 `t3x-server` 后端，无需外部 Python 采集器也永不掉线（零 `spawnSync` / 零热路径同步阻塞 I/O）**；**默认细横条摘要（可切圆环）**、**默认跟随 T3 Code 语言与本机时区**、`⋯` 菜单贴卡左侧零遮挡展开、`Antigravity ⌄` 附带箭头紧贴名称左侧、彻底移除常驻选中竖条；**打通官方组织账单、主流中转与企业网关生态**（OpenAI / Anthropic Org、LiteLLM、New-API、Veloera、Sub2API、One-Hub 等），配**智能协议探测、一键清熔断重试、脱敏模板导入导出、预算账本按月重置与实余校准、三端原生加密凭据库、JSON Schema 与静态类型门禁、以及跨 Agent 双语 Skill**。
 
 ![收起与展开卡片（浅色）](screenshots/card-light.png)
 ![收起与展开卡片（深色）](screenshots/card-dark.png)

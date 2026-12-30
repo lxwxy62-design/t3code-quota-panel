@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.4 - 2026-12-31
+
+清零 `t3x-server` 最后一处热路径同步磁盘检测、修复 GitHub Pages 在线演示路径并补齐商业级 README 徽章。
+
+- **彻底清零热路径同步 I/O**：`src/t3x/server/self_heal.mjs` 将 `fs.existsSync` 改为异步 `fsp.access`，回归单测同步禁止打包产物 `t3x-server.mjs` 出现 `spawnSync` / `execSync` / `execFileSync` / `existsSync`。
+- **修复 GitHub Pages 在线演示路径**：仓库 Pages 源切换至 `main` 根目录 `/`，确保 `docs/demo.html` 正确加载 `../quota.js`（`200 OK` 零白屏）并更新网页标题与官网链接。
+- **README 门面徽章**：中英文 `README` 顶部补齐 Release / CI / Platforms / MIT License / Live Demo 徽章，签名注册表 `registry/index.json` 同步升至 `v2.0.4`。
+
 ## 2.0.3 - 2026-12-30
 
 彻底消除 `t3x-server` 主进程线程中的同步阻塞子进程调用，并补齐回归单测。

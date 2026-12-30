@@ -1,4 +1,4 @@
-// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v2.0.3.
+// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v2.0.4.
 // Generated deterministically by scripts/build_bundle.py from src/t3x/web/{identity,settings,host}.js.
 return (function () {
   function normalizeRelayToken(raw) {

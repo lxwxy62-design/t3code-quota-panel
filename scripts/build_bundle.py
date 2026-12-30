@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Zero-dependency deterministic bundler for T3 Quota Panel v2.0.3.
+"""Zero-dependency deterministic bundler for T3 Quota Panel v2.0.4.
 
 Compiles:
   - src/ui/{stock_adapter,normalize,icons,styles.css,i18n,state,advice,trends,popover,renderer,panel} -> quota.js
@@ -176,7 +176,7 @@ def _check_or_write(path: Path, expected: str, check: bool) -> bool:
 def build_t3x_web_js() -> str:
     web = ROOT / "src" / "t3x" / "web"
     hdr = (
-        "// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v2.0.3.\n"
+        "// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v2.0.4.\n"
         "// Generated deterministically by scripts/build_bundle.py from src/t3x/web/{identity,settings,host}.js.\n"
         "return (function () {\n"
     )
@@ -261,7 +261,7 @@ def build_t3x_server_mjs() -> str:
     merged_imports = _merge_node_imports(raw_imports)
     specs_js = "const PROTOCOL_SPECS = " + json.dumps(_load_protocol_specs(), ensure_ascii=False, indent=2) + ";"
     hdr = [
-        "// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.0.3 (apiVersion 11, entries.server).",
+        "// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.0.4 (apiVersion 11, entries.server).",
         "// Generated deterministically by scripts/build_bundle.py from src/shared/protocol_specs.json and src/t3x/server/{secrets,probes,scanner,self_heal,store,native_dsh,index}.mjs.",
         *merged_imports,
         "",

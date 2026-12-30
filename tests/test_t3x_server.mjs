@@ -319,16 +319,16 @@ test("v1.3.0 bilingual probes, error priority, self-heal, budget ledger, GLM Cod
   // G1: ensureCollectorAlive platform specs + cooldown guard
   const calls = [];
   const execFn = (cmd, args) => calls.push([cmd, args]);
-  const rWin = ensureCollectorAlive({ routeExists: true, platform: "win32", nowMs: 1_000_000, force: true, execFn });
+  const rWin = await ensureCollectorAlive({ routeExists: true, platform: "win32", nowMs: 1_000_000, force: true, execFn });
   assert.equal(rWin.attempted, true);
   assert.equal(rWin.cmd, "schtasks.exe");
-  const rCool = ensureCollectorAlive({ routeExists: true, platform: "win32", nowMs: 1_060_000, execFn });
+  const rCool = await ensureCollectorAlive({ routeExists: true, platform: "win32", nowMs: 1_060_000, execFn });
   assert.equal(rCool.attempted, false);
   assert.equal(rCool.reason, "cooldown");
-  const rMac = ensureCollectorAlive({ routeExists: true, platform: "darwin", uid: 501, nowMs: 1_500_000, execFn });
+  const rMac = await ensureCollectorAlive({ routeExists: true, platform: "darwin", uid: 501, nowMs: 1_500_000, execFn });
   assert.equal(rMac.cmd, "launchctl");
   assert.ok(rMac.args.includes("gui/501/com.t3code.quota-source"));
-  const rLin = ensureCollectorAlive({ routeExists: true, platform: "linux", nowMs: 2_000_000, execFn });
+  const rLin = await ensureCollectorAlive({ routeExists: true, platform: "linux", nowMs: 2_000_000, execFn });
   assert.equal(rLin.cmd, "systemctl");
   assert.equal(calls.length, 3);
 
@@ -617,12 +617,13 @@ test("v2.0.1 native DSH poller hydrates t3x_live_cache, probes OpenCode Go + Wor
   }
 });
 
-test("v2.0.3 bundled t3x-server.mjs contains zero sync subprocess calls and vaultBackendInfo is async + cached", async () => {
+test("v2.0.4 bundled t3x-server.mjs contains zero sync subprocess/fs-exists calls and vaultBackendInfo is async + cached", async () => {
   const root = path.resolve(import.meta.dirname, "..");
   const bundled = await fs.readFile(path.join(root, "t3x-server.mjs"), "utf8");
   assert.equal(/\bspawnSync\b/.test(bundled), false, "t3x-server.mjs must not contain spawnSync");
   assert.equal(/\bexecSync\b/.test(bundled), false, "t3x-server.mjs must not contain execSync");
   assert.equal(/\bexecFileSync\b/.test(bundled), false, "t3x-server.mjs must not contain execFileSync");
+  assert.equal(/\bexistsSync\b/.test(bundled), false, "t3x-server.mjs must not contain existsSync");
   clearSecretsCache();
   const b1 = await vaultBackendInfo();
   const b2 = await vaultBackendInfo();

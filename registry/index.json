@@ -5,7 +5,7 @@
     {
       "id": "t3-quota-panel",
       "name": "T3 额度面板",
-      "version": "2.0.3",
+      "version": "2.0.4",
       "description": "T3 Code 跨平台企业级额度面板：一屏总览 Codex / Antigravity / DSH（OpenCode Go & WorkBuddy 原生常驻零掉线）及官方组织账单、LiteLLM 与多中转余额；默认细横条可切圆环、左展零遮挡菜单、智能探测/预算账本 2.0、中英跟随与本机时区、三端加密凭据库及双语 Skill。",
       "author": "lxwxy62-design",
       "locales": {
@@ -16,10 +16,10 @@
       },
       "manifest": "../plugin.json",
       "sha256": {
-        "plugin.json": "704fb736d6c680d239adbc469862178933f7f0e745eb871013c52199a67de387",
+        "plugin.json": "d04379c10ff0f73d0770b314bbcdbf8e25f6e1c8fb32159523b01711cfe97672",
         "quota.js": "c6e4b20e412ef3bd5632bd80166f653ede8528e9e3f45d17d5527818a6353223",
-        "t3x-web.js": "d68ef89bcb7a6f70fb6fbcb3845a2a382f37582fe3f9ea5c122bc0eba28b1685",
-        "t3x-server.mjs": "85bec2b60ffec2fc45f2e7de0e117b5a993f4b30b7d6b2b5f60974e12c995052"
+        "t3x-web.js": "aa6c76b15a1355e5e35ccc46c112514d07b9f1a5c6cc9bc08adedf4edaa23c67",
+        "t3x-server.mjs": "abff0ba3851b8f74d2700a5f0c485be06ae44d3963c01bd00be84d8f168c8fc0"
       }
     }
   ]

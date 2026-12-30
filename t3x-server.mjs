@@ -1,4 +1,4 @@
-// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.0.3 (apiVersion 11, entries.server).
+// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.0.4 (apiVersion 11, entries.server).
 // Generated deterministically by scripts/build_bundle.py from src/shared/protocol_specs.json and src/t3x/server/{secrets,probes,scanner,self_heal,store,native_dsh,index}.mjs.
 import { spawn } from "node:child_process";
 import fsp from "node:fs/promises";
@@ -1260,9 +1260,11 @@ export function buildHealCommand(platform = process.platform, uid = typeof proce
   return { cmd: "systemctl", args: ["--user", "start", "t3-quota-source.service"] };
 }
 
-export function ensureCollectorAlive(opts = {}) {
+export async function ensureCollectorAlive(opts = {}) {
   const dir = opts.dir || quotaDir();
-  const routeExists = typeof opts.routeExists === "boolean" ? opts.routeExists : fs.existsSync(path.join(dir, "route"));
+  const routeExists = typeof opts.routeExists === "boolean"
+    ? opts.routeExists
+    : await fsp.access(path.join(dir, "route")).then(() => true, () => false);
   if (!routeExists) return { attempted: false, reason: "no_collector_installed" };
   const now = Number.isFinite(opts.nowMs) ? opts.nowMs : Date.now();
   if (!opts.force && lastHealAttemptAt > 0 && now - lastHealAttemptAt < MIN_HEAL_INTERVAL_MS) {
@@ -1737,7 +1739,7 @@ export async function exportDiagnostics(dir = quotaDir()) {
   } catch {}
   return {
     schemaVersion: 1,
-    version: "2.0.3",
+    version: "2.0.4",
     generatedAt: new Date().toISOString(),
     platform: process.platform,
     arch: process.arch,
@@ -2082,7 +2084,7 @@ export function createNativePoller(dir, opts = {}) {
   };
 }
 
-// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.0.3 (apiVersion 11, entries.server).
+// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.0.4 (apiVersion 11, entries.server).
 // Never prints, logs, or returns route tokens, plaintext API keys, or secret values. Cross-platform (Windows/macOS/Linux).
 
 
@@ -2108,7 +2110,7 @@ function triggerLoopbackRefresh() {
       });
     })
     .then((ok) => {
-      if (!ok) ensureCollectorAlive();
+      if (!ok) ensureCollectorAlive().catch(() => {});
       return ok;
     })
     .catch(() => false);
@@ -2117,7 +2119,7 @@ function triggerLoopbackRefresh() {
 export async function activate(t3x) {
   const poller = createNativePoller(quotaDir());
   loadHealth().then((h) => {
-    if (h && (h.ageSec === null || h.ageSec > 180)) ensureCollectorAlive();
+    if (h && (h.ageSec === null || h.ageSec > 180)) ensureCollectorAlive().catch(() => {});
   }).catch(() => {});
 
   t3x.handle("history", async (params) => {

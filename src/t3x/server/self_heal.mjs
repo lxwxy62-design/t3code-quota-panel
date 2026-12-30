@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import fs from "node:fs";
+import fsp from "node:fs/promises";
 import path from "node:path";
 
 import { quotaDir } from "./secrets.mjs";
@@ -17,9 +17,11 @@ export function buildHealCommand(platform = process.platform, uid = typeof proce
   return { cmd: "systemctl", args: ["--user", "start", "t3-quota-source.service"] };
 }
 
-export function ensureCollectorAlive(opts = {}) {
+export async function ensureCollectorAlive(opts = {}) {
   const dir = opts.dir || quotaDir();
-  const routeExists = typeof opts.routeExists === "boolean" ? opts.routeExists : fs.existsSync(path.join(dir, "route"));
+  const routeExists = typeof opts.routeExists === "boolean"
+    ? opts.routeExists
+    : await fsp.access(path.join(dir, "route")).then(() => true, () => false);
   if (!routeExists) return { attempted: false, reason: "no_collector_installed" };
   const now = Number.isFinite(opts.nowMs) ? opts.nowMs : Date.now();
   if (!opts.force && lastHealAttemptAt > 0 && now - lastHealAttemptAt < MIN_HEAL_INTERVAL_MS) {

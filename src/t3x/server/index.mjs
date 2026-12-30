@@ -1,4 +1,4 @@
-// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.0.3 (apiVersion 11, entries.server).
+// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.0.4 (apiVersion 11, entries.server).
 // Never prints, logs, or returns route tokens, plaintext API keys, or secret values. Cross-platform (Windows/macOS/Linux).
 import http from "node:http";
 import fsp from "node:fs/promises";
@@ -66,7 +66,7 @@ function triggerLoopbackRefresh() {
       });
     })
     .then((ok) => {
-      if (!ok) ensureCollectorAlive();
+      if (!ok) ensureCollectorAlive().catch(() => {});
       return ok;
     })
     .catch(() => false);
@@ -75,7 +75,7 @@ function triggerLoopbackRefresh() {
 export async function activate(t3x) {
   const poller = createNativePoller(quotaDir());
   loadHealth().then((h) => {
-    if (h && (h.ageSec === null || h.ageSec > 180)) ensureCollectorAlive();
+    if (h && (h.ageSec === null || h.ageSec > 180)) ensureCollectorAlive().catch(() => {});
   }).catch(() => {});
 
   t3x.handle("history", async (params) => {
