@@ -519,6 +519,11 @@ class Service(unittest.TestCase):
         self.assertEqual(cp_plan, "Individual Pro")
         self.assertEqual(cp_wins[0]["usedPercent"], 27.5)
         self.assertEqual(cp_wins[0]["id"], "copilot_premium")
+        cp_empty = q._parse_copilot_user({
+            "copilot_plan": "individual",
+            "quota_snapshots": {"premium_interactions": {"has_quota": False, "entitlement": 0, "remaining": 0, "percent_remaining": 0.0, "unlimited": False}},
+        })
+        self.assertEqual(cp_empty, (None, ""))
 
         # 7) Payload routes carrier="balances" and copilot separately
         payload = q._build_payload(

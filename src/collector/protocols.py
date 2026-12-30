@@ -171,6 +171,10 @@ def _parse_copilot_user(payload) -> tuple[list[dict] | None, str]:
     prem = snaps.get("premium_interactions")
     if not isinstance(prem, dict):
         return None, ""
+    if prem.get("has_quota") is False:
+        return None, ""
+    if prem.get("unlimited") is not True and prem.get("entitlement") is not None and _parse_num(prem.get("entitlement")) == 0:
+        return None, ""
     plan = str(payload.get("copilot_plan") or "").strip()
     if plan:
         plan = plan.replace("_", " ").title()
