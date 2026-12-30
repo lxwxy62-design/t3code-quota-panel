@@ -1,0 +1,267 @@
+"""Relay protocol detection and balance response parsers."""
+from __future__ import annotations
+
+import math
+import urllib.parse
+
+from .storage import _fmt_num
+
+
+def _parse_num(val) -> float | None:
+    if isinstance(val, bool) or val is None:
+        return None
+    try:
+        n = float(val)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(n) or n < 0:
+        return None
+    return n
+
+
+def _currency_unit(code: str) -> str:
+    c = str(code or "").strip().upper()
+    if c in ("CNY", "RMB", "¥"):
+        return "¥"
+    if c in ("USD", "$"):
+        return "$"
+    return ""
+
+
+def _parse_relay_balance(slug: str, label: str, payload) -> list[dict] | None:
+    if not isinstance(payload, dict) or payload.get("code") is False:
+        return None
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        return None
+    granted = _parse_num(data.get("total_granted"))
+    used = _parse_num(data.get("total_used"))
+    avail = _parse_num(data.get("total_available"))
+    if granted is None or used is None or avail is None:
+        return None
+    is_pool = (bool(data.get("pool_available")) and used == 0 and granted == avail) or (granted == 0 and avail > 0)
+    if is_pool:
+        used_pct = 0.0 if avail > 0 else 100.0
+        return [_make_window(f"relay_{slug}_bal", "other", f"余额 {_fmt_num(avail)}", used_pct)]
+    if granted > 0:
+        used_pct = round(min(100.0, max(0.0, used / granted * 100.0)), 1)
+        return [_make_window(f"relay_{slug}_quota", "other", f"额度 {_fmt_num(avail)}/{_fmt_num(granted)}", used_pct)]
+    return None
+
+
+def _parse_relay_entry(slug: str, label: str, payload) -> dict | None:
+    wins = _parse_relay_balance(slug, label, payload)
+    if not wins:
+        return None
+    data = payload.get("data") if isinstance(payload, dict) else {}
+    avail = _parse_num((data or {}).get("total_available"))
+    is_pool = wins[0]["label"].startswith("余额 ")
+    return {"windows": wins, "balance_num": avail if is_pool else None, "unit": ""}
+
+
+def _parse_credits_balance(slug: str, label: str, payload, unit: str = "$") -> dict | None:
+    """Parse OpenRouter (/api/v1/credits) and RikkaHub/Veloera/Sub2API (/v1/credits) payloads."""
+    if not isinstance(payload, dict) or payload.get("code") is False or payload.get("error"):
+        return None
+    data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
+    if not isinstance(data, dict):
+        return None
+    total = _parse_num(data.get("total_credits"))
+    used = _parse_num(data.get("total_usage"))
+    if used is None:
+        used = _parse_num(data.get("used_credits"))
+    rem = _parse_num(data.get("remaining_credits"))
+    if total is not None and (used is not None or rem is not None):
+        if rem is None:
+            rem = max(0.0, total - used)
+        if used is None:
+            used = max(0.0, total - rem)
+        u = _currency_unit(data.get("currency") or unit)
+        if total > 0:
+            used_pct = round(min(100.0, max(0.0, used / total * 100.0)), 1)
+            lbl = f"额度 {u}{_fmt_num(rem)}/{u}{_fmt_num(total)}"
+            return {"windows": [_make_window(f"relay_{slug}_credits", "other", lbl, used_pct)], "balance_num": rem, "unit": u}
+        used_pct = 0.0 if rem > 0 else 100.0
+        return {"windows": [_make_window(f"relay_{slug}_bal", "other", f"余额 {u}{_fmt_num(rem)}", used_pct)], "balance_num": rem, "unit": u}
+    for key in ("available_credits", "credits", "balance", "remaining"):
+        bal = _parse_num(data.get(key))
+        if bal is not None:
+            u = _currency_unit(data.get("currency") or unit)
+            used_pct = 0.0 if bal > 0 else 100.0
+            return {"windows": [_make_window(f"relay_{slug}_bal", "other", f"余额 {u}{_fmt_num(bal)}", used_pct)], "balance_num": bal, "unit": u}
+    return None
+
+
+def _parse_deepseek_balance(slug: str, label: str, payload) -> dict | None:
+    """Parse DeepSeek official /user/balance payload."""
+    if not isinstance(payload, dict):
+        return None
+    infos = payload.get("balance_infos")
+    if not isinstance(infos, list) or not infos:
+        return None
+    chosen = None
+    for item in infos:
+        if isinstance(item, dict) and str(item.get("currency") or "").upper() == "CNY":
+            chosen = item
+            break
+    if chosen is None:
+        chosen = next((i for i in infos if isinstance(i, dict)), None)
+    if not chosen:
+        return None
+    bal = _parse_num(chosen.get("total_balance"))
+    if bal is None:
+        return None
+    unit = _currency_unit(chosen.get("currency") or "CNY") or "¥"
+    used_pct = 0.0 if bal > 0 else 100.0
+    return {"windows": [_make_window(f"relay_{slug}_bal", "other", f"余额 {unit}{_fmt_num(bal)}", used_pct)], "balance_num": bal, "unit": unit}
+
+
+def _parse_siliconflow_balance(slug: str, label: str, payload) -> dict | None:
+    """Parse SiliconFlow /v1/user/info payload."""
+    if not isinstance(payload, dict) or payload.get("code") not in (None, 20000, True):
+        return None
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        return None
+    bal = _parse_num(data.get("totalBalance"))
+    if bal is None:
+        bal = _parse_num(data.get("balance"))
+    if bal is None:
+        return None
+    unit = "¥"
+    used_pct = 0.0 if bal > 0 else 100.0
+    return {"windows": [_make_window(f"relay_{slug}_bal", "other", f"余额 {unit}{_fmt_num(bal)}", used_pct)], "balance_num": bal, "unit": unit}
+
+
+def _parse_moonshot_balance(slug: str, label: str, payload) -> dict | None:
+    """Parse Moonshot/Kimi /v1/users/me/balance payload."""
+    if not isinstance(payload, dict) or payload.get("code") not in (None, 0, True):
+        return None
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        return None
+    bal = _parse_num(data.get("available_balance"))
+    if bal is None:
+        bal = _parse_num(data.get("cash_balance"))
+    if bal is None:
+        return None
+    unit = "¥"
+    used_pct = 0.0 if bal > 0 else 100.0
+    return {"windows": [_make_window(f"relay_{slug}_bal", "other", f"余额 {unit}{_fmt_num(bal)}", used_pct)], "balance_num": bal, "unit": unit}
+
+
+def _parse_openai_billing_grants(slug: str, label: str, payload) -> dict | None:
+    """Parse legacy OpenAI-compatible /dashboard/billing/credit_grants payload."""
+    if not isinstance(payload, dict) or payload.get("error"):
+        return None
+    granted = _parse_num(payload.get("total_granted"))
+    used = _parse_num(payload.get("total_used"))
+    avail = _parse_num(payload.get("total_available"))
+    if avail is None and granted is not None and used is not None:
+        avail = max(0.0, granted - used)
+    if avail is None and granted is None:
+        return None
+    if granted is not None and granted > 0 and used is not None:
+        used_pct = round(min(100.0, max(0.0, used / granted * 100.0)), 1)
+        lbl = f"额度 ${_fmt_num(avail if avail is not None else max(0.0, granted - used))}/${_fmt_num(granted)}"
+        return {"windows": [_make_window(f"relay_{slug}_quota", "other", lbl, used_pct)], "balance_num": avail, "unit": "$"}
+    if avail is not None:
+        used_pct = 0.0 if avail > 0 else 100.0
+        return {"windows": [_make_window(f"relay_{slug}_bal", "other", f"余额 ${_fmt_num(avail)}", used_pct)], "balance_num": avail, "unit": "$"}
+    return None
+
+
+def _parse_glm_balance(slug: str, label: str, payload) -> dict | None:
+    """Parse Zhipu GLM /api/paas/v4/account/balance or compatible credits payload."""
+    if not isinstance(payload, dict) or payload.get("code") not in (None, 0, 200, True):
+        return None
+    data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
+    if not isinstance(data, dict):
+        return None
+    for key in ("available_balance", "balance", "remaining_credits", "total_balance"):
+        bal = _parse_num(data.get(key))
+        if bal is not None:
+            unit = _currency_unit(data.get("currency") or "CNY") or "¥"
+            used_pct = 0.0 if bal > 0 else 100.0
+            return {"windows": [_make_window(f"relay_{slug}_bal", "other", f"余额 {unit}{_fmt_num(bal)}", used_pct)], "balance_num": bal, "unit": unit}
+    return None
+
+
+def _parse_minimax_balance(slug: str, label: str, payload) -> dict | None:
+    """Parse MiniMax coding plan remains (/v1/api/openplatform/coding_plan/remains) or credits payload."""
+    if not isinstance(payload, dict):
+        return None
+    base_resp = payload.get("base_resp")
+    if isinstance(base_resp, dict) and base_resp.get("status_code") not in (None, 0):
+        return None
+    remains = payload.get("model_remains")
+    if isinstance(remains, list) and remains:
+        wins: list[dict] = []
+        for idx, item in enumerate(remains):
+            if not isinstance(item, dict):
+                continue
+            total = _parse_num(item.get("current_interval_total_count"))
+            used_or_rem = _parse_num(item.get("current_interval_usage_count"))
+            if total and total > 0 and used_or_rem is not None:
+                # MiniMax reports remaining count in current_interval_usage_count on coding plan API.
+                used_count = max(0.0, total - used_or_rem) if used_or_rem <= total else total
+                used_pct = round(min(100.0, max(0.0, used_count / total * 100.0)), 1)
+                resets_at = None
+                end_ms = _parse_num(item.get("end_time"))
+                if end_ms and end_ms > 1_000_000_000_000:
+                    resets_at = datetime.fromtimestamp(end_ms / 1000.0).astimezone().isoformat()
+                elif end_ms and end_ms > 1_000_000_000:
+                    resets_at = datetime.fromtimestamp(end_ms).astimezone().isoformat()
+                mname = str(item.get("model_name") or f"M{idx + 1}").strip()
+                wid = f"relay_{slug}_5h" if idx == 0 else f"relay_{slug}_{idx}"
+                lbl = "5 小时" if len(remains) == 1 else f"{mname[:12]}"
+                wins.append(_make_window(wid, "session", lbl, used_pct, resets_at))
+                if len(wins) >= 2:
+                    break
+        if wins:
+            return {"windows": wins, "balance_num": None, "unit": ""}
+    data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
+    if isinstance(data, dict):
+        for key in ("total_remains", "available_balance", "balance", "remaining_credits"):
+            bal = _parse_num(data.get(key))
+            if bal is not None:
+                unit = _currency_unit(data.get("currency") or "CNY") or "¥"
+                used_pct = 0.0 if bal > 0 else 100.0
+                return {"windows": [_make_window(f"relay_{slug}_bal", "other", f"余额 {unit}{_fmt_num(bal)}", used_pct)], "balance_num": bal, "unit": unit}
+    return None
+
+
+def _relay_host_summary(root_url: str) -> str:
+    """Return sanitized hostname[:port] only (never path, query, or credentials)."""
+    try:
+        parsed = urllib.parse.urlparse(str(root_url or "").strip())
+        host = (parsed.hostname or "").strip()
+        if not host:
+            return ""
+        return f"{host}:{parsed.port}" if parsed.port else host
+    except Exception:
+        return ""
+
+
+def _infer_relay_protocol(base_url: str, hint: str = "") -> str:
+    h = str(hint or "").strip().lower()
+    if h in ("oneapi", "newapi", "workbuddy", "credits", "openrouter", "deepseek", "siliconflow", "moonshot", "kimi", "glm", "zhipu", "minimax", "openai_billing", "auto"):
+        if h == "moonshot":
+            return "kimi"
+        if h == "zhipu":
+            return "glm"
+        return h
+    host = (urllib.parse.urlparse(base_url).hostname or "").lower()
+    if "openrouter.ai" in host:
+        return "openrouter"
+    if "api.deepseek.com" in host:
+        return "deepseek"
+    if "siliconflow." in host:
+        return "siliconflow"
+    if "moonshot." in host:
+        return "moonshot"
+    if "bigmodel.cn" in host:
+        return "glm"
+    if "api.minimax." in host or "minimaxi." in host:
+        return "minimax"
+    return "auto"

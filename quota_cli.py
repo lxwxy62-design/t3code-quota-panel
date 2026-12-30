@@ -301,7 +301,9 @@ def summary(period):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("command", choices=["now", "doctor", "relays", "today", "24h", "7d"])
-    cmd = parser.parse_args().command
+    parser.add_argument("--strict", action="store_true", help="Exit non-zero if doctor reports unhealthy or stale state.")
+    args = parser.parse_args()
+    cmd = args.command
     if cmd == "doctor":
         data = doctor()
     elif cmd == "relays":
@@ -311,3 +313,10 @@ if __name__ == "__main__":
     else:
         data = summary(cmd)
     print(json.dumps(data, ensure_ascii=False, indent=2))
+    if cmd == "doctor" and args.strict:
+        healthy = (
+            data.get("service") == "ok"
+            and not data.get("stale")
+            and not data.get("staleFallback")
+        )
+        raise SystemExit(0 if healthy else 1)

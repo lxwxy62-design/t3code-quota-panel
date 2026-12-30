@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0 - 2026-12-30
+
+全维度工程化、跨平台与体验升级版。
+
+- **源码模块化与零依赖确定性合包**：将前端拆分至 `src/ui/`（`stock_adapter.js`、`normalize.js`、`icons.js`、`styles.css`、`trends.js`、`panel.js`），将后台采集器拆分至 `src/collector/`（`storage.py`、`protocols.py`、`naming.py`、`service.py`），新增纯 Python 标准库 `scripts/build_bundle.py` 与 `--check` 防漂移门禁。
+- **云端 Playwright CI 门禁**：`ci.yml` 与 `release.yml` 新增 `ui-e2e`（`ubuntu-latest` + Chromium + `fonts-noto-cjk`）、合包防漂移、逐模块语法校验与 `shellcheck` 检查。
+- **性能与无障碍打磨**：`t3x-web.js` 的 `MutationObserver` 增加 `mayAffectCards()` 短路过滤，流式聊天高频变动下零无效卡片扫描；趋势图 SVG 支持 `Tab` 聚焦 + `ArrowLeft / ArrowRight / Home / End / Escape` 键盘逐点滑读与 `aria-live="polite"`；手动刷新成功后给予 `2.2s` 短暂 `已同步 / Synced` 反馈；极窄容器（`≤224px`）列宽微调。
+- **稳定性与安全再加固**：`failures.log` 原子轮转（≥200 行裁剪保留最新 100 行）；启动时自动隔离并重建损坏的 `samples.json` / `relay_balances.json`；POSIX 端自动对 `route` 与 `relays.json` 设置 `0600` 权限；`quota_cli.py doctor --strict` 支持非健康退出码；`normalize.js` 防御畸形输入并新增模糊测试。
+- **跨平台闭环与开源文档翻新**：新增 `scripts/setup-quota-source.sh`（macOS `LaunchAgent` + Linux `systemd --user` + `--uninstall`），Windows `setup-quota-source.ps1` 补齐 `-Uninstall`；新增 `relays.json.example`、`docs/BRIDGE_API.md`、`CONTRIBUTING.md`、`.github/ISSUE_TEMPLATE/` 与英文双模展示图 `screenshots/showcase-en.png`；更新 `README.md` / `README.en.md` / `docs/COMMUNITY_POSTS.md`。
+
 ## 1.0.1 - 2026-12-30
 
 稳定性与细节精修补丁（F1 + F2 + F3 + F4）。

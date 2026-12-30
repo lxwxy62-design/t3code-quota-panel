@@ -1,4 +1,6 @@
-// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v1.0.1.
+// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v1.1.0.
+// Future migration note: if T3X apiVersion 12+ adds an official thread-details slot or host.agent.refreshLimits(),
+// replace the MutationObserver anchor and loopback-only refresh path with those native APIs.
 // Agent-as-Carrier architecture, single-row header with native popover menu, 2-level carrier/relay visibility filter,
 // bilingual i18n, quiet auxiliary pool folding & permanent bottom lock inside the right thread details card.
 return (function () {
@@ -711,6 +713,9 @@ return (function () {
 
       function sync() {
         try {
+          if (typeof window !== "undefined") {
+            window.__t3xQuotaSyncCount = (window.__t3xQuotaSyncCount || 0) + 1;
+          }
           const data = dataRef.current || { providers: [], sources: [] };
           for (const [card, entry] of Array.from(mounts.entries())) {
             if (!card.isConnected || !entry.slot || !entry.slot.isConnected) {
@@ -770,9 +775,60 @@ return (function () {
         if (typeof requestAnimationFrame === "function") rafId = requestAnimationFrame(run);
         else rafId = setTimeout(run, 16);
       };
+      function mayAffectCards(records) {
+        if (!Array.isArray(records) || !records.length) return true;
+        if (!mounts.size) {
+          for (const rec of records) {
+            const added = rec && rec.addedNodes;
+            if (!added) continue;
+            for (const n of added) {
+              if (!n || n.nodeType !== 1) continue;
+              if (n.matches && n.matches("[data-thread-details-card]")) return true;
+              if (n.childElementCount > 0 && n.querySelector && n.querySelector("[data-thread-details-card]")) return true;
+            }
+          }
+          return false;
+        }
+        for (const [card, entry] of mounts.entries()) {
+          if (!card.isConnected || !entry || !entry.slot || !entry.slot.isConnected) return true;
+          const itemsEl = card.querySelector(ITEMS_SELECTOR);
+          const targetParent = (itemsEl && itemsEl.parentNode) || card;
+          if (entry.slot.parentNode !== targetParent || targetParent.lastElementChild !== entry.slot) return true;
+        }
+        for (const rec of records) {
+          const tgt = rec && rec.target;
+          if (tgt && tgt.nodeType === 1) {
+            for (const card of mounts.keys()) {
+              if (tgt === card || card.contains(tgt)) return true;
+            }
+          }
+          const added = rec && rec.addedNodes;
+          if (added && added.length) {
+            for (const n of added) {
+              if (!n || n.nodeType !== 1) continue;
+              if (n.matches && n.matches("[data-thread-details-card]")) return true;
+              if (n.childElementCount > 0 && n.querySelector && n.querySelector("[data-thread-details-card]")) return true;
+            }
+          }
+          const removed = rec && rec.removedNodes;
+          if (removed && removed.length) {
+            for (const n of removed) {
+              if (!n || n.nodeType !== 1) continue;
+              for (const [card, entry] of mounts.entries()) {
+                if (n === card || n === entry.slot || (n.childElementCount > 0 && n.contains && (n.contains(card) || n.contains(entry.slot)))) return true;
+              }
+            }
+          }
+        }
+        return false;
+      }
 
       sync();
-      const observer = typeof MutationObserver === "function" ? new MutationObserver(schedule) : null;
+      const observer = typeof MutationObserver === "function"
+        ? new MutationObserver((records) => {
+            if (mayAffectCards(records)) schedule();
+          })
+        : null;
       if (observer) observer.observe(document.body, { childList: true, subtree: true });
 
       const onFocusPanel = () => {

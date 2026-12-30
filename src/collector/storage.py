@@ -1,0 +1,203 @@
+"""Non-blocking local T3 HTTP quota source aggregating DSH Go + Antigravity + Codex.
+
+Serves cached JSON from memory only so requests never deadlock against `t3 usage limits`.
+A background thread refreshes at adaptive intervals with CREATE_NO_WINDOW (zero focus steal).
+"""
+from __future__ import annotations
+
+import json
+import math
+import hashlib
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+import os
+import re
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path.home() / ".t3" / "dsh-go-quota"
+PORT = 48673
+ROUTE = None  # Loaded only by the loopback server at startup.
+REFRESH_OK_SEC = 60
+STALE_TTL_SEC = 1800
+_LOCALAPPDATA = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / ".local" / "share"))
+CREATE_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
+
+DSH_QUOTA_CANDIDATES = [
+    Path.home() / ".dsh" / "skills" / "dsh-go-quota" / "scripts",
+    Path.home() / ".agents" / "skills" / "dsh-go-quota" / "scripts",
+]
+
+T3X_HOME = _LOCALAPPDATA / "Programs" / "T3 Code Extensions"
+T3X_EXE = T3X_HOME / "T3 Code Extensions.exe"
+T3X_BIN_MJS = T3X_HOME / "resources/server.asar/apps/server/dist/bin.mjs"
+T3_HOME = _LOCALAPPDATA / "Programs" / "t3code"
+T3_EXE = T3_HOME / "T3 Code (Beta).exe"
+T3_BIN_MJS = T3_HOME / "resources/server.asar/apps/server/dist/bin.mjs"
+T3_CMD = Path.home() / ".t3" / "bin" / "t3.cmd"
+
+_CARRIER_LABELS = {
+    "dsh": "DSH",
+    "claude": "Claude",
+    "claudeagent": "Claude",
+    "opencode": "OpenCode",
+    "codex": "Codex",
+    "antigravity": "Antigravity",
+    "cursor": "Grok Build",
+    "grok": "Grok",
+    "pi": "Pi",
+    "gemini": "Gemini CLI",
+    "muse": "Muse",
+    "kiro": "Kiro",
+    "githubcopilot": "Copilot",
+}
+
+
+def _safe_read_json(path: Path, default):
+    try:
+        if not path.is_file():
+            return default
+        raw = path.read_text(encoding="utf-8-sig")
+        return json.loads(raw)
+    except (OSError, ValueError):
+        return default
+
+
+def _atomic_write_json(path: Path, obj, *, compact: bool = False) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(obj, separators=(",", ":") if compact else None, ensure_ascii=False)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    try:
+        tmp.write_text(text, encoding="utf-8")
+        last_exc = None
+        for attempt in range(3):
+            try:
+                tmp.replace(path)
+                return
+            except OSError as exc:
+                last_exc = exc
+                if attempt < 2:
+                    time.sleep(0.05)
+        if last_exc is not None:
+            raise last_exc
+    finally:
+        try:
+            if tmp.exists():
+                tmp.unlink()
+        except OSError:
+            pass
+
+
+def _ensure_private_perms(path: Path) -> None:
+    """Restrict sensitive local files to owner read/write (0600) on POSIX."""
+    if sys.platform == "win32":
+        return
+    try:
+        if path.exists():
+            os.chmod(path, 0o600)
+    except OSError:
+        pass
+
+
+def _resolve_t3_install():
+    if T3X_EXE.is_file():
+        return T3X_EXE, T3X_BIN_MJS, T3X_HOME / "resources/server.asar", "t3x"
+    if T3_EXE.is_file():
+        return T3_EXE, T3_BIN_MJS, T3_HOME / "resources/server.asar", "stock"
+    return None, None, None, "cmd" if T3_CMD.is_file() else "missing"
+
+_cache_lock = threading.Lock()
+_cached_body: bytes | None = None
+_cached_sources: list[str] = []
+_last_dsh_detail = ""
+_last_dsh_attempts = 1
+
+
+def _clean_detail(text) -> str:
+    return str(text or "").replace("\r", " ").replace("\n", " ").strip()[:180]
+
+
+def _load_dsh_query():
+    for d in DSH_QUOTA_CANDIDATES:
+        if (d / "quota.py").is_file():
+            s = str(d)
+            if s not in sys.path:
+                sys.path.insert(0, s)
+            import quota  # type: ignore
+
+            return quota.query
+    return None
+
+
+def _norm_pct(val):
+    if type(val) not in (int,float) or not math.isfinite(val) or val<0:
+        return None
+    return min(val,100)
+
+
+def _fmt_num(val: float) -> str:
+    if not math.isfinite(val) or val < 0:
+        return "0"
+    if abs(val - round(val)) < 0.05:
+        return str(int(round(val)))
+    return f"{val:.1f}"
+
+
+def _resolve_env_value(name: str) -> str:
+    key = str(name or "").strip()
+    if not key:
+        return ""
+    val = os.environ.get(key)
+    if val:
+        return val.strip()
+    if sys.platform == "win32":
+        try:
+            import winreg
+            for hive, sub in (
+                (winreg.HKEY_CURRENT_USER, r"Environment"),
+                (winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"),
+            ):
+                try:
+                    with winreg.OpenKey(hive, sub) as reg:
+                        rval, _ = winreg.QueryValueEx(reg, key)
+                        if isinstance(rval, str) and rval.strip():
+                            return rval.strip()
+                except OSError:
+                    continue
+        except Exception:
+            pass
+    creds_path = Path.home() / ".dsh" / ".credentials.yaml"
+    if creds_path.is_file():
+        try:
+            import yaml  # type: ignore
+            raw = yaml.safe_load(creds_path.read_text(encoding="utf-8-sig")) or {}
+            ref_val = (raw.get("refs") or {}).get(key)
+            if isinstance(ref_val, str) and ref_val.strip():
+                return ref_val.strip()
+        except Exception:
+            pass
+    return ""
+
+
+def _is_safe_relay_url(url: str) -> bool:
+    try:
+        parsed = urllib.parse.urlparse(str(url or "").strip())
+    except Exception:
+        return False
+    if parsed.scheme == "https" and bool(parsed.hostname):
+        return True
+    if parsed.scheme == "http" and (parsed.hostname or "").lower() in ("127.0.0.1", "localhost", "::1"):
+        return True
+    return False
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(req.full_url, code, "redirect blocked", headers, fp)

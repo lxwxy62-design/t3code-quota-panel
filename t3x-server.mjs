@@ -1,4 +1,4 @@
-// Read-only T3X background bridge for T3 Quota Panel v1.0.1 (apiVersion 11, entries.server).
+// Read-only T3X background bridge for T3 Quota Panel v1.1.0 (apiVersion 11, entries.server).
 // Exposes 7-day background samples, relay balance history, read-only health summary, and throttled loopback refresh.
 // Never prints, logs, or returns route tokens, URLs, or credentials. Cross-platform (Windows/macOS/Linux).
 import fsp from "node:fs/promises";

@@ -1033,6 +1033,122 @@ def run_tests(save_shots: bool) -> int:
             assert v101["f3"]["footHealth"] == v101["f3"]["expectHealth"] and v101["f3"]["footSync"] == v101["f3"]["expectSync"], v101["f3"]
             assert v101["f4"] == {"errShown": True, "errHiddenAfterRetry": True, "errTry": 2}, v101["f4"]
             print("V101_E2E_OK:", json.dumps(v101, ensure_ascii=False))
+            # v1.1.0 E2E: keyboard trend scrub, Synced manual refresh flash, streaming MutationObserver short-circuit, malformed-input fuzz
+            v110 = page.evaluate(
+                r"""async ([t3xWebSrc]) => {
+                  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+                  const now = Date.now();
+                  // 1) Keyboard trend scrubbing + aria-live
+                  const kbBox = document.createElement('div');
+                  kbBox.style.width = '292px';
+                  document.body.appendChild(kbBox);
+                  const kv = jadeMount(kbBox, async () => {}, () => {}, { persist: false, open: true });
+                  kv.update([
+                    { instanceId: "codex", driver: "codex", enabled: true, displayName: "Codex", usageLimits: { checkedAt: new Date(now).toISOString(), windows: [{ id: "primary", kind: "weekly", label: "Weekly", usedPercent: 12, resetsAt: new Date(now + 100 * 3600000).toISOString() }] } },
+                  ], [], null, { history: window.__MOCK_HISTORY });
+                  kbBox.shadowRoot.querySelector('.menu-btn').click(); await wait(20);
+                  Array.from(kbBox.shadowRoot.querySelectorAll('.pop-item'))[0].click(); await wait(30);
+                  const plot = kbBox.shadowRoot.querySelector('.plot');
+                  const badge = kbBox.shadowRoot.querySelector('.series-head small');
+                  const defText = badge.textContent;
+                  const tabIdx = plot.getAttribute('tabindex');
+                  const ariaLive = badge.getAttribute('aria-live');
+                  plot.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+                  const afterLeft = badge.textContent;
+                  const lineVisLeft = plot.querySelector('.scrub-line').getAttribute('visibility');
+                  plot.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+                  const afterHome = badge.textContent;
+                  plot.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+                  const afterEnd = badge.textContent;
+                  plot.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+                  const afterEsc = badge.textContent;
+                  const lineVisEsc = plot.querySelector('.scrub-line').getAttribute('visibility');
+                  kv.dispose(); kbBox.remove();
+
+                  // 2) Brief 已同步 / Synced feedback on manual Due click
+                  const mkSyncCheck = async (isEn) => {
+                    const b = document.createElement('div'); b.style.width = '292px'; document.body.appendChild(b);
+                    const v = jadeMount(b, async () => {}, () => {}, { persist: false, open: true, t: isEn ? (_z, e) => e : undefined });
+                    v.update([
+                      { instanceId: "antigravity", driver: "antigravity", enabled: true, displayName: "Antigravity", usageLimits: { checkedAt: new Date(now).toISOString(), windows: [{ id: "gemini-5h", kind: "session", label: "Session", usedPercent: 40, windowDurationMins: 300, resetsAt: new Date(now - 480000).toISOString() }] } },
+                    ], [], null, {});
+                    b.shadowRoot.querySelector('button.stamp-btn.due').click();
+                    await wait(35);
+                    const text = b.shadowRoot.querySelector('button.stamp-btn.due')?.textContent || '';
+                    const hasCls = !!b.shadowRoot.querySelector('button.stamp-btn.due.synced');
+                    v.dispose(); b.remove();
+                    return { text, hasCls };
+                  };
+                  const syncedZh = await mkSyncCheck(false);
+                  const syncedEn = await mkSyncCheck(true);
+
+                  // 3) Streaming MutationObserver short-circuit performance check (1000 chat nodes outside card -> 0 extra syncs)
+                  const perfHost = {
+                    React: {
+                      useState: (i) => [typeof i === 'function' ? i() : i, () => {}],
+                      useReducer: (_r, i) => [i, () => {}],
+                      useRef: (i) => ({ current: i }),
+                      useMemo: (fn) => fn(),
+                      useCallback: (fn) => fn,
+                      useEffect: (fn) => { perfHost._fx.push(fn); },
+                    },
+                    _fx: [],
+                    h: (t, p, ...c) => ({ tag: t, props: p || {}, children: c.flat() }),
+                    t: (z) => z,
+                    agent: { useLimits: () => window.__LIVE_GROUPS, useUsage: () => null },
+                    server: { call: async () => window.__MOCK_HISTORY },
+                    storage: { get: (_k, fb) => fb, set: () => {}, subscribe: () => () => {} },
+                    register: (_s, comp) => { perfHost._comp = comp; return () => {}; },
+                    settings: () => {},
+                  };
+                  const perfDispose = new Function('host', t3xWebSrc)(perfHost);
+                  perfHost._comp();
+                  const perfCleanups = perfHost._fx.map((fn) => fn()).filter((c) => typeof c === 'function');
+                  await wait(40);
+                  const syncBefore = window.__t3xQuotaSyncCount || 0;
+                  const chatStream = document.createElement('div');
+                  chatStream.id = 'chat-stream-sim';
+                  document.body.appendChild(chatStream);
+                  for (let i = 0; i < 1000; i++) {
+                    const s = document.createElement('span');
+                    s.textContent = 'tok' + i;
+                    chatStream.appendChild(s);
+                  }
+                  await wait(80);
+                  const syncDelta = (window.__t3xQuotaSyncCount || 0) - syncBefore;
+                  chatStream.remove();
+                  for (const c of perfCleanups) try { c(); } catch {}
+                  if (typeof perfDispose === 'function') perfDispose();
+
+                  // 4) Malformed-input fuzz resilience (zero thrown errors)
+                  const fzBox = document.createElement('div'); document.body.appendChild(fzBox);
+                  const fzv = jadeMount(fzBox, async () => {}, () => {}, { persist: false, open: true });
+                  const longLbl = 'X'.repeat(220);
+                  const fuzzPayloads = [
+                    [null, null],
+                    [undefined, undefined],
+                    [[null, {}, { driver: 'codex', usageLimits: null }], [null, { accounts: [null], quotaAccounts: [{}] }]],
+                    [[{ instanceId: 'x', driver: 'weird', displayName: longLbl, usageLimits: { checkedAt: 'invalid', windows: [null, { id: 'a', label: longLbl, usedPercent: NaN, resetsAt: 'bad' }, { id: 'b', label: 'ok', usedPercent: Infinity }, { id: 'c', label: 'neg', usedPercent: -5 }, { id: 'd', label: 'big', usedPercent: 999 }] } }], []],
+                  ];
+                  let fuzzErr = null;
+                  try {
+                    for (const [fp, fs] of fuzzPayloads) fzv.update(fp, fs, null, { history: { samples: [null, [NaN, null]], relayBalances: { x: null } } });
+                  } catch (e) { fuzzErr = String(e); }
+                  fzv.dispose(); fzBox.remove();
+
+                  return {
+                    kb: { tabIdx, ariaLive, defText, afterLeft, lineVisLeft, afterHome, afterEnd, afterEsc, lineVisEsc },
+                    syncedZh, syncedEn, syncDelta, fuzzErr,
+                  };
+                }""",
+                [t3x_web_js],
+            )
+            kb = v110["kb"]
+            assert kb["tabIdx"] == "0" and kb["ariaLive"] == "polite" and kb["lineVisLeft"] == "visible" and kb["afterLeft"] != "" and kb["afterHome"] != kb["afterEnd"] and kb["afterEsc"] == kb["defText"] and kb["lineVisEsc"] == "hidden", kb
+            assert v110["syncedZh"] == {"text": "已同步", "hasCls": True} and v110["syncedEn"] == {"text": "Synced", "hasCls": True}, v110
+            assert v110["syncDelta"] == 0, f"MutationObserver did not short-circuit streaming DOM: delta={v110['syncDelta']}"
+            assert v110["fuzzErr"] is None, v110["fuzzErr"]
+            print("V110_E2E_OK:", json.dumps(v110, ensure_ascii=False))
             assert not console_errors, console_errors
             ctx.close()
 
@@ -1204,6 +1320,65 @@ def run_tests(save_shots: bool) -> int:
                     sp.wait_for_timeout(80)
                     sp.screenshot(path=str(SHOT_DIR / f"analysis-{theme}.png"), full_page=True)
                     sctx.close()
+
+                # English dual-theme showcase screenshot (light + dark cards side-by-side)
+                en_ctx = browser.new_context(viewport={"width": 660, "height": 540}, device_scale_factor=2)
+                en_p = en_ctx.new_page()
+                en_p.set_content(SHOT_HTML.replace("lang=\"zh-CN\"", "lang=\"en\""))
+                en_p.add_script_tag(content=mock_js())
+                en_p.add_script_tag(content=quota_js)
+                en_p.evaluate(
+                    r"""() => {
+                      const root = document.getElementById("shot-root");
+                      root.innerHTML = "";
+                      root.style.gap = "18px";
+                      const now = new Date().toISOString();
+                      const h = (hrs) => new Date(Date.now() + hrs * 3600000).toISOString();
+                      const m = (mins) => new Date(Date.now() + mins * 60000).toISOString();
+                      const provs = [
+                        { instanceId: "codex", driver: "codex", enabled: true, displayName: "Codex", plan: "Official · Pro 200", official: true, usageLimits: { checkedAt: now, windows: [{ id: "primary", kind: "weekly", label: "Weekly", usedPercent: 2, resetsAt: h(168) }] } },
+                        { instanceId: "antigravity", driver: "antigravity", enabled: true, displayName: "Antigravity", plan: "Official", official: true, usageLimits: { checkedAt: now, windows: [
+                          { id: "gemini-5h", kind: "session", label: "Session", usedPercent: 26, windowDurationMins: 300, resetsAt: m(210) },
+                          { id: "gemini-weekly", kind: "weekly", label: "Weekly", usedPercent: 23, windowDurationMins: 10080, resetsAt: h(125) },
+                          { id: "3p-5h", kind: "session", label: "Claude and GPT session", usedPercent: 89, windowDurationMins: 300, resetsAt: m(210) },
+                          { id: "3p-weekly", kind: "weekly", label: "Claude and GPT weekly", usedPercent: 94, windowDurationMins: 10080, resetsAt: m(6 * 1440 + 10 * 60 + 2) },
+                        ] } },
+                        { instanceId: "dsh", driver: "dsh", enabled: true, displayName: "DSH", plan: "", official: false, channels: [
+                          { id: "dsh:opencode", brand: "opencode", name: "OpenCode Go", tag: "Sub", windows: [
+                            { id: "go_rolling", kind: "session", label: "5h", usedPercent: 0, resetsAt: m(290) },
+                            { id: "go_weekly", kind: "weekly", label: "Weekly", usedPercent: 5, resetsAt: h(96) },
+                            { id: "go_monthly", kind: "monthly", label: "Monthly", usedPercent: 13, resetsAt: h(360) },
+                          ] },
+                          { id: "dsh:workbuddy", brand: "workbuddy", name: "WorkBuddy", tag: "Relay", windows: [
+                            { id: "wb_bal", kind: "other", label: "余额 5553", usedPercent: 0, resetsAt: null },
+                          ] },
+                        ], usageLimits: { checkedAt: now, windows: [] } },
+                      ];
+                      for (const mode of ["light", "dark"]) {
+                        const c = document.createElement("div");
+                        c.className = "card";
+                        c.style.width = "292px";
+                        if (mode === "dark") {
+                          c.classList.add("dark");
+                          c.style.background = "#19191e";
+                          c.style.color = "#f4f3f8";
+                          c.style.borderColor = "rgba(255,255,255,0.09)";
+                        }
+                        c.innerHTML = '<div class="proj-head"><span>workspace</span><span style="opacity:.55;font-weight:400">main</span></div><div class="meta-row"><span>Local checkout</span><span>~/workspace</span></div><div class="mount"></div>';
+                        root.appendChild(c);
+                        const mt = c.querySelector(".mount");
+                        const v = jadeMount(mt, async () => {}, () => {}, { persist: false, open: true, t: (_z, e) => e });
+                        v.update(provs, [], null, { history: window.__MOCK_HISTORY, hideZero: true });
+                        if (mode === "dark") mt.shadowRoot.querySelector('.aux-toggle-btn').click();
+                      }
+                    }"""
+                )
+                en_p.wait_for_timeout(180)
+                ebb = en_p.evaluate("() => { const r = document.body.getBoundingClientRect(); return { width: Math.ceil(r.width), height: Math.ceil(r.height) }; }")
+                en_p.set_viewport_size({"width": max(640, ebb["width"] + 4), "height": max(380, ebb["height"] + 4)})
+                en_p.wait_for_timeout(60)
+                en_p.screenshot(path=str(SHOT_DIR / "showcase-en.png"), full_page=True)
+                en_ctx.close()
         finally:
             browser.close()
     print("ALL_100_UI_E2E_OK" + ("_WITH_SCREENSHOTS" if save_shots else ""))

@@ -2,14 +2,14 @@
   "id": "t3-quota-panel",
   "apiVersion": 11,
   "name": "T3 额度面板",
-  "version": "1.0.1",
-  "description": "v1.0.1 · 修复过期圆点悬空与重复提醒、新增 5 分钟重置缓冲与可点击「待刷新」及静默自动刷新、修正菜单「更新于」真实时间、刷新失败可点击重试与生命周期清理。",
+  "version": "1.1.0",
+  "description": "v1.1.0 · 模块化零依赖架构与云端 Playwright CI 门禁、流式对话监听短路优化、趋势图键盘滑读无障碍、三端后台一键安装脚本、失败日志自动轮转与 doctor --strict 健康检查。",
   "author": "lxwxy62-design",
   "repository": "https://github.com/lxwxy62-design/t3code-quota-panel",
   "locales": {
     "en": {
       "name": "T3 Quota Panel",
-      "description": "v1.0.1 · Fixes floating stale dot and duplicate alerts, adds 5m reset grace with clickable Due refresh and silent rollover sync, real Updated timestamp, clickable retry bar, and lifecycle cleanup."
+      "description": "v1.1.0 · Modular zero-dep architecture with cloud Playwright CI, streaming DOM observer short-circuit, keyboard trend scrubbing, macOS/Linux/Windows scripts, log rotation & doctor --strict."
     }
   },
   "permissions": ["ui", "agent", "server"],

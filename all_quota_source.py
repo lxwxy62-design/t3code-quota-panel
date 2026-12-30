@@ -95,6 +95,17 @@ def _atomic_write_json(path: Path, obj, *, compact: bool = False) -> None:
             pass
 
 
+def _ensure_private_perms(path: Path) -> None:
+    """Restrict sensitive local files to owner read/write (0600) on POSIX."""
+    if sys.platform == "win32":
+        return
+    try:
+        if path.exists():
+            os.chmod(path, 0o600)
+    except OSError:
+        pass
+
+
 def _resolve_t3_install():
     if T3X_EXE.is_file():
         return T3X_EXE, T3X_BIN_MJS, T3X_HOME / "resources/server.asar", "t3x"
@@ -1192,8 +1203,22 @@ def _write_status(result, sources, detail="", stale_fallback=None):
     _atomic_write_json(ROOT / "status.json", report)
     if result != "ok":
         path = ROOT / "failures.log"
-        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()[-99:] if path.exists() else []
-        path.write_text("\n".join(lines + [json.dumps(report, ensure_ascii=False)]) + "\n", encoding="utf-8")
+        existing = path.read_text(encoding="utf-8", errors="replace").splitlines() if path.exists() else []
+        if len(existing) >= 200:
+            existing = existing[-99:]
+        existing.append(json.dumps(report, ensure_ascii=False))
+        if len(existing) > 100:
+            existing = existing[-100:]
+        tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+        try:
+            tmp.write_text("\n".join(existing) + "\n", encoding="utf-8")
+            tmp.replace(path)
+        finally:
+            try:
+                if tmp.exists():
+                    tmp.unlink()
+            except OSError:
+                pass
 
 
 def _refresh_once(dsh_query):
@@ -1327,7 +1352,38 @@ class LocalServer(ThreadingHTTPServer):
         return conn, addr
 
 
+def _repair_corrupt_files_on_start() -> list[str]:
+    """Quarantine corrupt JSON state files on startup so sampling never stalls."""
+    repaired: list[str] = []
+    for fname, expected_type, default_val in (
+        ("samples.json", list, []),
+        ("relay_balances.json", dict, {}),
+    ):
+        fpath = ROOT / fname
+        if not fpath.is_file():
+            continue
+        ok = False
+        try:
+            raw = fpath.read_text(encoding="utf-8-sig")
+            parsed = json.loads(raw)
+            ok = isinstance(parsed, expected_type)
+        except (OSError, ValueError):
+            ok = False
+        if not ok:
+            backup = fpath.with_name(fname + ".corrupt")
+            try:
+                fpath.replace(backup)
+            except OSError:
+                pass
+            _atomic_write_json(fpath, default_val, compact=(fname == "samples.json"))
+            repaired.append(fname)
+    return repaired
+
+
 if __name__ == "__main__":
+    _ensure_private_perms(ROOT / "route")
+    _ensure_private_perms(ROOT / "relays.json")
+    _repair_corrupt_files_on_start()
     ROUTE = "/quota/" + (ROOT / "route").read_text(encoding="ascii").strip()
     with LocalServer(("127.0.0.1", PORT), Handler) as server:
         threading.Thread(target=_refresh_loop, daemon=True).start()

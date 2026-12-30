@@ -426,6 +426,56 @@ class Service(unittest.TestCase):
         self.assertEqual(aux_low_rep["suggestion"], "codex")
         self.assertNotIn("dualPoolHint", aux_low_rep)
 
+    def test_failures_log_rotation_and_corrupt_repair(self):
+        fail_path = q.ROOT / "failures.log"
+        fail_path.write_text("\n".join(f'{{"i":{i}}}' for i in range(215)) + "\n", encoding="utf-8")
+        q._write_status("dsh_unavailable|ok", ["codex"], "temp error")
+        lines = fail_path.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(lines), 100)
+        self.assertIn("temp error", lines[-1])
+
+        samples_path = q.ROOT / "samples.json"
+        relays_path = q.ROOT / "relay_balances.json"
+        samples_path.write_text("{not valid json", encoding="utf-8")
+        relays_path.write_text("[]", encoding="utf-8")
+        repaired = q._repair_corrupt_files_on_start()
+        self.assertEqual(set(repaired), {"samples.json", "relay_balances.json"})
+        self.assertEqual(json.loads(samples_path.read_text(encoding="utf-8")), [])
+        self.assertEqual(json.loads(relays_path.read_text(encoding="utf-8")), {})
+        self.assertTrue((q.ROOT / "samples.json.corrupt").is_file())
+        self.assertTrue((q.ROOT / "relay_balances.json.corrupt").is_file())
+
+    def test_doctor_strict_exit_codes(self):
+        import subprocess
+        import sys
+        repo_dir = str(Path(__file__).resolve().parent)
+        cli_path = str(Path(repo_dir) / "quota_cli.py")
+        tmp_home = q.ROOT / "fake_home"
+        t3d = tmp_home / ".t3" / "dsh-go-quota"
+        t3d.mkdir(parents=True, exist_ok=True)
+        child_tpl = (
+            "import pathlib, runpy, sys; "
+            f"sys.path.insert(0, {repo_dir!r}); "
+            f"pathlib.Path.home = classmethod(lambda cls: pathlib.Path({str(tmp_home)!r})); "
+            "sys.argv = ['quota_cli.py', 'doctor', '--strict']; "
+            f"runpy.run_path({cli_path!r}, run_name='__main__')"
+        )
+        now = int(time.time())
+        (t3d / "status.json").write_text(
+            json.dumps({"at": now, "nextAt": now + 60, "result": "ok", "sources": ["codex"], "staleFallback": []}),
+            encoding="utf-8",
+        )
+        ok_proc = subprocess.run([sys.executable, "-B", "-X", "utf8", "-c", child_tpl], capture_output=True, text=True, check=False)
+        (t3d / "status.json").write_text(
+            json.dumps({"at": now - 900, "nextAt": now - 840, "result": "ok", "sources": ["codex"], "staleFallback": ["codex"]}),
+            encoding="utf-8",
+        )
+        bad_proc = subprocess.run([sys.executable, "-B", "-X", "utf8", "-c", child_tpl], capture_output=True, text=True, check=False)
+        self.assertEqual(ok_proc.returncode, 0, ok_proc.stderr + ok_proc.stdout)
+        self.assertEqual(bad_proc.returncode, 1, bad_proc.stderr + bad_proc.stdout)
+        help_proc = subprocess.run([sys.executable, "-B", "-X", "utf8", cli_path, "--help"], capture_output=True, text=True, check=False)
+        self.assertIn("--strict", help_proc.stdout)
+
     @unittest.skipUnless(install.target.is_file(), "Requires local stock T3 Code server.asar")
     def test_version(self):
         with self.assertRaises(RuntimeError):

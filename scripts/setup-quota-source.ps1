@@ -1,14 +1,33 @@
 param(
   [int]$Port = 48673,
   [string]$TaskName = "T3-DSH-Go-Quota",
-  [switch]$InstallDshSkill
+  [switch]$InstallDshSkill,
+  [switch]$Uninstall
 )
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $homeDir = Join-Path $HOME ".t3\dsh-go-quota"
-New-Item -ItemType Directory -Force -Path $homeDir | Out-Null
 
+if ($Uninstall) {
+  if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
+    Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+    Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
+    Write-Host "Removed scheduled task: $TaskName"
+  }
+  $conns = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
+  foreach ($c in $conns) {
+    $proc = Get-Process -Id $c.OwningProcess -ErrorAction SilentlyContinue
+    if ($proc -and $proc.ProcessName -match '^python') {
+      Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+      Write-Host "Stopped collector process PID $($proc.Id) on port $Port"
+    }
+  }
+  Write-Host "User data preserved at $homeDir"
+  exit 0
+}
+
+New-Item -ItemType Directory -Force -Path $homeDir | Out-Null
 Copy-Item (Join-Path $root "all_quota_source.py") (Join-Path $homeDir "all_quota_source.py") -Force
 
 $routeFile = Join-Path $homeDir "route"

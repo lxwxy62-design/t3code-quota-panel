@@ -1,0 +1,57 @@
+{
+  "_comment": "Copy to ~/.t3/dsh-go-quota/relays.json (POSIX: chmod 600). Only apiKeyEnv env-var references are allowed; plaintext apiKey values are ignored.",
+  "relays": [
+    {
+      "id": "openrouter-main",
+      "label": "OpenRouter Main",
+      "baseURL": "https://openrouter.ai/api/v1",
+      "protocol": "openrouter",
+      "apiKeyEnv": "OPENROUTER_API_KEY"
+    },
+    {
+      "id": "deepseek-official",
+      "label": "DeepSeek",
+      "baseURL": "https://api.deepseek.com",
+      "protocol": "deepseek",
+      "apiKeyEnv": "DEEPSEEK_API_KEY"
+    },
+    {
+      "id": "siliconflow",
+      "label": "SiliconFlow",
+      "baseURL": "https://api.siliconflow.cn",
+      "protocol": "siliconflow",
+      "apiKeyEnv": "SILICONFLOW_API_KEY"
+    },
+    {
+      "id": "kimi-moonshot",
+      "label": "Kimi",
+      "baseURL": "https://api.moonshot.cn",
+      "protocol": "moonshot",
+      "apiKeyEnv": "MOONSHOT_API_KEY"
+    },
+    {
+      "id": "glm-plan",
+      "label": "GLM Plan",
+      "baseURL": "https://open.bigmodel.cn/api/paas/v4",
+      "protocol": "glm",
+      "apiKeyEnv": "GLM_API_KEY",
+      "kind": "subscription"
+    },
+    {
+      "id": "minimax-coding",
+      "label": "MiniMax",
+      "baseURL": "https://api.minimax.chat",
+      "protocol": "minimax",
+      "apiKeyEnv": "MINIMAX_API_KEY",
+      "kind": "subscription"
+    },
+    {
+      "id": "custom-oneapi",
+      "label": "My Relay Backup",
+      "baseURL": "https://example.invalid/v1",
+      "protocol": "oneapi",
+      "apiKeyEnv": "MY_RELAY_API_KEY",
+      "carrier": "dsh"
+    }
+  ]
+}

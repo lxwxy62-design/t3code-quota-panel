@@ -229,7 +229,7 @@ function jadeRows(providers=[], sources=[]) {
     let channels = null
     let items = []
     if (explicitChannels) {
-      channels = explicitChannels.map(ch => ({
+      channels = explicitChannels.filter(ch => ch && typeof ch === "object").map(ch => ({
         id: ch.id || ch.name,
         brand: ch.brand || jadeBrandKind(ch.id, ch.brand, ch.name),
         name: ch.name || "Channel",
@@ -281,7 +281,8 @@ function jadeRows(providers=[], sources=[]) {
       if (Number.isFinite(ts) && (!Number.isFinite(carrier.stamp) || ts > carrier.stamp)) carrier.stamp = ts
     }
   }
-  for (const p of providers) {
+  for (const p of (Array.isArray(providers) ? providers : [])) {
+    if (!p || typeof p !== "object") continue
     if (p.enabled === false || (!p.usageLimits && !["antigravity", "codex"].includes(p.driver))) continue
     const l = p.usageLimits
     if (p.driver === "dsh-acp" && !l?.windows?.length) continue
@@ -289,12 +290,15 @@ function jadeRows(providers=[], sources=[]) {
     const isNativeOfficial = p.official === true || (["codex","antigravity","claudeAgent","claude","opencode","grok","cursor","muse","pi","kiro","githubCopilot"].includes(p.driver) && p.official !== false)
     add(p.instanceId, name, l?.unavailable ? [] : l?.windows, l?.checkedAt, p.auth?.label || p.plan, "", "", p.driver || "", { official: isNativeOfficial, channels: p.channels })
   }
-  for (const s of sources) {
-    for (const a of s.accounts||[]) {
+  for (const s of (Array.isArray(sources) ? sources : [])) {
+    if (!s || typeof s !== "object") continue
+    for (const a of (Array.isArray(s.accounts) ? s.accounts : [])) {
+      if (!a || typeof a !== "object") continue
       const l = a.usageLimits
       if (l) add(s.id+":"+a.id, a.displayName || s.label, l.unavailable ? [] : l.windows, l.checkedAt, a.plan, s.label, a.displayName, "")
     }
-    for (const a of s.quotaAccounts||[]) {
+    for (const a of (Array.isArray(s.quotaAccounts) ? s.quotaAccounts : [])) {
+      if (!a || typeof a !== "object") continue
       const aid = String(a.id || "")
       if (aid.startsWith("dsh-relay-")) {
         const rawLbl = String(a.label || "").replace(/^dsh\s*[·|:/\\-]?\s*/i, "").trim()
@@ -369,65 +373,9 @@ function jadeRelayAccent(name) {
   return "var(--relay-" + (h % 6) + ")"
 }
 
-function jadeMount(host, refresh, usage, opts={}) {
-  const doc = host.ownerDocument, win = doc.defaultView
-  const isEnDefault = (() => {
-    try {
-      const lang = String(doc.documentElement.lang || (win.navigator && win.navigator.language) || "zh").toLowerCase()
-      return lang.startsWith("en")
-    } catch { return false }
-  })()
-  const tr = (zh, en) => (typeof opts.t === "function" ? opts.t(zh, en) : (isEnDefault ? en : zh))
-  const trTag = tag => tag === "订阅" ? tr("订阅", "Sub") : tag === "中转" ? tr("中转", "Relay") : tag === "官方" ? tr("官方", "Official") : tag
-  const trPlan = p => {
-    const s = String(p || "").trim()
-    if (s === "官方") return tr("官方", "Official")
-    const m = /^官方\s*·\s*(.+)$/.exec(s)
-    if (m) return tr("官方 · " + m[1], "Official · " + m[1])
-    if (s === "订阅") return tr("订阅", "Sub")
-    if (s === "中转") return tr("中转", "Relay")
-    return s
-  }
-  const trPeriod = lbl => {
-    const s = String(lbl || "")
-    if (s === "5 小时") return tr("5 小时", "5h")
-    if (s === "每周") return tr("每周", "Weekly")
-    if (s === "每月") return tr("每月", "Monthly")
-    if (s === "每日") return tr("每日", "Daily")
-    if (s === "月度额度") return tr("月度额度", "Monthly")
-    if (s === "总额") return tr("总额", "Overall")
-    if (s === "自动") return tr("自动", "Auto")
-    if (s === "第三方") return tr("第三方", "3rd-party")
-    const m = /^(.+)\s+周$/.exec(s)
-    if (m) return tr(s, m[1] + " Wk")
-    return s
-  }
-  const fmtBalDisplay = raw => {
-    const s = String(raw || "").trim()
-    if (/^\d+(?:\.\d+)?$/.test(s)) {
-      const [intPart, frac] = s.split(".")
-      const withComma = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ",")
-      return { num: frac ? withComma + "." + frac : withComma, unit: tr("积分", "pts") }
-    }
-    return { num: s, unit: "" }
-  }
-  const root = host.shadowRoot || host.attachShadow({mode:"open"})
-  root.replaceChildren()
-  const persist = opts.persist !== false
-  const store = {
-    get(k) {
-      if (!persist) return null
-      try { return win.localStorage.getItem(k) } catch { return null }
-    },
-    set(k, v) {
-      if (!persist) return
-      try { win.localStorage.setItem(k, v) } catch {}
-    },
-  }
+function jadeCreateIconHelpers(doc, agUid) {
   const ns = "http://www.w3.org/2000/svg"
-  const agUid = "jadeAg" + (jadeMount._seq = (jadeMount._seq || 0) + 1)
   let iconCounter = 0
-
   function node(parent, tag, cls, text) {
     const el = doc.createElement(tag)
     if (cls) el.className = cls
@@ -553,546 +501,638 @@ function jadeMount(host, refresh, usage, opts={}) {
     }
     return box
   }
+  return { node, svgEl, svgPaths, radialGlow, jadeIcon, nextId: () => ++iconCounter }
+}
 
-  node(root, "style", "", `
-    :host{
-      display:block;box-sizing:border-box;width:100%;min-width:0;
-      padding:8px 0 0;margin-top:6px;border-top:1px solid var(--edge-soft);
-      container-type:inline-size;font-family:inherit;font-variant-numeric:tabular-nums;
-      color-scheme:light;
-      --fg:#2c2924;--sub:#686058;--muted:#7a7269;
-      --edge-soft:rgba(23,19,10,0.08);
-      --pop-bg:#ffffff;--pop-shadow:0 10px 28px rgba(23,19,10,0.14),0 2px 6px rgba(23,19,10,0.06);
-      --bar-bg:rgba(23,19,10,0.036);
-      --bar-edge:rgba(23,19,10,0.068);
-      --bar-shine:rgba(255,255,255,0.62);
-      --bar-shadow:0 1px 2px rgba(23,19,10,0.045);
-      --track:rgba(23,19,10,0.095);
-      --item-hover:rgba(23,19,10,0.045);
-      --item-active:rgba(23,19,10,0.052);
-      --group-active:rgba(23,19,10,0.026);
-      --warn-fg:#8a4f00;--hot-fg:#a11f30;
-      --btn-hover:rgba(23,19,10,0.09);
-      --btn-active:rgba(23,19,10,0.12);
-      --usage-bg:rgba(23,19,10,0.055);--usage-hover:rgba(23,19,10,0.105);
-      --bar-codex:#4a4742;--bar-ag:#3b8c74;--bar-dsh:#4e6dd8;--bar-other:#4a8f6d;
-      --bar-claude:#c27d62;--bar-opencode:#5a829c;--opencode-inner:#cfcecd;--bar-grok:#4a4742;--bar-cursor:#6b7280;--bar-pi:#4d9f8a;--bar-copilot:#9e689c;--bar-kiro:#7b5ec7;--bar-muse:#4b74c9;--bar-workbuddy:#4a8fb0;
-      --icon-cut:#ffffff;
-      --bar-deepseek:#4d6bfe;--bar-glm:#2563eb;--bar-minimax:#e11d48;--bar-kimi:#334155;--bar-qwen:#6d28d9;--bar-codebuddy:#0284c7;--bar-qoder:#0f766e;--bar-gemini:#4285f4;--bar-cline:#475569;--bar-amp:#f59e0b;--bar-auggie:#7c3aed;--bar-goose:#0f766e;--bar-devin:#059669;--bar-junie:#16a34a;--bar-openrouter:#6366f1;--bar-siliconflow:#8b5cf6;
-      --relay-0:#0284c7;--relay-1:#0d9488;--relay-2:#4f46e5;--relay-3:#7c3aed;--relay-4:#0891b2;--relay-5:#475569;
-      --line-codex:#4a4742;--line-ag:#3b8c74;--line-dsh:#4e6dd8;--line-other:#4a8f6d;
-      --line-claude:#c27d62;--line-opencode:#5a829c;--line-grok:#4a4742;--line-cursor:#6b7280;--line-pi:#4d9f8a;--line-copilot:#9e689c;--line-kiro:#7b5ec7;--line-muse:#4b74c9;--line-workbuddy:#4a8fb0;
-      --line-deepseek:#4d6bfe;--line-glm:#2563eb;--line-minimax:#e11d48;--line-kimi:#334155;--line-qwen:#6d28d9;--line-codebuddy:#0284c7;--line-qoder:#0f766e;--line-gemini:#4285f4;--line-cline:#475569;--line-amp:#f59e0b;--line-auggie:#7c3aed;--line-goose:#0f766e;--line-devin:#059669;--line-junie:#16a34a;--line-openrouter:#6366f1;--line-siliconflow:#8b5cf6;
-      --tone-warn:#cc8424;--tone-hot:#cf4b58;
-      --tone-warn-solid:#cc8424;--tone-hot-solid:#cf4b58;--tone-zero:rgba(23,19,10,0.22);
-      --dsh-icon:#4d6bfe;--chk-bg:rgba(23,19,10,0.03);--chk-edge:rgba(23,19,10,0.24);--chk-on:#3b3732;--chk-mark:#ffffff;--focus:rgba(77,107,254,0.50);
-      --seg-bg:rgba(23,19,10,0.055);--seg-on:#ffffff;--seg-edge:rgba(23,19,10,0.08);
-    }
-    :host([data-flush-top]){border-top:none;margin-top:0;padding-top:4px;}
-    :host([night]){
-      color-scheme:dark;
-      --fg:#f4f3f8;--sub:#b4b1be;--muted:#9895a3;
-      --edge-soft:rgba(255,255,255,0.085);
-      --pop-bg:#1e1e24;--pop-shadow:0 12px 32px rgba(0,0,0,0.48),0 2px 8px rgba(0,0,0,0.28);
-      --bar-bg:rgba(255,255,255,0.045);
-      --bar-edge:rgba(255,255,255,0.085);
-      --bar-shine:rgba(255,255,255,0.06);
-      --bar-shadow:0 1px 3px rgba(0,0,0,0.24);
-      --track:rgba(255,255,255,0.12);
-      --item-hover:rgba(255,255,255,0.06);
-      --item-active:rgba(255,255,255,0.085);
-      --group-active:rgba(255,255,255,0.036);
-      --warn-fg:#ffd07a;--hot-fg:#ffb3b8;
-      --btn-hover:rgba(255,255,255,0.12);
-      --btn-active:rgba(255,255,255,0.16);
-      --usage-bg:rgba(255,255,255,0.085);--usage-hover:rgba(255,255,255,0.145);
-      --bar-codex:#b8b5c2;--bar-ag:#56b395;--bar-dsh:#7892ec;--bar-other:#5cb085;
-      --bar-claude:#cc896e;--bar-opencode:#729db8;--opencode-inner:#4b4646;--bar-grok:#b8b5c2;--bar-cursor:#9ca3af;--bar-pi:#5cad97;--bar-copilot:#b57fb3;--bar-kiro:#957be0;--bar-muse:#6b91e0;--bar-workbuddy:#62a8c9;
-      --icon-cut:#19191e;
-      --bar-deepseek:#758eff;--bar-glm:#60a5fa;--bar-minimax:#fb7185;--bar-kimi:#cbd5e1;--bar-qwen:#a78bfa;--bar-codebuddy:#38bdf8;--bar-qoder:#2dd4bf;--bar-gemini:#60a5fa;--bar-cline:#cbd5e1;--bar-amp:#fbbf24;--bar-auggie:#a78bfa;--bar-goose:#2dd4bf;--bar-devin:#34d399;--bar-junie:#4ade80;--bar-openrouter:#818cf8;--bar-siliconflow:#a78bfa;
-      --relay-0:#38bdf8;--relay-1:#2dd4bf;--relay-2:#818cf8;--relay-3:#a78bfa;--relay-4:#22d3ee;--relay-5:#94a3b8;
-      --line-codex:#b8b5c2;--line-ag:#56b395;--line-dsh:#7892ec;--line-other:#5cb085;
-      --line-claude:#cc896e;--line-opencode:#729db8;--line-grok:#b8b5c2;--line-cursor:#9ca3af;--line-pi:#5cad97;--line-copilot:#b57fb3;--line-kiro:#957be0;--line-muse:#6b91e0;--line-workbuddy:#62a8c9;
-      --line-deepseek:#758eff;--line-glm:#60a5fa;--line-minimax:#fb7185;--line-kimi:#cbd5e1;--line-qwen:#a78bfa;--line-codebuddy:#38bdf8;--line-qoder:#2dd4bf;--line-gemini:#60a5fa;--line-cline:#cbd5e1;--line-amp:#fbbf24;--line-auggie:#a78bfa;--line-goose:#2dd4bf;--line-devin:#34d399;--line-junie:#4ade80;--line-openrouter:#818cf8;--line-siliconflow:#a78bfa;
-      --tone-warn:#dfa03a;--tone-hot:#e3626e;
-      --tone-warn-solid:#dfa03a;--tone-hot-solid:#e3626e;--tone-zero:rgba(255,255,255,0.24);
-      --dsh-icon:#758eff;--chk-bg:rgba(255,255,255,0.04);--chk-edge:rgba(255,255,255,0.22);--chk-on:#464454;--chk-mark:#e8e6f2;--focus:rgba(117,142,255,0.55);
-      --seg-bg:rgba(255,255,255,0.085);--seg-on:rgba(255,255,255,0.16);--seg-edge:rgba(255,255,255,0.08);
-    }
-    *,*::before,*::after{box-sizing:border-box;font-variant-numeric:tabular-nums;-webkit-app-region:no-drag}
-    :where(button,input){font-family:inherit;color:inherit}
-    button{cursor:pointer;border:0;background:transparent;padding:0}
-    button:focus-visible,input:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
-    button:disabled{opacity:0.55;cursor:default}
+const JADE_PANEL_CSS = "\n:host{\n  display:block;box-sizing:border-box;width:100%;min-width:0;\n  padding:8px 0 0;margin-top:6px;border-top:1px solid var(--edge-soft);\n  container-type:inline-size;font-family:inherit;font-variant-numeric:tabular-nums;\n  color-scheme:light;\n  --fg:#2c2924;--sub:#686058;--muted:#7a7269;\n  --edge-soft:rgba(23,19,10,0.08);\n  --pop-bg:#ffffff;--pop-shadow:0 10px 28px rgba(23,19,10,0.14),0 2px 6px rgba(23,19,10,0.06);\n  --bar-bg:rgba(23,19,10,0.036);\n  --bar-edge:rgba(23,19,10,0.068);\n  --bar-shine:rgba(255,255,255,0.62);\n  --bar-shadow:0 1px 2px rgba(23,19,10,0.045);\n  --track:rgba(23,19,10,0.095);\n  --item-hover:rgba(23,19,10,0.045);\n  --item-active:rgba(23,19,10,0.052);\n  --group-active:rgba(23,19,10,0.026);\n  --warn-fg:#8a4f00;--hot-fg:#a11f30;\n  --btn-hover:rgba(23,19,10,0.09);\n  --btn-active:rgba(23,19,10,0.12);\n  --usage-bg:rgba(23,19,10,0.055);--usage-hover:rgba(23,19,10,0.105);\n  --bar-codex:#4a4742;--bar-ag:#3b8c74;--bar-dsh:#4e6dd8;--bar-other:#4a8f6d;\n  --bar-claude:#c27d62;--bar-opencode:#5a829c;--opencode-inner:#cfcecd;--bar-grok:#4a4742;--bar-cursor:#6b7280;--bar-pi:#4d9f8a;--bar-copilot:#9e689c;--bar-kiro:#7b5ec7;--bar-muse:#4b74c9;--bar-workbuddy:#4a8fb0;\n  --icon-cut:#ffffff;\n  --bar-deepseek:#4d6bfe;--bar-glm:#2563eb;--bar-minimax:#e11d48;--bar-kimi:#334155;--bar-qwen:#6d28d9;--bar-codebuddy:#0284c7;--bar-qoder:#0f766e;--bar-gemini:#4285f4;--bar-cline:#475569;--bar-amp:#f59e0b;--bar-auggie:#7c3aed;--bar-goose:#0f766e;--bar-devin:#059669;--bar-junie:#16a34a;--bar-openrouter:#6366f1;--bar-siliconflow:#8b5cf6;\n  --relay-0:#0284c7;--relay-1:#0d9488;--relay-2:#4f46e5;--relay-3:#7c3aed;--relay-4:#0891b2;--relay-5:#475569;\n  --line-codex:#4a4742;--line-ag:#3b8c74;--line-dsh:#4e6dd8;--line-other:#4a8f6d;\n  --line-claude:#c27d62;--line-opencode:#5a829c;--line-grok:#4a4742;--line-cursor:#6b7280;--line-pi:#4d9f8a;--line-copilot:#9e689c;--line-kiro:#7b5ec7;--line-muse:#4b74c9;--line-workbuddy:#4a8fb0;\n  --line-deepseek:#4d6bfe;--line-glm:#2563eb;--line-minimax:#e11d48;--line-kimi:#334155;--line-qwen:#6d28d9;--line-codebuddy:#0284c7;--line-qoder:#0f766e;--line-gemini:#4285f4;--line-cline:#475569;--line-amp:#f59e0b;--line-auggie:#7c3aed;--line-goose:#0f766e;--line-devin:#059669;--line-junie:#16a34a;--line-openrouter:#6366f1;--line-siliconflow:#8b5cf6;\n  --tone-warn:#cc8424;--tone-hot:#cf4b58;\n  --tone-warn-solid:#cc8424;--tone-hot-solid:#cf4b58;--tone-zero:rgba(23,19,10,0.22);\n  --dsh-icon:#4d6bfe;--chk-bg:rgba(23,19,10,0.03);--chk-edge:rgba(23,19,10,0.24);--chk-on:#3b3732;--chk-mark:#ffffff;--focus:rgba(77,107,254,0.50);\n  --seg-bg:rgba(23,19,10,0.055);--seg-on:#ffffff;--seg-edge:rgba(23,19,10,0.08);\n}\n:host([data-flush-top]){border-top:none;margin-top:0;padding-top:4px;}\n:host([night]){\n  color-scheme:dark;\n  --fg:#f4f3f8;--sub:#b4b1be;--muted:#9895a3;\n  --edge-soft:rgba(255,255,255,0.085);\n  --pop-bg:#1e1e24;--pop-shadow:0 12px 32px rgba(0,0,0,0.48),0 2px 8px rgba(0,0,0,0.28);\n  --bar-bg:rgba(255,255,255,0.045);\n  --bar-edge:rgba(255,255,255,0.085);\n  --bar-shine:rgba(255,255,255,0.06);\n  --bar-shadow:0 1px 3px rgba(0,0,0,0.24);\n  --track:rgba(255,255,255,0.12);\n  --item-hover:rgba(255,255,255,0.06);\n  --item-active:rgba(255,255,255,0.085);\n  --group-active:rgba(255,255,255,0.036);\n  --warn-fg:#ffd07a;--hot-fg:#ffb3b8;\n  --btn-hover:rgba(255,255,255,0.12);\n  --btn-active:rgba(255,255,255,0.16);\n  --usage-bg:rgba(255,255,255,0.085);--usage-hover:rgba(255,255,255,0.145);\n  --bar-codex:#b8b5c2;--bar-ag:#56b395;--bar-dsh:#7892ec;--bar-other:#5cb085;\n  --bar-claude:#cc896e;--bar-opencode:#729db8;--opencode-inner:#4b4646;--bar-grok:#b8b5c2;--bar-cursor:#9ca3af;--bar-pi:#5cad97;--bar-copilot:#b57fb3;--bar-kiro:#957be0;--bar-muse:#6b91e0;--bar-workbuddy:#62a8c9;\n  --icon-cut:#19191e;\n  --bar-deepseek:#758eff;--bar-glm:#60a5fa;--bar-minimax:#fb7185;--bar-kimi:#cbd5e1;--bar-qwen:#a78bfa;--bar-codebuddy:#38bdf8;--bar-qoder:#2dd4bf;--bar-gemini:#60a5fa;--bar-cline:#cbd5e1;--bar-amp:#fbbf24;--bar-auggie:#a78bfa;--bar-goose:#2dd4bf;--bar-devin:#34d399;--bar-junie:#4ade80;--bar-openrouter:#818cf8;--bar-siliconflow:#a78bfa;\n  --relay-0:#38bdf8;--relay-1:#2dd4bf;--relay-2:#818cf8;--relay-3:#a78bfa;--relay-4:#22d3ee;--relay-5:#94a3b8;\n  --line-codex:#b8b5c2;--line-ag:#56b395;--line-dsh:#7892ec;--line-other:#5cb085;\n  --line-claude:#cc896e;--line-opencode:#729db8;--line-grok:#b8b5c2;--line-cursor:#9ca3af;--line-pi:#5cad97;--line-copilot:#b57fb3;--line-kiro:#957be0;--line-muse:#6b91e0;--line-workbuddy:#62a8c9;\n  --line-deepseek:#758eff;--line-glm:#60a5fa;--line-minimax:#fb7185;--line-kimi:#cbd5e1;--line-qwen:#a78bfa;--line-codebuddy:#38bdf8;--line-qoder:#2dd4bf;--line-gemini:#60a5fa;--line-cline:#cbd5e1;--line-amp:#fbbf24;--line-auggie:#a78bfa;--line-goose:#2dd4bf;--line-devin:#34d399;--line-junie:#4ade80;--line-openrouter:#818cf8;--line-siliconflow:#a78bfa;\n  --tone-warn:#dfa03a;--tone-hot:#e3626e;\n  --tone-warn-solid:#dfa03a;--tone-hot-solid:#e3626e;--tone-zero:rgba(255,255,255,0.24);\n  --dsh-icon:#758eff;--chk-bg:rgba(255,255,255,0.04);--chk-edge:rgba(255,255,255,0.22);--chk-on:#464454;--chk-mark:#e8e6f2;--focus:rgba(117,142,255,0.55);\n  --seg-bg:rgba(255,255,255,0.085);--seg-on:rgba(255,255,255,0.16);--seg-edge:rgba(255,255,255,0.08);\n}\n*,*::before,*::after{box-sizing:border-box;font-variant-numeric:tabular-nums;-webkit-app-region:no-drag}\n:where(button,input){font-family:inherit;color:inherit}\nbutton{cursor:pointer;border:0;background:transparent;padding:0}\nbutton:focus-visible,input:focus-visible{outline:2px solid var(--focus);outline-offset:1px}\nbutton:disabled{opacity:0.55;cursor:default}\n\n.shell{width:100%;min-width:0;color:var(--fg)}\n\n.bar{\n  display:flex;flex-direction:column;gap:5px;width:100%;min-width:0;\n}\n.bar-head{\n  display:flex;align-items:center;justify-content:space-between;gap:6px;\n  width:100%;height:24px;padding:0 8px 0 5px;min-width:0;\n}\n.bar-toggle{\n  display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 4px 0 2px;\n  border-radius:6px;color:var(--sub);min-width:0;flex:none;\n  transition:color 120ms cubic-bezier(0.22,1,0.36,1),background 120ms cubic-bezier(0.22,1,0.36,1);\n}\n.bar-toggle:hover{color:var(--fg);background:var(--item-hover)}\n.bar-title{\n  font-size:11.5px;font-weight:600;line-height:1;letter-spacing:0.01em;color:var(--sub);\n}\n.bar-toggle:hover .bar-title{color:var(--fg)}\n.back-icon{flex:none;color:var(--sub)}\n.back-icon[hidden]{display:none}\n.head-actions{\n  display:inline-flex;align-items:center;gap:2px;flex:none;min-width:0;\n}\n.more-pop{\n  width:218px;max-width:calc(100vw - 16px);max-height:min(72vh,380px);overflow-y:auto;\n  padding:5px;border-radius:10px;border:1px solid var(--bar-edge);\n  background:var(--pop-bg);color:var(--fg);box-shadow:var(--pop-shadow);\n  font-size:12px;line-height:1.35;z-index:9999;\n}\n@supports (position-area: block-end){\n  .more-pop{\n    inset:auto;margin:4px 0 0;\n    position-area:block-end span-inline-start;\n    position-try-fallbacks:flip-block,flip-inline,flip-block flip-inline;\n  }\n}\n@supports not (position-area: block-end){\n  .more-pop{position:fixed;inset:auto;margin:0}\n}\n@supports not selector(:popover-open){\n  .more-pop:not(.\\:popover-open){display:none}\n}\n@media (prefers-reduced-motion: no-preference){\n  .more-pop{\n    opacity:0;transform:translateY(-3px);\n    transition:opacity,transform,display,overlay;\n    transition-duration:110ms;\n    transition-timing-function:cubic-bezier(0.22,1,0.36,1);\n    transition-behavior:allow-discrete;\n  }\n  .more-pop:is(:popover-open,.\\:popover-open){\n    opacity:1;transform:translateY(0);\n    transition-duration:140ms;\n  }\n  @starting-style{\n    .more-pop:is(:popover-open,.\\:popover-open){opacity:0;transform:translateY(-3px)}\n  }\n}\n.pop-item{\n  display:flex;align-items:center;gap:7px;width:100%;height:26px;padding:0 7px;\n  border-radius:6px;font-size:11.5px;font-weight:500;color:var(--fg);text-align:left;\n  transition:background 110ms cubic-bezier(0.22,1,0.36,1),color 110ms ease;\n}\n.pop-item:hover{background:var(--item-hover)}\n.pop-item:active{background:var(--item-active)}\n.pop-item:disabled{opacity:0.5;cursor:default}\n.pop-item svg{flex:none;color:var(--sub)}\n.pop-item-end{margin-left:auto;font-size:10px;font-weight:500;color:var(--muted);white-space:nowrap}\n.pop-sep{border:0;height:1px;background:var(--edge-soft);margin:4px 4px}\n.pop-head{\n  display:flex;align-items:center;justify-content:space-between;gap:6px;\n  padding:2px 7px 3px;font-size:10.5px;font-weight:600;color:var(--muted);\n}\n.pop-reset{\n  font-size:10.5px;font-weight:500;color:var(--dsh-icon);padding:1px 4px;border-radius:4px;\n}\n.pop-reset:hover{background:var(--item-hover)}\n.pop-chk{\n  display:flex;align-items:center;gap:6px;min-height:24px;padding:2px 7px;border-radius:6px;\n  font-size:11.5px;color:var(--fg);cursor:pointer;\n  transition:background 110ms cubic-bezier(0.22,1,0.36,1);\n}\n.pop-chk:hover{background:var(--item-hover)}\n.pop-chk.pop-sub{padding-left:22px;font-size:11px;color:var(--sub)}\n.pop-chk input{\n  appearance:none;-webkit-appearance:none;position:relative;\n  width:13px;height:13px;margin:0;border-radius:3.5px;flex:none;cursor:pointer;\n  background:var(--chk-bg);border:1px solid var(--chk-edge);\n  transition:background 110ms ease,border-color 110ms ease;\n}\n.pop-chk input:hover{border-color:var(--sub)}\n.pop-chk input:checked{background:var(--chk-on);border-color:var(--chk-on)}\n.pop-chk input:checked::after{\n  content:\"\";position:absolute;left:3.5px;top:1.2px;width:4px;height:7px;\n  border:solid var(--chk-mark);border-width:0 1.6px 1.6px 0;transform:rotate(45deg);\n}\n.pop-chk-lbl{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}\n.pop-chk-tag{font-size:9.5px;color:var(--muted);flex:none;white-space:nowrap}\n.pop-foot{\n  margin-top:4px;padding:4px 7px 2px;border-top:1px solid var(--edge-soft);\n  font-size:10px;line-height:1.2;color:var(--muted);opacity:0.82;\n  display:flex;align-items:center;justify-content:space-between;gap:6px;\n}\n.health-dot{width:5px;height:5px;border-radius:50%;flex:none;opacity:0.88}\n.health-dot.warn{background:var(--tone-warn-solid)}\n.bar-items{\n  display:grid;grid-template-columns:repeat(var(--cols,3),minmax(0,1fr));\n  align-items:stretch;gap:3px;min-width:0;width:100%;padding:4px;\n  border-radius:10px;background:var(--bar-bg);border:1px solid var(--bar-edge);\n  box-shadow:inset 0 1px 0 var(--bar-shine),var(--bar-shadow);\n}\n.shell[data-open=\"true\"] .bar-items{display:none}\n.bar.empty .bar-items{display:block}\n.shell[data-open=\"true\"] .bar.empty .bar-items{display:none}\n.item{\n  display:flex;flex-direction:column;align-items:center;justify-content:center;\n  width:100%;height:100%;min-width:0;min-height:48px;padding:4px 3px;border-radius:7px;\n  border:1px solid transparent;\n  transition:background 120ms cubic-bezier(0.22,1,0.36,1),border-color 120ms cubic-bezier(0.22,1,0.36,1),transform 140ms ease;\n}\n.item:hover{background:var(--item-hover)}\n.item.active{background:var(--item-active);border-color:var(--bar-edge);box-shadow:inset 0 1px 0 var(--bar-shine)}\n.item-top{display:flex;align-items:center;justify-content:center;gap:4px;height:16px}\n.gauge{display:contents}\n.mini-bar{width:36px;height:3px;border-radius:4px;margin-top:3.5px;background:var(--track);overflow:hidden}\n.mini-fill{display:block;height:100%;background:var(--tone);border-radius:inherit;width:0}\n.mini-fill.nonzero{width:max(4px,calc(var(--level)*1%))}\n.shell[data-compact=\"true\"][data-open=\"false\"] .bar-items{\n  display:flex;flex-wrap:wrap;align-items:center;gap:3px;padding:3px 4px;border-radius:9px;\n}\n.shell[data-compact=\"true\"][data-open=\"false\"] .item{\n  flex:1 1 auto;width:auto;min-height:24px;padding:2px 6px;border-radius:6px;\n}\n.shell[data-compact=\"true\"][data-open=\"false\"] :is(.name,.mini-bar){display:none}\n.shell[data-compact=\"true\"][data-open=\"false\"] .item-top{height:20px;gap:4px}\n.shell[data-compact=\"true\"][data-open=\"false\"] .pct{font-size:11.5px}\n.item:active{transform:scale(.96)}\n.icon-box{\n  display:inline-flex;align-items:center;justify-content:center;\n  width:14px;height:14px;flex:none;color:var(--fg);\n}\n.brand-svg{display:block;flex:none}\n.pct{font-size:12.5px;font-weight:700;line-height:1;letter-spacing:-0.02em;color:var(--fg);white-space:nowrap}\n.pct.zero,.pct.none{color:var(--muted);font-weight:600}\n.pct.warn{color:var(--warn-fg)}\n.pct.hot{color:var(--hot-fg)}\n.name{\n  height:15px;line-height:15px;margin-top:2px;font-size:10px;font-weight:500;\n  letter-spacing:-0.01em;color:var(--sub);opacity:0.88;max-width:100%;\n  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;\n}\n.empty-btn{\n  display:flex;align-items:center;justify-content:flex-start;gap:6px;\n  padding:6px 8px;min-height:46px;border-radius:7px;font-size:11.5px;color:var(--sub);\n  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;\n}\n\n.empty-btn:hover{background:var(--item-hover)}\n.chev-icon{transition:transform 160ms cubic-bezier(0.22,1,0.36,1)}\n.shell[data-open=\"true\"] .chev-icon{transform:rotate(180deg)}\n\n.drawer{\n  padding:3px 0 1px;font-size:12px;line-height:1.35;\n  transform-origin:top center;\n  animation:jadeIn 160ms cubic-bezier(0.22,1,0.36,1);\n}\n.drawer[hidden]{display:none}\n@keyframes jadeIn{\n  from{opacity:0;transform:translateY(-3px)}\n  to{opacity:1;transform:translateY(0)}\n}\n\n.groups{display:grid;grid-template-columns:62px minmax(0,1fr) 36px 68px;gap:1px 6px}\n.groups > *,.group > *{grid-column:1/-1}\n.groups .group,.groups .line{display:grid;grid-template-columns:subgrid}\n.groups .line{column-gap:inherit}\n.groups .group{row-gap:0;column-gap:inherit}\n.sub-tree{\n  position:relative;grid-column:1/-1;margin:2px 0 1px;padding:0;border-left:none;\n  display:grid;grid-template-columns:subgrid;column-gap:inherit;row-gap:1px;\n}\n.sub-tree::before{\n  content:\"\";position:absolute;left:4.5px;top:9px;bottom:10px;width:1px;\n  border-radius:99px;background:var(--edge-soft);pointer-events:none;\n}\n.sub-tree > *{grid-column:1/-1}\n.sub-tree .line{display:grid;grid-template-columns:subgrid;column-gap:inherit}\n.sub-tree .label{padding-left:10px}\n.sub-head{\n  grid-column:1/-1;display:flex;align-items:center;gap:5px;min-width:0;\n  height:20px;margin:0 0 1px;padding:0 0 0 10px;\n  font-size:11px;font-weight:600;color:var(--sub);\n}\n.sub-head + .line{margin-top:2px}\n.sub-tree .sub-head:not(:first-child){margin-top:5px}\n.sub-name{\n  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;\n}\n.bal-row{\n  grid-column:1/-1;display:flex;align-items:center;gap:5px;min-width:0;\n  min-height:22px;padding:1px 4px 1px 14px;margin:6px -4px 0;border-radius:6px;\n  transition:background 120ms cubic-bezier(0.22,1,0.36,1);\n}\n.sub-tree > .bal-row:first-child{margin-top:0}\n.bal-row:hover{background:var(--item-hover)}\n.bal-right{\n  margin-left:auto;display:inline-flex;align-items:baseline;gap:3px;flex:none;white-space:nowrap;\n}\n.bal-right[data-alt]{\n  display:grid;grid-template-columns:auto;align-items:center;justify-items:end;\n}\n.bal-right[data-alt] .bal-main{\n  grid-area:1/1;display:inline-flex;align-items:baseline;gap:3px;white-space:nowrap;\n  transition:opacity 130ms cubic-bezier(0.22,1,0.36,1);\n}\n.bal-right[data-alt]::after{\n  content:attr(data-alt);\n  grid-area:1/1;font-size:10.5px;font-weight:500;line-height:1;color:var(--sub);\n  white-space:nowrap;opacity:0;pointer-events:none;\n  transition:opacity 130ms cubic-bezier(0.22,1,0.36,1);\n}\n.bal-right[data-alt][data-pace=\"ahead\"]::after{color:var(--warn-fg)}\n.bal-row:hover .bal-right[data-alt] .bal-main{opacity:0}\n.bal-row:hover .bal-right[data-alt]::after{opacity:0.96}\n.bal-val{font-size:12px;font-weight:700;line-height:1;color:var(--fg)}\n.bal-val.hot{color:var(--hot-fg)}\n.bal-unit{font-size:10px;font-weight:500;line-height:1;color:var(--muted)}\n.bal-unit.hot{color:var(--hot-fg);font-weight:600}\n.bal-meta{\n  grid-column:1/-1;font-size:9.5px;line-height:1.3;color:var(--hot-fg);\n  text-align:right;margin:0 0 1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;\n}\n.aux-toggle-btn{\n  margin-left:auto;display:inline-flex;align-items:center;justify-content:center;\n  width:20px;height:20px;border-radius:5px;color:var(--muted);opacity:0.72;flex:none;\n  transition:opacity 120ms ease,background 120ms ease,color 120ms ease;\n}\n.aux-toggle-btn:hover{opacity:1;background:var(--item-hover);color:var(--fg)}\n.aux-toggle-btn[aria-expanded=\"true\"]{opacity:0.95;color:var(--sub)}\n.aux-toggle-chev{flex:none;transition:transform 150ms cubic-bezier(0.22,1,0.36,1)}\n.aux-toggle-btn[aria-expanded=\"true\"] .aux-toggle-chev{transform:rotate(180deg)}\n.sub-aux-body{\n  grid-column:1/-1;margin:6px 0 0;padding:5px 0 0;\n  border-top:1px solid var(--edge-soft);\n  display:grid;grid-template-columns:subgrid;column-gap:inherit;row-gap:1px;\n  animation:jadeIn 150ms cubic-bezier(0.22,1,0.36,1);\n}\n.sub-aux-body > *{grid-column:1/-1}\n.sub-aux-body .line{display:grid;grid-template-columns:subgrid;column-gap:inherit}\n.aux-head{\n  grid-column:1/-1;display:flex;align-items:center;gap:5px;min-width:0;\n  height:17px;margin:0 0 2px;padding:0;\n  font-size:10px;font-weight:500;color:var(--muted);\n}\n.aux-head .icon-box{opacity:0.72}\n.sub-aux-body .label{font-size:10.5px;color:var(--muted)}\n.sub-aux-body .track{height:2.5px}\n.sub-aux-body .fill{opacity:0.62}\n.sub-aux-body .val{font-size:11px;font-weight:600;color:var(--muted)}\n.sub-aux-body .stamp{font-size:10px;opacity:0.78}\n.more-ch-btn{\n  grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:4px;\n  height:22px;margin-top:5px;border-radius:6px;font-size:10.5px;font-weight:500;\n  color:var(--sub);background:var(--bar-bg);border:1px solid var(--edge-soft);\n  transition:background 120ms ease,color 120ms ease;\n}\n.more-ch-btn:hover{background:var(--item-hover);color:var(--fg)}\nsection.group{\n  position:relative;padding:4px 8px 4px 7px;border-radius:8px;\n  transition:background 140ms cubic-bezier(0.22,1,0.36,1),box-shadow 140ms cubic-bezier(0.22,1,0.36,1);\n}\nsection.group + section.group{margin-top:5px}\nsection.group.selected{\n  background:var(--group-active);\n  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--edge-soft) 95%,transparent);\n}\nsection.group.selected::before{\n  content:\"\";position:absolute;left:1px;top:8px;bottom:8px;width:2.5px;\n  border-radius:99px;background:var(--group-accent,var(--sub));opacity:0.86;\n  pointer-events:none;\n}\n.group-head{display:flex;align-items:center;gap:6px;height:21px;min-width:0;margin-bottom:2px}\n.group-name{\n  font-size:12px;font-weight:700;line-height:1.3;color:var(--fg);\n  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:none;\n}\n.plan{\n  font-size:11px;font-weight:400;line-height:1.3;color:var(--muted);opacity:0.85;\n  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;\n}\n.badge{font-size:10.5px;color:var(--muted);white-space:nowrap;flex:none;margin-left:auto}\n.stale-dot{\n  width:5px;height:5px;border-radius:50%;\n  background:var(--tone-warn-solid);opacity:0.82;flex:none;\n}\n.group-empty{font-size:11px;color:var(--muted);height:22px;display:flex;align-items:center;padding-left:20px}\n\n.line{\n  display:grid;\n  align-items:center;gap:5px;min-height:21px;margin:1px -4px 0;padding:0 4px;\n  border-radius:6px;min-width:0;\n  transition:background 120ms cubic-bezier(0.22,1,0.36,1);\n}\n.line:hover{background:var(--item-hover)}\n.label{\n  font-size:11px;font-weight:500;line-height:1;color:var(--sub);white-space:nowrap;\n  overflow:hidden;text-overflow:ellipsis;\n}\n.track{\n  height:3.5px;border-radius:999px;background:var(--track);\n  overflow:hidden;min-width:0;\n}\n.acc-badge{\n  font-size:9.5px;font-weight:600;color:var(--sub);padding:1px 5px;border-radius:99px;\n  background:var(--usage-bg);white-space:nowrap;flex:none;\n}\n.fill{\n  height:100%;border-radius:999px;background:var(--tone);\n  width:0;max-width:100%;\n  transition:width 220ms cubic-bezier(0.22,1,0.36,1);\n}\n.fill.nonzero{width:max(8px,calc(var(--level) * 1%))}\n.val{\n  font-size:11.5px;font-weight:700;line-height:1;color:var(--fg);\n  text-align:right;white-space:nowrap;\n}\n.val.zero,.val.none{color:var(--muted);font-weight:600}\n.val.warn{color:var(--warn-fg)}\n.val.hot{color:var(--hot-fg)}\n.stamp{\n  font-size:10.5px;line-height:1;color:var(--muted);opacity:0.86;text-align:right;white-space:nowrap;\n  overflow:hidden;text-overflow:ellipsis;\n}\n.stamp[data-alt]{\n  display:grid;grid-template-columns:minmax(0,1fr);align-items:center;justify-items:end;\n  opacity:1;min-width:0;\n}\n.stamp[data-alt] .stamp-main{\n  grid-area:1/1;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;\n  opacity:0.86;transition:opacity 130ms cubic-bezier(0.22,1,0.36,1);\n}\n.stamp.near-reset[data-alt] .stamp-main{opacity:1}\n.stamp[data-alt]::after{\n  content:attr(data-alt);\n  grid-area:1/1;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;\n  color:var(--sub);font-weight:500;opacity:0;pointer-events:none;\n  transition:opacity 130ms cubic-bezier(0.22,1,0.36,1);\n}\n.line:is(:hover,:focus-within) .stamp[data-alt] .stamp-main{opacity:0}\n.line:is(:hover,:focus-within) .stamp[data-alt]::after{opacity:0.96}\n\n.empty-state{\n  display:flex;flex-direction:column;align-items:center;gap:8px;\n  margin:4px 0;padding:12px 6px;text-align:center;font-size:11.5px;color:var(--muted);\n}\n.restore-btn{\n  height:24px;padding:0 10px;border-radius:6px;font-size:11px;font-weight:600;\n  color:var(--fg);background:var(--usage-bg);border:1px solid var(--bar-edge);\n  transition:background 120ms ease;\n}\n.restore-btn:hover{background:var(--usage-hover)}\n.empty-msg{margin:4px 0;padding:8px 4px;text-align:center;font-size:11.5px;color:var(--muted)}\n\n.icon-act{\n  display:inline-flex;align-items:center;justify-content:center;\n  width:20px;height:20px;border-radius:5px;color:var(--sub);background:transparent;flex:none;\n  transition:background 120ms cubic-bezier(0.22,1,0.36,1),color 120ms cubic-bezier(0.22,1,0.36,1);\n}\n.icon-act:hover{background:var(--btn-hover);color:var(--fg)}\n.seg{display:inline-flex;align-items:center;gap:1px;padding:2px;border-radius:7px;background:var(--seg-bg);flex:none}\n.seg button{\n  height:18px;padding:0 7px;border-radius:5px;font-size:10.5px;font-weight:600;line-height:1;\n  color:var(--sub);white-space:nowrap;\n  transition:background 120ms cubic-bezier(0.22,1,0.36,1),color 120ms cubic-bezier(0.22,1,0.36,1),box-shadow 120ms cubic-bezier(0.22,1,0.36,1);\n}\n.seg button:hover{color:var(--fg)}\n.seg button[aria-pressed=true]{background:var(--seg-on);color:var(--fg);box-shadow:0 0 0 1px var(--seg-edge)}\n.note{font-size:11px;color:var(--sub);line-height:1.5;padding:5px 6px;overflow-wrap:anywhere}\n.note.health-err{\n  display:block;width:100%;text-align:left;border-radius:6px;\n  color:var(--warn-fg);transition:background 120ms ease;\n}\n.note.health-err:hover{background:var(--item-hover)}\n.note.health-err[hidden]{display:none}\n.note.urgent{\n  display:flex;align-items:center;gap:6px;margin:2px 6px 6px;padding:5px 8px;border-radius:7px;\n  font-size:10.5px;font-weight:500;line-height:1.35;color:var(--hot-fg);\n  background:color-mix(in srgb,var(--tone-hot-solid) 8%,transparent);\n  border:1px solid color-mix(in srgb,var(--tone-hot-solid) 18%,transparent);\n  border-left:2px solid var(--tone-hot-solid);\n}\n.urgent-icon{flex:none;opacity:0.9}\n.urgent-text{min-width:0;overflow-wrap:anywhere}\n.trend-head{display:flex;align-items:center;gap:6px;padding:0 2px 4px}\n.trend-head .seg{flex:none}\n.trend-caption{\n  margin-left:auto;height:20px;padding:0 6px;border-radius:5px;\n  font-size:10.5px;font-weight:500;color:var(--muted);line-height:1;\n  display:inline-flex;align-items:center;flex:none;white-space:nowrap;\n  transition:background 120ms cubic-bezier(0.22,1,0.36,1),color 120ms ease;\n}\n.trend-caption:hover{background:var(--btn-hover);color:var(--fg)}\n.trend-caption:disabled:hover{background:transparent;color:var(--muted)}\n.plot{display:block;width:100%;height:40px;color:var(--fg);margin-top:4px;cursor:crosshair;touch-action:none}\n.scrub-line,.scrub-dot{pointer-events:none}\n.series{margin:3px 2px 5px;padding:6px 8px 5px;border-radius:8px;background:var(--bar-bg);border:1px solid var(--edge-soft)}\n.series-head{display:flex;align-items:center;justify-content:space-between;gap:6px}\n.series strong{font-size:11.5px;font-weight:600;display:inline-flex;align-items:center;gap:5px;min-width:0}\n.series small{color:var(--muted);font-size:10px;white-space:nowrap;flex:none}\n.series .note{padding:0;margin-top:3px;font-size:10px;color:var(--muted)}\n.advice{\n  display:flex;align-items:flex-start;gap:8px;margin:2px 2px 6px;padding:7px 9px;\n  border-radius:8px;background:var(--bar-bg);border:1px solid var(--edge-soft);\n}\n.advice.warn{border-color:color-mix(in srgb,var(--tone-warn-solid) 30%,transparent)}\n.advice.hot{border-color:color-mix(in srgb,var(--tone-hot-solid) 32%,transparent)}\n.advice-icon{\n  width:22px;height:22px;border-radius:50%;display:grid;place-items:center;flex:none;\n  background:var(--usage-bg);color:var(--sub);\n}\n.advice.warn .advice-icon{color:var(--warn-fg)}\n.advice.hot .advice-icon{color:var(--hot-fg)}\n.advice-body{min-width:0;flex:1}\n.advice-title{font-size:12px;font-weight:700;line-height:1.35;color:var(--fg)}\n.advice-text{font-size:11px;line-height:1.5;color:var(--sub);margin-top:2px;overflow-wrap:anywhere}\n.advice .note{padding:0;margin-top:3px;font-size:10px;color:var(--muted);line-height:1.45}\n.stamp.near-reset{color:var(--dsh-icon);font-weight:600;opacity:1}\n.stamp.resetting{color:var(--muted);opacity:0.78}\n.stamp.stamp-btn{\n  display:inline-flex;align-items:center;justify-content:flex-end;\n  padding:1px 4px;margin-right:-4px;border-radius:4px;\n  font-size:inherit;line-height:1.2;color:var(--sub);opacity:0.92;\n  transition:background 120ms ease,color 120ms ease;\n}\n.stamp.stamp-btn:hover{background:var(--btn-hover);color:var(--fg)}\n.stamp.stamp-btn:disabled{opacity:0.55;cursor:default}\n.stamp.stamp-btn:disabled:hover{background:transparent;color:var(--sub)}\n.val{cursor:pointer;border-radius:4px}\n.val:disabled{opacity:1;cursor:default}\n.val:hover{background:var(--btn-hover)}\n.val:disabled:hover{background:transparent}\n.bar .item-top{white-space:nowrap}\n.line{min-height:21px;height:auto}\n.group-head{height:auto;min-height:21px;flex-wrap:nowrap}\n.group-name,.plan{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.item .name{height:auto;min-height:15px;white-space:normal;overflow-wrap:anywhere}\n.shell.remaining .pct.wide{font-size:10px}\n\n@container (max-width: 242px){\n  .bar-head{padding:0 6px 0 4px}\n  section.group{padding:4px 6px}\n  .groups{grid-template-columns:56px minmax(0,1fr) 34px 64px;column-gap:5px}\n  .bar-items{gap:1px;padding:3px 2px}\n  .item{padding-inline:0}\n  .item-top{gap:2px}\n  .pct.wide{font-size:10px}\n  .pct{font-size:11px}\n  .name{font-size:10px}\n  .val{font-size:11px}\n  .stamp{font-size:10px}\n  .seg button{padding:0 5px;font-size:10px}\n}\n@media (prefers-reduced-motion: reduce){\n  *,*::before,*::after{animation:none!important;transition:none!important}\n}\n.plot:focus-visible{outline:1.5px solid var(--focus);outline-offset:2px;border-radius:4px}\n.stamp.stamp-btn.synced{color:var(--dsh-icon);opacity:1}\n@container (max-width: 224px){\n  .groups{grid-template-columns:50px minmax(0,1fr) 32px 60px;column-gap:4px}\n  .stamp{font-size:9.5px}\n  .label{font-size:10.5px}\n}\n";
 
-    .shell{width:100%;min-width:0;color:var(--fg)}
-
-    .bar{
-      display:flex;flex-direction:column;gap:5px;width:100%;min-width:0;
+function jadeCreateTrendsModule(ctx) {
+  const {
+    tr, trPlan, trPeriod, stripOfficial,
+    node, svgEl, svgPaths, jadeIcon,
+    body, agUid,
+    visibleRows, stale, isPoolRow, balanceAmount, peak, countdown, pct, lineColor, bjDate, flip, details, readSamples,
+  } = ctx
+  function fmtUsd(v) {
+    const n = Number(v || 0)
+    if (!Number.isFinite(n) || n <= 0) return "$0.00"
+    if (n < 0.01) return "<$0.01"
+    if (n >= 100) return "$" + n.toFixed(0)
+    return "$" + n.toFixed(2)
+  }
+  function fmtTok(v) {
+    const n = Number(v || 0)
+    if (!Number.isFinite(n) || n <= 0) return "0"
+    if (n >= 1e9) return (n / 1e9).toFixed(2) + "B"
+    if (n >= 1e6) return (n / 1e6).toFixed(1) + "M"
+    if (n >= 1e3) return (n / 1e3).toFixed(1) + "K"
+    return String(Math.round(n))
+  }
+  function bucketTokens(b) {
+    return (Number(b.uncachedInput) || 0) + (Number(b.cacheRead) || 0) + (Number(b.cacheWrite) || 0) + (Number(b.output) || 0) + (Number(b.reasoning) || 0)
+  }
+  function renderActivityFallback(rangeKey) {
+    const usageData = ctx.getUsageData()
+    const entry = usageData && usageData[rangeKey]
+    const sum = entry && entry.status === "ready" ? entry.summary : null
+    const buckets = (sum && Array.isArray(sum.buckets)) ? sum.buckets : []
+    if (!buckets.length) return false
+    const bySlot = new Map()
+    for (const b of buckets) {
+      const k = rangeKey === "24h" ? (b.hourStart || b.day) : b.day
+      if (!k) continue
+      const prev = bySlot.get(k) || { tok: 0, cost: 0 }
+      prev.tok += bucketTokens(b)
+      prev.cost += Number(b.costUsd) || 0
+      bySlot.set(k, prev)
     }
-    .bar-head{
-      display:flex;align-items:center;justify-content:space-between;gap:6px;
-      width:100%;height:24px;padding:0 8px 0 5px;min-width:0;
+    const pts = [...bySlot.entries()].sort(([a], [b]) => a.localeCompare(b))
+    if (!pts.length) return false
+    const div = node(body, "div", "series")
+    const head = node(div, "div", "series-head")
+    const strong = node(head, "strong", "")
+    svgPaths(strong, "", ["M4 17l5-5 3 3 7-8", "M16 7h4v4"], 12, 1.8)
+    node(strong, "span", "", tr("T3 本地用量活动", "T3 Local Activity"))
+    const totalCost = pts.reduce((s, [, v]) => s + v.cost, 0)
+    const totalTok = pts.reduce((s, [, v]) => s + v.tok, 0)
+    node(head, "small", "", fmtTok(totalTok) + " tok")
+    const maxV = Math.max(...pts.map(([, v]) => totalCost > 0 ? v.cost : v.tok), 1)
+    const svg = svgEl("svg", {class:"plot", viewBox:"0 0 240 40", preserveAspectRatio:"none", role:"img", "aria-label":tr("T3 本地用量活动趋势","T3 local activity trend")})
+    div.append(svg)
+    const color = "var(--line-dsh)"
+    for (const y of [4, 20, 36]) svg.append(svgEl("path", {d:"M0 "+y+"H240", stroke:"var(--edge-soft)", "stroke-width":1}))
+    const defs = svgEl("defs")
+    const gid = "jadeAct"+agUid+"_"+ctx.nextId()
+    const grad = svgEl("linearGradient", {id:gid, x1:"0", y1:"0", x2:"0", y2:"1"})
+    grad.append(svgEl("stop", {offset:"0%", "stop-color":color, "stop-opacity":"0.22"}))
+    grad.append(svgEl("stop", {offset:"100%", "stop-color":color, "stop-opacity":"0"}))
+    defs.append(grad); svg.append(defs)
+    const coords = pts.map(([k, v], i) => {
+      const x = pts.length === 1 ? 120 : 4 + (232 * i) / (pts.length - 1)
+      const val = totalCost > 0 ? v.cost : v.tok
+      const y = 36 - (val / maxV) * 32
+      return [x, y, k, v]
+    })
+    if (coords.length > 1) {
+      const line = coords.map(([x, y], i) => (i ? "L" : "M") + x.toFixed(1) + " " + y.toFixed(1)).join(" ")
+      const area = line + " L" + coords.at(-1)[0].toFixed(1) + " 36 L" + coords[0][0].toFixed(1) + " 36 Z"
+      svg.append(svgEl("path", {d:area, fill:`url(#${gid})`, stroke:"none"}))
+      svg.append(svgEl("path", {d:line, stroke:color, "stroke-width":1.65, fill:"none", "stroke-linejoin":"round", "stroke-linecap":"round"}))
     }
-    .bar-toggle{
-      display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 4px 0 2px;
-      border-radius:6px;color:var(--sub);min-width:0;flex:none;
-      transition:color 120ms cubic-bezier(0.22,1,0.36,1),background 120ms cubic-bezier(0.22,1,0.36,1);
+    node(div, "div", "note", tr("额度样本不足 2 个，先展示 " + (rangeKey === "24h" ? "24 小时" : "7 天") + " T3 本地活动" + (totalCost > 0 ? "（" + fmtUsd(totalCost) + "）" : ""), "Fewer than 2 quota samples; showing " + rangeKey + " T3 local activity" + (totalCost > 0 ? " (" + fmtUsd(totalCost) + ")" : "")))
+    return true
+  }
+  function jadePeriodMins(w){
+    if(Number.isFinite(w?.windowDurationMins)&&w.windowDurationMins>0)return w.windowDurationMins
+    const lbl=String(w?.label||"")
+    const wid=String(w?.wid||"").toLowerCase()
+    const kind=String(w?.kind||"").toLowerCase()
+    if(lbl==="5 小时"||lbl==="CG 5h"||kind==="session"||/(^|[:_-])(5h|five_hour|rolling)($|[:_-])/.test(wid))return 300
+    if(lbl==="每日"||kind==="daily"||wid.includes("daily"))return 1440
+    if(lbl==="每周"||lbl==="CG 每周"||kind==="weekly"||wid.includes("weekly")||wid.includes("seven_day"))return 10080
+    if(lbl==="每月"||kind==="monthly"||wid.includes("monthly"))return 43200
+    return null
+  }
+  function normWinKey(w){
+    const s=String(w?.wid||w?.label||"").toLowerCase()
+    if(s.includes("3p-5h")||s.includes("3p_5h")||w?.label==="CG 5h")return "3p-5h"
+    if(s.includes("3p-weekly")||s.includes("3p_weekly")||w?.label==="CG 每周")return "3p-weekly"
+    if(s==="primary"||s.includes("weekly")||s.includes("seven_day")||w?.label==="每周")return "weekly"
+    if(s.includes("5h")||s.includes("five_hour")||s.includes("rolling")||s==="session"||w?.label==="5 小时")return "5h"
+    if(s.includes("monthly")||w?.label==="每月")return "monthly"
+    if(s.includes("daily")||w?.label==="每日")return "daily"
+    return s
+  }
+  function fmtHoursCompact(h){
+    if(!Number.isFinite(h)||h<=0)return ""
+    if(h<1)return Math.max(1,Math.round(h*60))+"分"
+    if(h>=48)return (h/24).toFixed(1)+"天"
+    return h.toFixed(1)+"h"
+  }
+  function fmtSimpleNum(v){
+    const n=Number(v)
+    if(!Number.isFinite(n))return "0"
+    if(Math.abs(n-Math.round(n))<0.05)return String(Math.round(n))
+    return n.toFixed(1)
+  }
+  function fmtCommaNum(v){
+    const s=fmtSimpleNum(v)
+    const [ip,fp]=s.split(".")
+    const c=ip.replace(/\B(?=(\d{3})+(?!\d))/g,",")
+    return fp?c+"."+fp:c
+  }
+  function matchRelaySlug(r){
+    const extraData = ctx.getExtraData()
+    const stats=extraData?.history?.relayStats
+    if(!stats||typeof stats!=="object")return null
+    const keys=Object.keys(stats)
+    if(!keys.length)return null
+    const norm=s=>String(s||"").toLowerCase().replace(/[^a-z0-9]/g,"").replace(/local$/,"")
+    const candidates=[r.key,r.plan,r.name].map(x=>String(x||"").replace(/^dsh:/i,"").replace(/^workbuddy:/i,""))
+    for(const k of keys){
+      const nk=norm(k)
+      if(!nk)continue
+      if(candidates.some(c=>{const nc=norm(c);return nc&&(nc===nk||nc.includes(nk)||nk.includes(nc))}))return k
     }
-    .bar-toggle:hover{color:var(--fg);background:var(--item-hover)}
-    .bar-title{
-      font-size:11.5px;font-weight:600;line-height:1;letter-spacing:0.01em;color:var(--sub);
-    }
-    .bar-toggle:hover .bar-title{color:var(--fg)}
-    .back-icon{flex:none;color:var(--sub)}
-    .back-icon[hidden]{display:none}
-    .head-actions{
-      display:inline-flex;align-items:center;gap:2px;flex:none;min-width:0;
-    }
-    .more-pop{
-      width:218px;max-width:calc(100vw - 16px);max-height:min(72vh,380px);overflow-y:auto;
-      padding:5px;border-radius:10px;border:1px solid var(--bar-edge);
-      background:var(--pop-bg);color:var(--fg);box-shadow:var(--pop-shadow);
-      font-size:12px;line-height:1.35;z-index:9999;
-    }
-    @supports (position-area: block-end){
-      .more-pop{
-        inset:auto;margin:4px 0 0;
-        position-area:block-end span-inline-start;
-        position-try-fallbacks:flip-block,flip-inline,flip-block flip-inline;
+    return null
+  }
+  function computePace(w, rowKey){
+    const now=Date.now()
+    let elapsedPct=null
+    if(Number.isFinite(w.timeLeftPercent)){
+      elapsedPct=Math.max(0,Math.min(100,100-w.timeLeftPercent))
+    }else if(Number.isFinite(w.reset)){
+      const mins=jadePeriodMins(w)
+      if(mins){
+        const frac=1-(w.reset-now)/(mins*60000)
+        elapsedPct=Math.max(0,Math.min(100,frac*100))
       }
     }
-    @supports not (position-area: block-end){
-      .more-pop{position:fixed;inset:auto;margin:0}
+    let status=w.pace
+    if(!status && elapsedPct!=null && w.value>0){
+      const diff=w.value-elapsedPct
+      status=diff>12?"ahead":diff<-12?"under":"on"
     }
-    @supports not selector(:popover-open){
-      .more-pop:not(.\:popover-open){display:none}
-    }
-    @media (prefers-reduced-motion: no-preference){
-      .more-pop{
-        opacity:0;transform:translateY(-3px);
-        transition:opacity,transform,display,overlay;
-        transition-duration:110ms;
-        transition-timing-function:cubic-bezier(0.22,1,0.36,1);
-        transition-behavior:allow-discrete;
+    let etaText="", canLast=false, etaHours=null
+    const pMins = jadePeriodMins(w) || 0
+    const isLongCycle = pMins >= 10080 || w.kind === "weekly" || w.kind === "monthly"
+    const etaMinUsed = isLongCycle ? 50 : 45
+    if(w.value >= etaMinUsed && (status==="ahead"||w.value>=70) && w.value<100 && Number.isFinite(w.reset) && w.reset>now){
+      const extraData = ctx.getExtraData()
+      const rp=extraData?.history?.recentPoints
+      const pKey=rowKey==="dsh-go"?"dsh:opencode":rowKey
+      const wKey=normWinKey(w)
+      const list=(rp&&(rp[pKey]?.[wKey]||(rowKey==="dsh:opencode"?rp["dsh-go"]?.[wKey]:null)))||[]
+      const recent=list.filter(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])&&p[0]<=now+60000&&now-p[0]<=7200000)
+      if(recent.length>=2){
+        const newest=recent.at(-1)
+        let oldest=null
+        for(const p of recent){
+          const dt=newest[0]-p[0]
+          if(dt>=900000 && dt<=7200000 && newest[1]>p[1]){
+            // ensure no cycle reset dip inside slice
+            const idx=recent.indexOf(p)
+            const dropped=recent.slice(idx).some((pt,i,arr)=>i>0&&pt[1]<arr[i-1][1]-2)
+            if(!dropped){oldest=p;break}
+          }
+        }
+        if(oldest){
+          const dtHr=(newest[0]-oldest[0])/3600000
+          const rate=(newest[1]-oldest[1])/dtHr
+          if(rate>0.01){
+            const hoursToFull=(100-w.value)/rate
+            const hoursToReset=(w.reset-now)/3600000
+            etaHours=hoursToFull
+            if(hoursToFull<hoursToReset){
+              etaText=tr("约"+fmtHoursCompact(hoursToFull)+"耗尽","~"+fmtHoursCompact(hoursToFull)+" left")
+            }else{
+              canLast=true
+            }
+          }
+        }
       }
-      .more-pop:is(:popover-open,.\:popover-open){
-        opacity:1;transform:translateY(0);
-        transition-duration:140ms;
+    }
+    return {elapsedPct,status,etaText,canLast,etaHours}
+  }
+  function mergedHistorySamples(startMs){
+    const byBucket=new Map()
+    const local=readSamples().filter(p=>p[0]>=startMs)
+    for(const [t,vals] of local){
+      const b=Math.floor(t/300000)
+      byBucket.set(b,{t,vals,src:"local"})
+    }
+    const extraData = ctx.getExtraData()
+    const bg=Array.isArray(extraData?.history?.samples)?extraData.history.samples:[]
+    let bgCount=0
+    for(const entry of bg){
+      if(!Array.isArray(entry)||!Number.isFinite(entry[0])||!Array.isArray(entry[1]))continue
+      if(entry[0]<startMs)continue
+      bgCount++
+      const b=Math.floor(entry[0]/300000)
+      byBucket.set(b,{t:entry[0],vals:entry[1],src:"bg"})
+    }
+    const sorted=[...byBucket.values()].sort((a,b)=>a.t-b.t).map(x=>[x.t,x.vals])
+    return {samples:sorted,hasBg:bgCount>0}
+  }
+  function adviceData(){
+    const remaining = ctx.getRemaining()
+    const extraData = ctx.getExtraData()
+    const vRows=visibleRows()
+    const allFresh=vRows.filter(r=>r.items.length&&!stale(r))
+    const pctFresh=allFresh.filter(r=>!isPoolRow(r))
+    if(!allFresh.length)return {tone:"",title:tr("暂无新鲜数据","No fresh data"),text:tr("数据缺失、过期或正在刷新，请稍后再查看调度建议。","Data is missing, stale, or refreshing. Check back shortly.")}
+    if(!pctFresh.length){
+      const first=allFresh.sort((a,b)=>a.value-b.value)[0]
+      const slug=matchRelaySlug(first)
+      const st=slug&&extraData?.history?.relayStats?.[slug]
+      const burnInfo=st&&st.avgDailyBurn>0?tr("（日均 -"+fmtSimpleNum(st.avgDailyBurn)+"）"," (avg -"+fmtSimpleNum(st.avgDailyBurn)+"/d)"):""
+      return {tone:"",title:tr("积分池可用","Credits available"),text:first.name+(first.plan?" "+stripOfficial(trPlan(first.plan)):"")+tr(" 当前可用余额 "," balance ")+balanceAmount(first.items[0])+burnInfo+"。"}
+    }
+    // Dual-pool awareness for Antigravity (primary Gemini vs auxiliary Claude / GPT)
+    let dualPoolHint=""
+    const dualPoolMap = new Map()
+    const effectiveVal = r => {
+      const primItems = jadePrimaryItems(r).filter(it => !jadeIsBalanceItem(it))
+      if (jadeBrandKind(r.key, r.driver, r.name) === "antigravity" && Array.isArray(r.channels) && r.channels.length > 1) {
+        const primCh = r.channels.find(ch => !ch.auxiliary) || r.channels[0]
+        const auxCh = r.channels.find(ch => ch.auxiliary)
+        if (primCh && auxCh && primCh.items.length && auxCh.items.length) {
+          const primPeak = Math.max(...primCh.items.map(it => it.value))
+          const auxPeak = Math.max(...auxCh.items.map(it => it.value))
+          const primaryPool = { name: primCh.name, peak: primPeak, items: primCh.items }
+          const auxPool = { name: auxCh.name, peak: auxPeak, items: auxCh.items }
+          dualPoolMap.set(r.key, { primaryPool, auxPool })
+          if (primPeak >= 80 && auxPeak <= 25 && !dualPoolHint) {
+            dualPoolHint = remaining
+              ? tr(
+                  r.name + " 的 " + auxPool.name + " 附带池还剩 " + pct(100 - auxPeak) + "，可按需切换。",
+                  " " + r.name + "'s " + auxPool.name + " extra pool has " + pct(100 - auxPeak) + " left."
+                )
+              : tr(
+                  r.name + " 的 " + auxPool.name + " 附带池仅用 " + pct(auxPeak) + "，可按需切换。",
+                  " " + r.name + "'s " + auxPool.name + " extra pool is only " + pct(auxPeak) + " used."
+                )
+          }
+          return primPeak
+        }
       }
-      @starting-style{
-        .more-pop:is(:popover-open,.\:popover-open){opacity:0;transform:translateY(-3px)}
+      if (!primItems.length) return r.value
+      return Math.max(...primItems.map(it => it.value))
+    }
+    const now=Date.now()
+    const resetCandidates=[]
+    for(const r of pctFresh){
+      if(effectiveVal(r)>=90)continue
+      for(const w of jadePrimaryItems(r)){
+        if(jadeIsBalanceItem(w)||!Number.isFinite(w.reset)||w.reset<=now)continue
+        const remMs=w.reset-now
+        const remPct=100-w.value
+        if(remMs<=3600000 && remPct>=25){
+          resetCandidates.push({r,w,remMs,remPct})
+        }
       }
     }
-    .pop-item{
-      display:flex;align-items:center;gap:7px;width:100%;height:26px;padding:0 7px;
-      border-radius:6px;font-size:11.5px;font-weight:500;color:var(--fg);text-align:left;
-      transition:background 110ms cubic-bezier(0.22,1,0.36,1),color 110ms ease;
+    if(resetCandidates.length){
+      resetCandidates.sort((a,b)=>b.remPct-a.remPct||a.remMs-b.remMs)
+      const pick=resetCandidates[0]
+      const wLbl = trPeriod(pick.w.label)
+      return {
+        tone:"",
+        title:tr("优先用完即将重置的 "+pick.r.name, "Use expiring "+pick.r.name),
+        text:tr(
+          pick.w.fullLabel+" 还剩 "+pct(pick.remPct)+"，"+countdown(pick.w.reset)+"，建议优先消耗避免浪费。",
+          wLbl+" has "+pct(pick.remPct)+" left · "+countdown(pick.w.reset)+"."
+        )+dualPoolHint,
+      }
     }
-    .pop-item:hover{background:var(--item-hover)}
-    .pop-item:active{background:var(--item-active)}
-    .pop-item:disabled{opacity:0.5;cursor:default}
-    .pop-item svg{flex:none;color:var(--sub)}
-    .pop-item-end{margin-left:auto;font-size:10px;font-weight:500;color:var(--muted);white-space:nowrap}
-    .pop-sep{border:0;height:1px;background:var(--edge-soft);margin:4px 4px}
-    .pop-head{
-      display:flex;align-items:center;justify-content:space-between;gap:6px;
-      padding:2px 7px 3px;font-size:10.5px;font-weight:600;color:var(--muted);
+    const scored=pctFresh.map(r=>{
+      const eff=effectiveVal(r)
+      const hasAhead=jadePrimaryItems(r).some(w=>!jadeIsBalanceItem(w)&&computePace(w,r.key).status==="ahead")
+      return {r,eff,hasAhead,score:eff+(hasAhead?10:0)}
+    }).sort((a,b)=>a.score-b.score||a.eff-b.eff)
+    const first=scored[0].r,last=pctFresh.slice().sort((a,b)=>b.value-a.value)[0]
+    if(scored.every(x=>x.eff>=90))return {tone:"hot",title:tr("建议等待重置","Wait for reset"),text:tr("可用来源均已接近上限，暂时没有更宽裕的选择。","All active sources are near limit.")}
+    const dual = dualPoolMap.get(first.key)
+    if (dual && dual.primaryPool.peak >= 65 && dual.auxPool.peak <= 25 && first.key === last.key) {
+      const paceTag = scored[0].hasAhead ? tr("（偏快）"," (fast)") : ""
+      return {
+        tone: "warn",
+        title: tr("切换 ","Switch ") + first.name + " · " + dual.auxPool.name,
+        text: remaining
+          ? tr(
+              first.name + " 的 " + dual.primaryPool.name + " 主池仅剩 " + pct(100 - dual.primaryPool.peak) + paceTag + "，但 " + dual.auxPool.name + " 附带池还剩 " + pct(100 - dual.auxPool.peak) + "，可直接切换。",
+              first.name + "'s " + dual.primaryPool.name + " primary pool has " + pct(100 - dual.primaryPool.peak) + paceTag + " left, while " + dual.auxPool.name + " extra pool has " + pct(100 - dual.auxPool.peak) + " left."
+            )
+          : tr(
+              first.name + " 的 " + dual.primaryPool.name + " 主池已用 " + pct(dual.primaryPool.peak) + paceTag + "，但 " + dual.auxPool.name + " 附带池仅用 " + pct(dual.auxPool.peak) + "，可直接切换。",
+              first.name + "'s " + dual.primaryPool.name + " primary pool is at " + pct(dual.primaryPool.peak) + paceTag + " used, while " + dual.auxPool.name + " extra pool is only " + pct(dual.auxPool.peak) + " used."
+            ),
+      }
     }
-    .pop-reset{
-      font-size:10.5px;font-weight:500;color:var(--dsh-icon);padding:1px 4px;border-radius:4px;
+    const firstPctItems=dual ? dual.primaryPool.items : jadePrimaryItems(first).filter(it=>!jadeIsBalanceItem(it))
+    const w=firstPctItems.find(x=>x.value===scored[0].eff)||peak(first)
+    const winLabel = w ? ((dual ? dual.primaryPool.name + " " : "") + trPeriod(w.label)) : ""
+    const detail=w
+      ? (remaining
+          ? tr("（"+winLabel+"剩 "+pct(100-w.value)+"）"," ("+winLabel+" "+pct(100-w.value)+" left)")
+          : tr("（"+winLabel+"已用 "+pct(w.value)+"）"," ("+winLabel+" "+pct(w.value)+" used)"))
+      : ""
+    const paceTag=scored[0].hasAhead?tr("（当前增速偏快）"," (fast pace)"):""
+    const hintTail = dual && dual.primaryPool.peak >= 65 && dual.auxPool.peak <= 25 ? "" : dualPoolHint
+    const text=tr("优先考虑 "+first.name+detail+paceTag+"。","Best headroom: "+first.name+detail+paceTag+".")+hintTail
+    if(last.value>=70){
+      const prefix = remaining
+        ? tr(last.name+" 仅剩 "+pct(100-last.value)+"。",last.name+" only "+pct(100-last.value)+" left. ")
+        : tr(last.name+" 峰值已用 "+pct(last.value)+"。",last.name+" peak "+pct(last.value)+" used. ")
+      return {tone:"warn",title:tr("优先使用 ","Prefer ")+first.name,text:prefix+text}
     }
-    .pop-reset:hover{background:var(--item-hover)}
-    .pop-chk{
-      display:flex;align-items:center;gap:6px;min-height:24px;padding:2px 7px;border-radius:6px;
-      font-size:11.5px;color:var(--fg);cursor:pointer;
-      transition:background 110ms cubic-bezier(0.22,1,0.36,1);
+    return {tone:"",title:tr("优先使用 ","Prefer ")+first.name,text}
+  }
+  function advice(){
+    const a=adviceData()
+    const box=node(body,"div","advice"+(a.tone?" "+a.tone:""))
+    const ic=node(box,"span","advice-icon")
+    svgPaths(ic,"",["M12 3v2","M5.6 5.6 7 7","M18.4 5.6 17 7","M9 14a4 4 0 1 1 6 0c-.7.8-1 1.4-1 2H10c0-.6-.3-1.2-1-2Z","M10 19h4"],13,1.7)
+    const content=node(box,"div","advice-body")
+    node(content,"div","advice-title",a.title)
+    node(content,"div","advice-text note",a.text)
+  }
+  function trends(){
+    let hours = ctx.getHours()
+    const remaining = ctx.getRemaining()
+    const extraData = ctx.getExtraData()
+    const rows = ctx.getRows()
+    const vRows=visibleRows()
+    const head=node(body,"div","trend-head")
+    const controls=node(head,"div","seg ranges")
+    controls.setAttribute("role","group")
+    controls.setAttribute("aria-label",tr("趋势时间范围","Trend window"))
+    for(const [n,label] of [[24,tr("24 小时","24h")],[168,tr("7 天","7d")]]){
+      const btn=node(controls,"button","",label)
+      btn.type="button"
+      btn.setAttribute("aria-pressed",String(hours===n))
+      btn.onclick=()=>{ctx.setHours(n);details()}
     }
-    .pop-chk:hover{background:var(--item-hover)}
-    .pop-chk.pop-sub{padding-left:22px;font-size:11px;color:var(--sub)}
-    .pop-chk input{
-      appearance:none;-webkit-appearance:none;position:relative;
-      width:13px;height:13px;margin:0;border-radius:3.5px;flex:none;cursor:pointer;
-      background:var(--chk-bg);border:1px solid var(--chk-edge);
-      transition:background 110ms ease,border-color 110ms ease;
+    const start=Date.now()-hours*3600000
+    const merged=mergedHistorySamples(start)
+    const samples=merged.samples
+    const modeTag = remaining ? tr("剩余","Left") : tr("已用","Used")
+    const captionNode=node(head,"button","trend-caption",modeTag)
+    captionNode.type="button"
+    captionNode.title=tr("点击切换剩余 / 已用","Click to toggle left / used")
+    captionNode.onclick=()=>flip()
+    const hasChart=vRows.some(r=>{
+      let c=0
+      const keys=(r.key==="dsh"||r.key==="dsh-go"||r.key==="dsh:opencode")?["dsh","dsh:opencode","dsh-go"]:[r.key]
+      for(const [,vals] of samples){if(vals.some(x=>keys.includes(x?.[0])&&Number.isFinite(x[1])))c++}
+      return c>=2
+    })
+    const normSlug = s => String(s || "").toLowerCase().replace(/^dsh:/, "").replace(/[^a-z0-9\u4e00-\u9fff]/g, "").replace(/local$/, "")
+    const relayBals=extraData?.history?.relayBalances||{}
+    const visibleChSlugs = new Set()
+    const chBySlug = new Map()
+    for (const r of vRows) {
+      for (const ch of (r.channels || [])) {
+        chBySlug.set(normSlug(ch.id), ch)
+        chBySlug.set(normSlug(ch.name), ch)
+        visibleChSlugs.add(normSlug(ch.id))
+        visibleChSlugs.add(normSlug(ch.name))
+      }
     }
-    .pop-chk input:hover{border-color:var(--sub)}
-    .pop-chk input:checked{background:var(--chk-on);border-color:var(--chk-on)}
-    .pop-chk input:checked::after{
-      content:"";position:absolute;left:3.5px;top:1.2px;width:4px;height:7px;
-      border:solid var(--chk-mark);border-width:0 1.6px 1.6px 0;transform:rotate(45deg);
+    const allKnownChSlugs = new Set()
+    for (const r of rows) {
+      for (const ch of (r.channels || [])) {
+        allKnownChSlugs.add(normSlug(ch.id))
+        allKnownChSlugs.add(normSlug(ch.name))
+      }
     }
-    .pop-chk-lbl{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
-    .pop-chk-tag{font-size:9.5px;color:var(--muted);flex:none;white-space:nowrap}
-    .pop-foot{
-      margin-top:4px;padding:4px 7px 2px;border-top:1px solid var(--edge-soft);
-      font-size:10px;line-height:1.2;color:var(--muted);opacity:0.82;
-      display:flex;align-items:center;justify-content:space-between;gap:6px;
+    const relayEntries = Object.entries(relayBals).filter(([slug, arr]) => {
+      if (!Array.isArray(arr) || arr.filter(p=>Array.isArray(p)&&p[0]>=start&&Number.isFinite(p[1])).length < 2) return false
+      const nsSlug = normSlug(slug)
+      if (allKnownChSlugs.has(nsSlug)) return visibleChSlugs.has(nsSlug)
+      return true
+    })
+    if(!hasChart && !relayEntries.length && renderActivityFallback(hours===24?"24h":"7d")){
+      captionNode.textContent=tr("本地活动","Activity")
+      captionNode.disabled=true
+      captionNode.onclick=null
+      return
     }
-    .health-dot{width:5px;height:5px;border-radius:50%;flex:none;opacity:0.88}
-    .health-dot.warn{background:var(--tone-warn-solid)}
-    .bar-items{
-      display:grid;grid-template-columns:repeat(var(--cols,3),minmax(0,1fr));
-      align-items:stretch;gap:3px;min-width:0;width:100%;padding:4px;
-      border-radius:10px;background:var(--bar-bg);border:1px solid var(--bar-edge);
-      box-shadow:inset 0 1px 0 var(--bar-shine),var(--bar-shadow);
+    function attachPlotScrub(svg, readBadge, defaultText, pts, color) {
+      if (!svg || !readBadge || !pts.length) return
+      svg.setAttribute("tabindex", "0")
+      svg.setAttribute("aria-roledescription", tr("趋势图，按左右方向键查看采样点", "Chart, use Left/Right arrows to inspect points"))
+      readBadge.setAttribute("aria-live", "polite")
+      const sLine = svgEl("line", { class:"scrub-line", x1:0, y1:4, x2:0, y2:36, stroke:color, "stroke-width":1, "stroke-opacity":"0.55", "stroke-dasharray":"2 2", visibility:"hidden" })
+      const sDot = svgEl("circle", { class:"scrub-dot", cx:0, cy:0, r:2.8, fill:color, stroke:"var(--pop-bg)", "stroke-width":"1.4", visibility:"hidden" })
+      svg.append(sLine, sDot)
+      let activeIdx = -1
+      const showIdx = (idx) => {
+        activeIdx = Math.max(0, Math.min(pts.length - 1, idx))
+        const best = pts[activeIdx]
+        sLine.setAttribute("x1", best.x.toFixed(1))
+        sLine.setAttribute("x2", best.x.toFixed(1))
+        sLine.setAttribute("visibility", "visible")
+        sDot.setAttribute("cx", best.x.toFixed(1))
+        sDot.setAttribute("cy", best.y.toFixed(1))
+        sDot.setAttribute("visibility", "visible")
+        readBadge.textContent = best.label
+      }
+      const clearScrub = () => {
+        activeIdx = -1
+        sLine.setAttribute("visibility", "hidden")
+        sDot.setAttribute("visibility", "hidden")
+        readBadge.textContent = defaultText
+      }
+      svg.addEventListener("pointermove", (ev) => {
+        const rect = svg.getBoundingClientRect()
+        if (!rect.width) return
+        const vx = ((ev.clientX - rect.left) / rect.width) * 240
+        let bestIdx = 0, bestDist = Math.abs(pts[0].x - vx)
+        for (let i = 1; i < pts.length; i++) {
+          const d = Math.abs(pts[i].x - vx)
+          if (d < bestDist) { bestIdx = i; bestDist = d }
+        }
+        showIdx(bestIdx)
+      })
+      svg.addEventListener("pointerleave", clearScrub)
+      svg.addEventListener("blur", clearScrub)
+      svg.addEventListener("keydown", (ev) => {
+        if (ev.key === "ArrowLeft") {
+          ev.preventDefault()
+          showIdx(activeIdx < 0 ? pts.length - 1 : activeIdx - 1)
+        } else if (ev.key === "ArrowRight") {
+          ev.preventDefault()
+          showIdx(activeIdx < 0 ? 0 : activeIdx + 1)
+        } else if (ev.key === "Home") {
+          ev.preventDefault()
+          showIdx(0)
+        } else if (ev.key === "End") {
+          ev.preventDefault()
+          showIdx(pts.length - 1)
+        } else if (ev.key === "Escape" && activeIdx >= 0) {
+          ev.preventDefault()
+          ev.stopPropagation()
+          clearScrub()
+        }
+      })
     }
-    .shell[data-open="true"] .bar-items{display:none}
-    .bar.empty .bar-items{display:block}
-    .shell[data-open="true"] .bar.empty .bar-items{display:none}
-    .item{
-      display:flex;flex-direction:column;align-items:center;justify-content:center;
-      width:100%;height:100%;min-width:0;min-height:48px;padding:4px 3px;border-radius:7px;
-      border:1px solid transparent;
-      transition:background 120ms cubic-bezier(0.22,1,0.36,1),border-color 120ms cubic-bezier(0.22,1,0.36,1),transform 140ms ease;
+    for(const r of vRows){
+      if(isPoolRow(r))continue
+      const keys=(r.key==="dsh"||r.key==="dsh-go"||r.key==="dsh:opencode")?["dsh","dsh:opencode","dsh-go"]:[r.key]
+      const points=[]
+      for(const [t,vals] of samples){
+        const point=vals.find(x=>keys.includes(x?.[0]))
+        if(point&&Number.isFinite(point[1]))points.push([t,point[1]])
+      }
+      const div=node(body,"div","series")
+      const title=node(div,"div","series-head")
+      const name=node(title,"strong","")
+      jadeIcon(name,r.key,r.name,r.driver,13)
+      const trendTitle = r.key === "dsh" ? "DSH · OpenCode Go" : r.name
+      node(name,"span","",trendTitle)
+      const readBadge = node(title,"small","","")
+      if(points.length<2){
+        node(div,"div","note",points.length?tr("等待更多采样","Waiting for samples"):tr("暂无采样","No samples yet"))
+        continue
+      }
+      const svg=svgEl("svg",{class:"plot",viewBox:"0 0 240 40",preserveAspectRatio:"none",role:"img","aria-label":r.name+" "+modeTag+" "+tr("趋势","trend")})
+      div.append(svg)
+      const color=lineColor(r)
+      for(const y of [4,20,36])svg.append(svgEl("path",{d:"M0 "+y+"H240",stroke:"var(--edge-soft)","stroke-width":1}))
+      const defs=svgEl("defs")
+      const gid="jadeT"+agUid+"_"+ctx.nextId()
+      const grad=svgEl("linearGradient",{id:gid,x1:"0",y1:"0",x2:"0",y2:"1"})
+      grad.append(svgEl("stop",{offset:"0%","stop-color":color,"stop-opacity":"0.18"}))
+      grad.append(svgEl("stop",{offset:"100%","stop-color":color,"stop-opacity":"0"}))
+      defs.append(grad); svg.append(defs)
+      let prev,run=[],runs=[],dots=[],resetTicks=[]
+      for(const [t,p] of points){
+        const pv = remaining ? Math.max(0, 100 - p) : p
+        const x=2+236*(t-start)/(hours*3600000),y=36-pv*.32
+        const timeGap = prev && t - prev.t >= 21600000
+        const resetDrop = prev && p < prev.p - 15
+        if(prev && !timeGap && !resetDrop && run.length)run.push([x,y])
+        else{
+          if(resetDrop && prev)resetTicks.push((prev.x + x) / 2)
+          if(run.length>1)runs.push(run)
+          run=[[x,y]]
+        }
+        dots.push([x,y,t,pv])
+        prev={t,p,x}
+      }
+      if(run.length>1)runs.push(run)
+      for(const rx of resetTicks){
+        svg.append(svgEl("line",{x1:rx.toFixed(1),y1:4,x2:rx.toFixed(1),y2:36,stroke:"var(--edge-soft)","stroke-width":1,"stroke-dasharray":"2 2"}))
+      }
+      for(const seg of runs){
+        const line=seg.map((q,i)=>(i?"L":"M")+q[0].toFixed(1)+" "+q[1].toFixed(1)).join(" ")
+        const area=line+" L"+seg.at(-1)[0].toFixed(1)+" 36 L"+seg[0][0].toFixed(1)+" 36 Z"
+        svg.append(svgEl("path",{d:area,fill:`url(#${gid})`,stroke:"none"}))
+        svg.append(svgEl("path",{d:line,stroke:color,"stroke-width":1.65,fill:"none","stroke-linejoin":"round","stroke-linecap":"round"}))
+      }
+      const scrubPts = []
+      for(const [x,y,t,pv] of dots){
+        const shortTag = remaining ? tr("剩 ","Left ") : tr("用 ","Used ")
+        scrubPts.push({x,y,label:bjDate(t)+" · "+shortTag+pct(pv)})
+      }
+      const dispVals = points.map(x => remaining ? Math.max(0, 100 - x[1]) : x[1])
+      const latest=dispVals.at(-1)
+      const latestText = pct(latest)
+      const extremeLabel = remaining ? tr("最低 ","Min ") + pct(Math.min(...dispVals)) : tr("峰值 ","Peak ") + pct(Math.max(...dispVals))
+      readBadge.textContent = latestText
+      attachPlotScrub(svg, readBadge, latestText, scrubPts, color)
+      node(div,"div","note",extremeLabel)
     }
-    .item:hover{background:var(--item-hover)}
-    .item.active{background:var(--item-active);border-color:var(--bar-edge);box-shadow:inset 0 1px 0 var(--bar-shine)}
-    .item-top{display:flex;align-items:center;justify-content:center;gap:4px;height:16px}
-    .gauge{display:contents}
-    .mini-bar{width:36px;height:3px;border-radius:4px;margin-top:3.5px;background:var(--track);overflow:hidden}
-    .mini-fill{display:block;height:100%;background:var(--tone);border-radius:inherit;width:0}
-    .mini-fill.nonzero{width:max(4px,calc(var(--level)*1%))}
-    .shell[data-compact="true"][data-open="false"] .bar-items{
-      display:flex;flex-wrap:wrap;align-items:center;gap:3px;padding:3px 4px;border-radius:9px;
+    for(const [slug,arr] of relayEntries){
+      const pts=arr.filter(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])&&p[0]>=start).sort((a,b)=>a[0]-b[0])
+      if(pts.length<2)continue
+      const matchedCh = chBySlug.get(normSlug(slug))
+      const pretty = matchedCh ? matchedCh.name : slug.replace(/-local$/i,"").replace(/(^|-)([a-z])/g,(_,sep,ch)=> (sep?" ":"")+ch.toUpperCase()).replace(/^Workbuddy$/i,"WorkBuddy")
+      const div=node(body,"div","series")
+      const title=node(div,"div","series-head")
+      const name=node(title,"strong","")
+      const chBrand = matchedCh ? (matchedCh.brand || jadeBrandKind(pretty, pretty, pretty)) : (/workbuddy/i.test(slug) ? "workbuddy" : jadeBrandKind(pretty, pretty, pretty))
+      jadeIcon(name, chBrand, pretty, chBrand, 13)
+      node(name,"span","","DSH · "+pretty)
+      const relayBadge = node(title,"small","","")
+      const vals=pts.map(p=>p[1])
+      const minV=Math.min(...vals), maxV=Math.max(...vals)
+      const pad=Math.max(1,(maxV-minV)*0.15)
+      const lo=Math.max(0,minV-pad), hi=maxV+pad
+      const span=Math.max(1,hi-lo)
+      const svg=svgEl("svg",{class:"plot",viewBox:"0 0 240 40",preserveAspectRatio:"none",role:"img","aria-label":pretty+" 余额走势"})
+      div.append(svg)
+      const color="var(--line-dsh)"
+      for(const y of [4,20,36])svg.append(svgEl("path",{d:"M0 "+y+"H240",stroke:"var(--edge-soft)","stroke-width":1}))
+      const defs=svgEl("defs")
+      const gid="jadeR"+agUid+"_"+ctx.nextId()
+      const grad=svgEl("linearGradient",{id:gid,x1:"0",y1:"0",x2:"0",y2:"1"})
+      grad.append(svgEl("stop",{offset:"0%","stop-color":color,"stop-opacity":"0.20"}))
+      grad.append(svgEl("stop",{offset:"100%","stop-color":color,"stop-opacity":"0"}))
+      defs.append(grad);svg.append(defs)
+      const coords=pts.map(([t,v],i)=>{
+        const x=pts.length===1?120:2+(236*(t-start))/(hours*3600000)
+        const y=36-((v-lo)/span)*30
+        return [x,y,t,v]
+      })
+      const line=coords.map(([x,y],i)=>(i?"L":"M")+x.toFixed(1)+" "+y.toFixed(1)).join(" ")
+      const area=line+" L"+coords.at(-1)[0].toFixed(1)+" 36 L"+coords[0][0].toFixed(1)+" 36 Z"
+      svg.append(svgEl("path",{d:area,fill:`url(#${gid})`,stroke:"none"}))
+      svg.append(svgEl("path",{d:line,stroke:color,"stroke-width":1.65,fill:"none","stroke-linejoin":"round","stroke-linecap":"round"}))
+      const relayScrubPts = []
+      for(const [x,y,t,v] of coords){
+        relayScrubPts.push({x,y,label:bjDate(t)+" · "+fmtSimpleNum(v)})
+      }
+      const latestRelayText = fmtCommaNum(pts.at(-1)[1])
+      relayBadge.textContent = latestRelayText
+      attachPlotScrub(svg, relayBadge, latestRelayText, relayScrubPts, color)
+      const st=extraData?.history?.relayStats?.[slug]
+      const avgNote=st&&st.avgDailyBurn>0?tr(" · 日均 -"," · Avg -")+fmtSimpleNum(st.avgDailyBurn)+tr("","/d"):""
+      node(div,"div","note",fmtCommaNum(pts[0][1])+" → "+fmtCommaNum(pts.at(-1)[1])+avgNote)
     }
-    .shell[data-compact="true"][data-open="false"] .item{
-      flex:1 1 auto;width:auto;min-height:24px;padding:2px 6px;border-radius:6px;
-    }
-    .shell[data-compact="true"][data-open="false"] :is(.name,.mini-bar){display:none}
-    .shell[data-compact="true"][data-open="false"] .item-top{height:20px;gap:4px}
-    .shell[data-compact="true"][data-open="false"] .pct{font-size:11.5px}
-    .item:active{transform:scale(.96)}
-    .icon-box{
-      display:inline-flex;align-items:center;justify-content:center;
-      width:14px;height:14px;flex:none;color:var(--fg);
-    }
-    .brand-svg{display:block;flex:none}
-    .pct{font-size:12.5px;font-weight:700;line-height:1;letter-spacing:-0.02em;color:var(--fg);white-space:nowrap}
-    .pct.zero,.pct.none{color:var(--muted);font-weight:600}
-    .pct.warn{color:var(--warn-fg)}
-    .pct.hot{color:var(--hot-fg)}
-    .name{
-      height:15px;line-height:15px;margin-top:2px;font-size:10px;font-weight:500;
-      letter-spacing:-0.01em;color:var(--sub);opacity:0.88;max-width:100%;
-      overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-    }
-    .empty-btn{
-      display:flex;align-items:center;justify-content:flex-start;gap:6px;
-      padding:6px 8px;min-height:46px;border-radius:7px;font-size:11.5px;color:var(--sub);
-      min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-    }
+  }
+  return { fmtSimpleNum, fmtCommaNum, matchRelaySlug, computePace, advice, trends }
+}
 
-    .empty-btn:hover{background:var(--item-hover)}
-    .chev-icon{transition:transform 160ms cubic-bezier(0.22,1,0.36,1)}
-    .shell[data-open="true"] .chev-icon{transform:rotate(180deg)}
-
-    .drawer{
-      padding:3px 0 1px;font-size:12px;line-height:1.35;
-      transform-origin:top center;
-      animation:jadeIn 160ms cubic-bezier(0.22,1,0.36,1);
+function jadeMount(host, refresh, usage, opts={}) {
+  const doc = host.ownerDocument, win = doc.defaultView
+  const isEnDefault = (() => {
+    try {
+      const lang = String(doc.documentElement.lang || (win.navigator && win.navigator.language) || "zh").toLowerCase()
+      return lang.startsWith("en")
+    } catch { return false }
+  })()
+  const tr = (zh, en) => (typeof opts.t === "function" ? opts.t(zh, en) : (isEnDefault ? en : zh))
+  const trTag = tag => tag === "订阅" ? tr("订阅", "Sub") : tag === "中转" ? tr("中转", "Relay") : tag === "官方" ? tr("官方", "Official") : tag
+  const trPlan = p => {
+    const s = String(p || "").trim()
+    if (s === "官方") return tr("官方", "Official")
+    const m = /^官方\s*·\s*(.+)$/.exec(s)
+    if (m) return tr("官方 · " + m[1], "Official · " + m[1])
+    if (s === "订阅") return tr("订阅", "Sub")
+    if (s === "中转") return tr("中转", "Relay")
+    return s
+  }
+  const trPeriod = lbl => {
+    const s = String(lbl || "")
+    if (s === "5 小时") return tr("5 小时", "5h")
+    if (s === "每周") return tr("每周", "Weekly")
+    if (s === "每月") return tr("每月", "Monthly")
+    if (s === "每日") return tr("每日", "Daily")
+    if (s === "月度额度") return tr("月度额度", "Monthly")
+    if (s === "总额") return tr("总额", "Overall")
+    if (s === "自动") return tr("自动", "Auto")
+    if (s === "第三方") return tr("第三方", "3rd-party")
+    const m = /^(.+)\s+周$/.exec(s)
+    if (m) return tr(s, m[1] + " Wk")
+    return s
+  }
+  const fmtBalDisplay = raw => {
+    const s = String(raw || "").trim()
+    if (/^\d+(?:\.\d+)?$/.test(s)) {
+      const [intPart, frac] = s.split(".")
+      const withComma = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ",")
+      return { num: frac ? withComma + "." + frac : withComma, unit: tr("积分", "pts") }
     }
-    .drawer[hidden]{display:none}
-    @keyframes jadeIn{
-      from{opacity:0;transform:translateY(-3px)}
-      to{opacity:1;transform:translateY(0)}
-    }
-
-    .groups{display:grid;grid-template-columns:62px minmax(0,1fr) 36px 68px;gap:1px 6px}
-    .groups > *,.group > *{grid-column:1/-1}
-    .groups .group,.groups .line{display:grid;grid-template-columns:subgrid}
-    .groups .line{column-gap:inherit}
-    .groups .group{row-gap:0;column-gap:inherit}
-    .sub-tree{
-      position:relative;grid-column:1/-1;margin:2px 0 1px;padding:0;border-left:none;
-      display:grid;grid-template-columns:subgrid;column-gap:inherit;row-gap:1px;
-    }
-    .sub-tree::before{
-      content:"";position:absolute;left:4.5px;top:9px;bottom:10px;width:1px;
-      border-radius:99px;background:var(--edge-soft);pointer-events:none;
-    }
-    .sub-tree > *{grid-column:1/-1}
-    .sub-tree .line{display:grid;grid-template-columns:subgrid;column-gap:inherit}
-    .sub-tree .label{padding-left:10px}
-    .sub-head{
-      grid-column:1/-1;display:flex;align-items:center;gap:5px;min-width:0;
-      height:20px;margin:0 0 1px;padding:0 0 0 10px;
-      font-size:11px;font-weight:600;color:var(--sub);
-    }
-    .sub-head + .line{margin-top:2px}
-    .sub-tree .sub-head:not(:first-child){margin-top:5px}
-    .sub-name{
-      min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-    }
-    .bal-row{
-      grid-column:1/-1;display:flex;align-items:center;gap:5px;min-width:0;
-      min-height:22px;padding:1px 4px 1px 14px;margin:6px -4px 0;border-radius:6px;
-      transition:background 120ms cubic-bezier(0.22,1,0.36,1);
-    }
-    .sub-tree > .bal-row:first-child{margin-top:0}
-    .bal-row:hover{background:var(--item-hover)}
-    .bal-right{
-      margin-left:auto;display:inline-flex;align-items:baseline;gap:3px;flex:none;white-space:nowrap;
-    }
-    .bal-right[data-alt]{
-      display:grid;grid-template-columns:auto;align-items:center;justify-items:end;
-    }
-    .bal-right[data-alt] .bal-main{
-      grid-area:1/1;display:inline-flex;align-items:baseline;gap:3px;white-space:nowrap;
-      transition:opacity 130ms cubic-bezier(0.22,1,0.36,1);
-    }
-    .bal-right[data-alt]::after{
-      content:attr(data-alt);
-      grid-area:1/1;font-size:10.5px;font-weight:500;line-height:1;color:var(--sub);
-      white-space:nowrap;opacity:0;pointer-events:none;
-      transition:opacity 130ms cubic-bezier(0.22,1,0.36,1);
-    }
-    .bal-right[data-alt][data-pace="ahead"]::after{color:var(--warn-fg)}
-    .bal-row:hover .bal-right[data-alt] .bal-main{opacity:0}
-    .bal-row:hover .bal-right[data-alt]::after{opacity:0.96}
-    .bal-val{font-size:12px;font-weight:700;line-height:1;color:var(--fg)}
-    .bal-val.hot{color:var(--hot-fg)}
-    .bal-unit{font-size:10px;font-weight:500;line-height:1;color:var(--muted)}
-    .bal-unit.hot{color:var(--hot-fg);font-weight:600}
-    .bal-meta{
-      grid-column:1/-1;font-size:9.5px;line-height:1.3;color:var(--hot-fg);
-      text-align:right;margin:0 0 1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-    }
-    .aux-toggle-btn{
-      margin-left:auto;display:inline-flex;align-items:center;justify-content:center;
-      width:20px;height:20px;border-radius:5px;color:var(--muted);opacity:0.72;flex:none;
-      transition:opacity 120ms ease,background 120ms ease,color 120ms ease;
-    }
-    .aux-toggle-btn:hover{opacity:1;background:var(--item-hover);color:var(--fg)}
-    .aux-toggle-btn[aria-expanded="true"]{opacity:0.95;color:var(--sub)}
-    .aux-toggle-chev{flex:none;transition:transform 150ms cubic-bezier(0.22,1,0.36,1)}
-    .aux-toggle-btn[aria-expanded="true"] .aux-toggle-chev{transform:rotate(180deg)}
-    .sub-aux-body{
-      grid-column:1/-1;margin:6px 0 0;padding:5px 0 0;
-      border-top:1px solid var(--edge-soft);
-      display:grid;grid-template-columns:subgrid;column-gap:inherit;row-gap:1px;
-      animation:jadeIn 150ms cubic-bezier(0.22,1,0.36,1);
-    }
-    .sub-aux-body > *{grid-column:1/-1}
-    .sub-aux-body .line{display:grid;grid-template-columns:subgrid;column-gap:inherit}
-    .aux-head{
-      grid-column:1/-1;display:flex;align-items:center;gap:5px;min-width:0;
-      height:17px;margin:0 0 2px;padding:0;
-      font-size:10px;font-weight:500;color:var(--muted);
-    }
-    .aux-head .icon-box{opacity:0.72}
-    .sub-aux-body .label{font-size:10.5px;color:var(--muted)}
-    .sub-aux-body .track{height:2.5px}
-    .sub-aux-body .fill{opacity:0.62}
-    .sub-aux-body .val{font-size:11px;font-weight:600;color:var(--muted)}
-    .sub-aux-body .stamp{font-size:10px;opacity:0.78}
-    .more-ch-btn{
-      grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:4px;
-      height:22px;margin-top:5px;border-radius:6px;font-size:10.5px;font-weight:500;
-      color:var(--sub);background:var(--bar-bg);border:1px solid var(--edge-soft);
-      transition:background 120ms ease,color 120ms ease;
-    }
-    .more-ch-btn:hover{background:var(--item-hover);color:var(--fg)}
-    section.group{
-      position:relative;padding:4px 8px 4px 7px;border-radius:8px;
-      transition:background 140ms cubic-bezier(0.22,1,0.36,1),box-shadow 140ms cubic-bezier(0.22,1,0.36,1);
-    }
-    section.group + section.group{margin-top:5px}
-    section.group.selected{
-      background:var(--group-active);
-      box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--edge-soft) 95%,transparent);
-    }
-    section.group.selected::before{
-      content:"";position:absolute;left:1px;top:8px;bottom:8px;width:2.5px;
-      border-radius:99px;background:var(--group-accent,var(--sub));opacity:0.86;
-      pointer-events:none;
-    }
-    .group-head{display:flex;align-items:center;gap:6px;height:21px;min-width:0;margin-bottom:2px}
-    .group-name{
-      font-size:12px;font-weight:700;line-height:1.3;color:var(--fg);
-      overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:none;
-    }
-    .plan{
-      font-size:11px;font-weight:400;line-height:1.3;color:var(--muted);opacity:0.85;
-      overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;
-    }
-    .badge{font-size:10.5px;color:var(--muted);white-space:nowrap;flex:none;margin-left:auto}
-    .stale-dot{
-      width:5px;height:5px;border-radius:50%;
-      background:var(--tone-warn-solid);opacity:0.82;flex:none;
-    }
-    .group-empty{font-size:11px;color:var(--muted);height:22px;display:flex;align-items:center;padding-left:20px}
-
-    .line{
-      display:grid;
-      align-items:center;gap:5px;min-height:21px;margin:1px -4px 0;padding:0 4px;
-      border-radius:6px;min-width:0;
-      transition:background 120ms cubic-bezier(0.22,1,0.36,1);
-    }
-    .line:hover{background:var(--item-hover)}
-    .label{
-      font-size:11px;font-weight:500;line-height:1;color:var(--sub);white-space:nowrap;
-      overflow:hidden;text-overflow:ellipsis;
-    }
-    .track{
-      height:3.5px;border-radius:999px;background:var(--track);
-      overflow:hidden;min-width:0;
-    }
-    .acc-badge{
-      font-size:9.5px;font-weight:600;color:var(--sub);padding:1px 5px;border-radius:99px;
-      background:var(--usage-bg);white-space:nowrap;flex:none;
-    }
-    .fill{
-      height:100%;border-radius:999px;background:var(--tone);
-      width:0;max-width:100%;
-      transition:width 220ms cubic-bezier(0.22,1,0.36,1);
-    }
-    .fill.nonzero{width:max(8px,calc(var(--level) * 1%))}
-    .val{
-      font-size:11.5px;font-weight:700;line-height:1;color:var(--fg);
-      text-align:right;white-space:nowrap;
-    }
-    .val.zero,.val.none{color:var(--muted);font-weight:600}
-    .val.warn{color:var(--warn-fg)}
-    .val.hot{color:var(--hot-fg)}
-    .stamp{
-      font-size:10.5px;line-height:1;color:var(--muted);opacity:0.86;text-align:right;white-space:nowrap;
-      overflow:hidden;text-overflow:ellipsis;
-    }
-    .stamp[data-alt]{
-      display:grid;grid-template-columns:minmax(0,1fr);align-items:center;justify-items:end;
-      opacity:1;min-width:0;
-    }
-    .stamp[data-alt] .stamp-main{
-      grid-area:1/1;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-      opacity:0.86;transition:opacity 130ms cubic-bezier(0.22,1,0.36,1);
-    }
-    .stamp.near-reset[data-alt] .stamp-main{opacity:1}
-    .stamp[data-alt]::after{
-      content:attr(data-alt);
-      grid-area:1/1;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-      color:var(--sub);font-weight:500;opacity:0;pointer-events:none;
-      transition:opacity 130ms cubic-bezier(0.22,1,0.36,1);
-    }
-    .line:is(:hover,:focus-within) .stamp[data-alt] .stamp-main{opacity:0}
-    .line:is(:hover,:focus-within) .stamp[data-alt]::after{opacity:0.96}
-
-    .empty-state{
-      display:flex;flex-direction:column;align-items:center;gap:8px;
-      margin:4px 0;padding:12px 6px;text-align:center;font-size:11.5px;color:var(--muted);
-    }
-    .restore-btn{
-      height:24px;padding:0 10px;border-radius:6px;font-size:11px;font-weight:600;
-      color:var(--fg);background:var(--usage-bg);border:1px solid var(--bar-edge);
-      transition:background 120ms ease;
-    }
-    .restore-btn:hover{background:var(--usage-hover)}
-    .empty-msg{margin:4px 0;padding:8px 4px;text-align:center;font-size:11.5px;color:var(--muted)}
-
-    .icon-act{
-      display:inline-flex;align-items:center;justify-content:center;
-      width:20px;height:20px;border-radius:5px;color:var(--sub);background:transparent;flex:none;
-      transition:background 120ms cubic-bezier(0.22,1,0.36,1),color 120ms cubic-bezier(0.22,1,0.36,1);
-    }
-    .icon-act:hover{background:var(--btn-hover);color:var(--fg)}
-    .seg{display:inline-flex;align-items:center;gap:1px;padding:2px;border-radius:7px;background:var(--seg-bg);flex:none}
-    .seg button{
-      height:18px;padding:0 7px;border-radius:5px;font-size:10.5px;font-weight:600;line-height:1;
-      color:var(--sub);white-space:nowrap;
-      transition:background 120ms cubic-bezier(0.22,1,0.36,1),color 120ms cubic-bezier(0.22,1,0.36,1),box-shadow 120ms cubic-bezier(0.22,1,0.36,1);
-    }
-    .seg button:hover{color:var(--fg)}
-    .seg button[aria-pressed=true]{background:var(--seg-on);color:var(--fg);box-shadow:0 0 0 1px var(--seg-edge)}
-    .note{font-size:11px;color:var(--sub);line-height:1.5;padding:5px 6px;overflow-wrap:anywhere}
-    .note.health-err{
-      display:block;width:100%;text-align:left;border-radius:6px;
-      color:var(--warn-fg);transition:background 120ms ease;
-    }
-    .note.health-err:hover{background:var(--item-hover)}
-    .note.health-err[hidden]{display:none}
-    .note.urgent{
-      display:flex;align-items:center;gap:6px;margin:2px 6px 6px;padding:5px 8px;border-radius:7px;
-      font-size:10.5px;font-weight:500;line-height:1.35;color:var(--hot-fg);
-      background:color-mix(in srgb,var(--tone-hot-solid) 8%,transparent);
-      border:1px solid color-mix(in srgb,var(--tone-hot-solid) 18%,transparent);
-      border-left:2px solid var(--tone-hot-solid);
-    }
-    .urgent-icon{flex:none;opacity:0.9}
-    .urgent-text{min-width:0;overflow-wrap:anywhere}
-    .trend-head{display:flex;align-items:center;gap:6px;padding:0 2px 4px}
-    .trend-head .seg{flex:none}
-    .trend-caption{
-      margin-left:auto;height:20px;padding:0 6px;border-radius:5px;
-      font-size:10.5px;font-weight:500;color:var(--muted);line-height:1;
-      display:inline-flex;align-items:center;flex:none;white-space:nowrap;
-      transition:background 120ms cubic-bezier(0.22,1,0.36,1),color 120ms ease;
-    }
-    .trend-caption:hover{background:var(--btn-hover);color:var(--fg)}
-    .trend-caption:disabled:hover{background:transparent;color:var(--muted)}
-    .plot{display:block;width:100%;height:40px;color:var(--fg);margin-top:4px;cursor:crosshair;touch-action:none}
-    .scrub-line,.scrub-dot{pointer-events:none}
-    .series{margin:3px 2px 5px;padding:6px 8px 5px;border-radius:8px;background:var(--bar-bg);border:1px solid var(--edge-soft)}
-    .series-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
-    .series strong{font-size:11.5px;font-weight:600;display:inline-flex;align-items:center;gap:5px;min-width:0}
-    .series small{color:var(--muted);font-size:10px;white-space:nowrap;flex:none}
-    .series .note{padding:0;margin-top:3px;font-size:10px;color:var(--muted)}
-    .advice{
-      display:flex;align-items:flex-start;gap:8px;margin:2px 2px 6px;padding:7px 9px;
-      border-radius:8px;background:var(--bar-bg);border:1px solid var(--edge-soft);
-    }
-    .advice.warn{border-color:color-mix(in srgb,var(--tone-warn-solid) 30%,transparent)}
-    .advice.hot{border-color:color-mix(in srgb,var(--tone-hot-solid) 32%,transparent)}
-    .advice-icon{
-      width:22px;height:22px;border-radius:50%;display:grid;place-items:center;flex:none;
-      background:var(--usage-bg);color:var(--sub);
-    }
-    .advice.warn .advice-icon{color:var(--warn-fg)}
-    .advice.hot .advice-icon{color:var(--hot-fg)}
-    .advice-body{min-width:0;flex:1}
-    .advice-title{font-size:12px;font-weight:700;line-height:1.35;color:var(--fg)}
-    .advice-text{font-size:11px;line-height:1.5;color:var(--sub);margin-top:2px;overflow-wrap:anywhere}
-    .advice .note{padding:0;margin-top:3px;font-size:10px;color:var(--muted);line-height:1.45}
-    .stamp.near-reset{color:var(--dsh-icon);font-weight:600;opacity:1}
-    .stamp.resetting{color:var(--muted);opacity:0.78}
-    .stamp.stamp-btn{
-      display:inline-flex;align-items:center;justify-content:flex-end;
-      padding:1px 4px;margin-right:-4px;border-radius:4px;
-      font-size:inherit;line-height:1.2;color:var(--sub);opacity:0.92;
-      transition:background 120ms ease,color 120ms ease;
-    }
-    .stamp.stamp-btn:hover{background:var(--btn-hover);color:var(--fg)}
-    .stamp.stamp-btn:disabled{opacity:0.55;cursor:default}
-    .stamp.stamp-btn:disabled:hover{background:transparent;color:var(--sub)}
-    .val{cursor:pointer;border-radius:4px}
-    .val:disabled{opacity:1;cursor:default}
-    .val:hover{background:var(--btn-hover)}
-    .val:disabled:hover{background:transparent}
-    .bar .item-top{white-space:nowrap}
-    .line{min-height:21px;height:auto}
-    .group-head{height:auto;min-height:21px;flex-wrap:nowrap}
-    .group-name,.plan{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .item .name{height:auto;min-height:15px;white-space:normal;overflow-wrap:anywhere}
-    .shell.remaining .pct.wide{font-size:10px}
-
-    @container (max-width: 242px){
-      .bar-head{padding:0 6px 0 4px}
-      section.group{padding:4px 6px}
-      .groups{grid-template-columns:56px minmax(0,1fr) 34px 64px;column-gap:5px}
-      .bar-items{gap:1px;padding:3px 2px}
-      .item{padding-inline:0}
-      .item-top{gap:2px}
-      .pct.wide{font-size:10px}
-      .pct{font-size:11px}
-      .name{font-size:10px}
-      .val{font-size:11px}
-      .stamp{font-size:10px}
-      .seg button{padding:0 5px;font-size:10px}
-    }
-    @media (prefers-reduced-motion: reduce){
-      *,*::before,*::after{animation:none!important;transition:none!important}
-    }
-  `)
-
+    return { num: s, unit: "" }
+  }
+  const root = host.shadowRoot || host.attachShadow({mode:"open"})
+  root.replaceChildren()
+  const persist = opts.persist !== false
+  const store = {
+    get(k) {
+      if (!persist) return null
+      try { return win.localStorage.getItem(k) } catch { return null }
+    },
+    set(k, v) {
+      if (!persist) return
+      try { win.localStorage.setItem(k, v) } catch {}
+    },
+  }
+  const agUid = "jadeAg" + (jadeMount._seq = (jadeMount._seq || 0) + 1)
+  const { node, svgEl, svgPaths, jadeIcon, nextId } = jadeCreateIconHelpers(doc, agUid)
+  node(root, "style", "", JADE_PANEL_CSS)
   const shell = node(root, "div", "shell")
   const bar = node(shell, "div", "bar")
   bar.setAttribute("role", "region")
@@ -1166,6 +1206,8 @@ function jadeMount(host, refresh, usage, opts={}) {
   const ROLLOVER_AUTO_MAX_MS = 1800000
   const autoRefreshedResets = new Set()
   let autoRefreshTimer = null
+  let syncedFlashUntil = 0
+  let syncedFlashTimer = null
   const expandedAux = new Set()
   const expandedCarriers = new Set()
   const histKey = "jade.history.v1."+(opts.scope||"local")
@@ -1319,524 +1361,6 @@ function jadeMount(host, refresh, usage, opts={}) {
     return m ? m[1] : null
   }
   const isPoolRow = r => r.items.length === 1 && !!balanceAmount(r.items[0])
-  function fmtUsd(v) {
-    const n = Number(v || 0)
-    if (!Number.isFinite(n) || n <= 0) return "$0.00"
-    if (n < 0.01) return "<$0.01"
-    if (n >= 100) return "$" + n.toFixed(0)
-    return "$" + n.toFixed(2)
-  }
-  function fmtTok(v) {
-    const n = Number(v || 0)
-    if (!Number.isFinite(n) || n <= 0) return "0"
-    if (n >= 1e9) return (n / 1e9).toFixed(2) + "B"
-    if (n >= 1e6) return (n / 1e6).toFixed(1) + "M"
-    if (n >= 1e3) return (n / 1e3).toFixed(1) + "K"
-    return String(Math.round(n))
-  }
-  function bucketTokens(b) {
-    return (Number(b.uncachedInput) || 0) + (Number(b.cacheRead) || 0) + (Number(b.cacheWrite) || 0) + (Number(b.output) || 0) + (Number(b.reasoning) || 0)
-  }
-  function renderActivityFallback(rangeKey) {
-    const entry = usageData && usageData[rangeKey]
-    const sum = entry && entry.status === "ready" ? entry.summary : null
-    const buckets = (sum && Array.isArray(sum.buckets)) ? sum.buckets : []
-    if (!buckets.length) return false
-    const bySlot = new Map()
-    for (const b of buckets) {
-      const k = rangeKey === "24h" ? (b.hourStart || b.day) : b.day
-      if (!k) continue
-      const prev = bySlot.get(k) || { tok: 0, cost: 0 }
-      prev.tok += bucketTokens(b)
-      prev.cost += Number(b.costUsd) || 0
-      bySlot.set(k, prev)
-    }
-    const pts = [...bySlot.entries()].sort(([a], [b]) => a.localeCompare(b))
-    if (!pts.length) return false
-    const div = node(body, "div", "series")
-    const head = node(div, "div", "series-head")
-    const strong = node(head, "strong", "")
-    svgPaths(strong, "", ["M4 17l5-5 3 3 7-8", "M16 7h4v4"], 12, 1.8)
-    node(strong, "span", "", tr("T3 本地用量活动", "T3 Local Activity"))
-    const totalCost = pts.reduce((s, [, v]) => s + v.cost, 0)
-    const totalTok = pts.reduce((s, [, v]) => s + v.tok, 0)
-    node(head, "small", "", fmtTok(totalTok) + " tok")
-    const maxV = Math.max(...pts.map(([, v]) => totalCost > 0 ? v.cost : v.tok), 1)
-    const svg = svgEl("svg", {class:"plot", viewBox:"0 0 240 40", preserveAspectRatio:"none", role:"img", "aria-label":tr("T3 本地用量活动趋势","T3 local activity trend")})
-    div.append(svg)
-    const color = "var(--line-dsh)"
-    for (const y of [4, 20, 36]) svg.append(svgEl("path", {d:"M0 "+y+"H240", stroke:"var(--edge-soft)", "stroke-width":1}))
-    const defs = svgEl("defs")
-    const gid = "jadeAct"+agUid+"_"+(++iconCounter)
-    const grad = svgEl("linearGradient", {id:gid, x1:"0", y1:"0", x2:"0", y2:"1"})
-    grad.append(svgEl("stop", {offset:"0%", "stop-color":color, "stop-opacity":"0.22"}))
-    grad.append(svgEl("stop", {offset:"100%", "stop-color":color, "stop-opacity":"0"}))
-    defs.append(grad); svg.append(defs)
-    const coords = pts.map(([k, v], i) => {
-      const x = pts.length === 1 ? 120 : 4 + (232 * i) / (pts.length - 1)
-      const val = totalCost > 0 ? v.cost : v.tok
-      const y = 36 - (val / maxV) * 32
-      return [x, y, k, v]
-    })
-    if (coords.length > 1) {
-      const line = coords.map(([x, y], i) => (i ? "L" : "M") + x.toFixed(1) + " " + y.toFixed(1)).join(" ")
-      const area = line + " L" + coords.at(-1)[0].toFixed(1) + " 36 L" + coords[0][0].toFixed(1) + " 36 Z"
-      svg.append(svgEl("path", {d:area, fill:`url(#${gid})`, stroke:"none"}))
-      svg.append(svgEl("path", {d:line, stroke:color, "stroke-width":1.65, fill:"none", "stroke-linejoin":"round", "stroke-linecap":"round"}))
-    }
-    node(div, "div", "note", tr("额度样本不足 2 个，先展示 " + (rangeKey === "24h" ? "24 小时" : "7 天") + " T3 本地活动" + (totalCost > 0 ? "（" + fmtUsd(totalCost) + "）" : ""), "Fewer than 2 quota samples; showing " + rangeKey + " T3 local activity" + (totalCost > 0 ? " (" + fmtUsd(totalCost) + ")" : "")))
-    return true
-  }
-  function jadePeriodMins(w){
-    if(Number.isFinite(w?.windowDurationMins)&&w.windowDurationMins>0)return w.windowDurationMins
-    const lbl=String(w?.label||"")
-    const wid=String(w?.wid||"").toLowerCase()
-    const kind=String(w?.kind||"").toLowerCase()
-    if(lbl==="5 小时"||lbl==="CG 5h"||kind==="session"||/(^|[:_-])(5h|five_hour|rolling)($|[:_-])/.test(wid))return 300
-    if(lbl==="每日"||kind==="daily"||wid.includes("daily"))return 1440
-    if(lbl==="每周"||lbl==="CG 每周"||kind==="weekly"||wid.includes("weekly")||wid.includes("seven_day"))return 10080
-    if(lbl==="每月"||kind==="monthly"||wid.includes("monthly"))return 43200
-    return null
-  }
-  function normWinKey(w){
-    const s=String(w?.wid||w?.label||"").toLowerCase()
-    if(s.includes("3p-5h")||s.includes("3p_5h")||w?.label==="CG 5h")return "3p-5h"
-    if(s.includes("3p-weekly")||s.includes("3p_weekly")||w?.label==="CG 每周")return "3p-weekly"
-    if(s==="primary"||s.includes("weekly")||s.includes("seven_day")||w?.label==="每周")return "weekly"
-    if(s.includes("5h")||s.includes("five_hour")||s.includes("rolling")||s==="session"||w?.label==="5 小时")return "5h"
-    if(s.includes("monthly")||w?.label==="每月")return "monthly"
-    if(s.includes("daily")||w?.label==="每日")return "daily"
-    return s
-  }
-  function fmtHoursCompact(h){
-    if(!Number.isFinite(h)||h<=0)return ""
-    if(h<1)return Math.max(1,Math.round(h*60))+"分"
-    if(h>=48)return (h/24).toFixed(1)+"天"
-    return h.toFixed(1)+"h"
-  }
-  function fmtSimpleNum(v){
-    const n=Number(v)
-    if(!Number.isFinite(n))return "0"
-    if(Math.abs(n-Math.round(n))<0.05)return String(Math.round(n))
-    return n.toFixed(1)
-  }
-  function fmtCommaNum(v){
-    const s=fmtSimpleNum(v)
-    const [ip,fp]=s.split(".")
-    const c=ip.replace(/\B(?=(\d{3})+(?!\d))/g,",")
-    return fp?c+"."+fp:c
-  }
-  function matchRelaySlug(r){
-    const stats=extraData?.history?.relayStats
-    if(!stats||typeof stats!=="object")return null
-    const keys=Object.keys(stats)
-    if(!keys.length)return null
-    const norm=s=>String(s||"").toLowerCase().replace(/[^a-z0-9]/g,"").replace(/local$/,"")
-    const candidates=[r.key,r.plan,r.name].map(x=>String(x||"").replace(/^dsh:/i,"").replace(/^workbuddy:/i,""))
-    for(const k of keys){
-      const nk=norm(k)
-      if(!nk)continue
-      if(candidates.some(c=>{const nc=norm(c);return nc&&(nc===nk||nc.includes(nk)||nk.includes(nc))}))return k
-    }
-    return null
-  }
-  function computePace(w, rowKey){
-    const now=Date.now()
-    let elapsedPct=null
-    if(Number.isFinite(w.timeLeftPercent)){
-      elapsedPct=Math.max(0,Math.min(100,100-w.timeLeftPercent))
-    }else if(Number.isFinite(w.reset)){
-      const mins=jadePeriodMins(w)
-      if(mins){
-        const frac=1-(w.reset-now)/(mins*60000)
-        elapsedPct=Math.max(0,Math.min(100,frac*100))
-      }
-    }
-    let status=w.pace
-    if(!status && elapsedPct!=null && w.value>0){
-      const diff=w.value-elapsedPct
-      status=diff>12?"ahead":diff<-12?"under":"on"
-    }
-    let etaText="", canLast=false, etaHours=null
-    const pMins = jadePeriodMins(w) || 0
-    const isLongCycle = pMins >= 10080 || w.kind === "weekly" || w.kind === "monthly"
-    const etaMinUsed = isLongCycle ? 50 : 45
-    if(w.value >= etaMinUsed && (status==="ahead"||w.value>=70) && w.value<100 && Number.isFinite(w.reset) && w.reset>now){
-      const rp=extraData?.history?.recentPoints
-      const pKey=rowKey==="dsh-go"?"dsh:opencode":rowKey
-      const wKey=normWinKey(w)
-      const list=(rp&&(rp[pKey]?.[wKey]||(rowKey==="dsh:opencode"?rp["dsh-go"]?.[wKey]:null)))||[]
-      const recent=list.filter(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])&&p[0]<=now+60000&&now-p[0]<=7200000)
-      if(recent.length>=2){
-        const newest=recent.at(-1)
-        let oldest=null
-        for(const p of recent){
-          const dt=newest[0]-p[0]
-          if(dt>=900000 && dt<=7200000 && newest[1]>p[1]){
-            // ensure no cycle reset dip inside slice
-            const idx=recent.indexOf(p)
-            const dropped=recent.slice(idx).some((pt,i,arr)=>i>0&&pt[1]<arr[i-1][1]-2)
-            if(!dropped){oldest=p;break}
-          }
-        }
-        if(oldest){
-          const dtHr=(newest[0]-oldest[0])/3600000
-          const rate=(newest[1]-oldest[1])/dtHr
-          if(rate>0.01){
-            const hoursToFull=(100-w.value)/rate
-            const hoursToReset=(w.reset-now)/3600000
-            etaHours=hoursToFull
-            if(hoursToFull<hoursToReset){
-              etaText=tr("约"+fmtHoursCompact(hoursToFull)+"耗尽","~"+fmtHoursCompact(hoursToFull)+" left")
-            }else{
-              canLast=true
-            }
-          }
-        }
-      }
-    }
-    return {elapsedPct,status,etaText,canLast,etaHours}
-  }
-  function mergedHistorySamples(startMs){
-    const byBucket=new Map()
-    const local=readSamples().filter(p=>p[0]>=startMs)
-    for(const [t,vals] of local){
-      const b=Math.floor(t/300000)
-      byBucket.set(b,{t,vals,src:"local"})
-    }
-    const bg=Array.isArray(extraData?.history?.samples)?extraData.history.samples:[]
-    let bgCount=0
-    for(const entry of bg){
-      if(!Array.isArray(entry)||!Number.isFinite(entry[0])||!Array.isArray(entry[1]))continue
-      if(entry[0]<startMs)continue
-      bgCount++
-      const b=Math.floor(entry[0]/300000)
-      byBucket.set(b,{t:entry[0],vals:entry[1],src:"bg"})
-    }
-    const sorted=[...byBucket.values()].sort((a,b)=>a.t-b.t).map(x=>[x.t,x.vals])
-    return {samples:sorted,hasBg:bgCount>0}
-  }
-  function adviceData(){
-    const vRows=visibleRows()
-    const allFresh=vRows.filter(r=>r.items.length&&!stale(r))
-    const pctFresh=allFresh.filter(r=>!isPoolRow(r))
-    if(!allFresh.length)return {tone:"",title:tr("暂无新鲜数据","No fresh data"),text:tr("数据缺失、过期或正在刷新，请稍后再查看调度建议。","Data is missing, stale, or refreshing. Check back shortly.")}
-    if(!pctFresh.length){
-      const first=allFresh.sort((a,b)=>a.value-b.value)[0]
-      const slug=matchRelaySlug(first)
-      const st=slug&&extraData?.history?.relayStats?.[slug]
-      const burnInfo=st&&st.avgDailyBurn>0?tr("（日均 -"+fmtSimpleNum(st.avgDailyBurn)+"）"," (avg -"+fmtSimpleNum(st.avgDailyBurn)+"/d)"):""
-      return {tone:"",title:tr("积分池可用","Credits available"),text:first.name+(first.plan?" "+stripOfficial(trPlan(first.plan)):"")+tr(" 当前可用余额 "," balance ")+balanceAmount(first.items[0])+burnInfo+"。"}
-    }
-    // Dual-pool awareness for Antigravity (primary Gemini vs auxiliary Claude / GPT)
-    let dualPoolHint=""
-    const dualPoolMap = new Map()
-    const effectiveVal = r => {
-      const primItems = jadePrimaryItems(r).filter(it => !jadeIsBalanceItem(it))
-      if (jadeBrandKind(r.key, r.driver, r.name) === "antigravity" && Array.isArray(r.channels) && r.channels.length > 1) {
-        const primCh = r.channels.find(ch => !ch.auxiliary) || r.channels[0]
-        const auxCh = r.channels.find(ch => ch.auxiliary)
-        if (primCh && auxCh && primCh.items.length && auxCh.items.length) {
-          const primPeak = Math.max(...primCh.items.map(it => it.value))
-          const auxPeak = Math.max(...auxCh.items.map(it => it.value))
-          const primaryPool = { name: primCh.name, peak: primPeak, items: primCh.items }
-          const auxPool = { name: auxCh.name, peak: auxPeak, items: auxCh.items }
-          dualPoolMap.set(r.key, { primaryPool, auxPool })
-          if (primPeak >= 80 && auxPeak <= 25 && !dualPoolHint) {
-            dualPoolHint = remaining
-              ? tr(
-                  r.name + " 的 " + auxPool.name + " 附带池还剩 " + pct(100 - auxPeak) + "，可按需切换。",
-                  " " + r.name + "'s " + auxPool.name + " extra pool has " + pct(100 - auxPeak) + " left."
-                )
-              : tr(
-                  r.name + " 的 " + auxPool.name + " 附带池仅用 " + pct(auxPeak) + "，可按需切换。",
-                  " " + r.name + "'s " + auxPool.name + " extra pool is only " + pct(auxPeak) + " used."
-                )
-          }
-          return primPeak
-        }
-      }
-      if (!primItems.length) return r.value
-      return Math.max(...primItems.map(it => it.value))
-    }
-    const now=Date.now()
-    const resetCandidates=[]
-    for(const r of pctFresh){
-      if(effectiveVal(r)>=90)continue
-      for(const w of jadePrimaryItems(r)){
-        if(jadeIsBalanceItem(w)||!Number.isFinite(w.reset)||w.reset<=now)continue
-        const remMs=w.reset-now
-        const remPct=100-w.value
-        if(remMs<=3600000 && remPct>=25){
-          resetCandidates.push({r,w,remMs,remPct})
-        }
-      }
-    }
-    if(resetCandidates.length){
-      resetCandidates.sort((a,b)=>b.remPct-a.remPct||a.remMs-b.remMs)
-      const pick=resetCandidates[0]
-      const wLbl = trPeriod(pick.w.label)
-      return {
-        tone:"",
-        title:tr("优先用完即将重置的 "+pick.r.name, "Use expiring "+pick.r.name),
-        text:tr(
-          pick.w.fullLabel+" 还剩 "+pct(pick.remPct)+"，"+countdown(pick.w.reset)+"，建议优先消耗避免浪费。",
-          wLbl+" has "+pct(pick.remPct)+" left · "+countdown(pick.w.reset)+"."
-        )+dualPoolHint,
-      }
-    }
-    const scored=pctFresh.map(r=>{
-      const eff=effectiveVal(r)
-      const hasAhead=jadePrimaryItems(r).some(w=>!jadeIsBalanceItem(w)&&computePace(w,r.key).status==="ahead")
-      return {r,eff,hasAhead,score:eff+(hasAhead?10:0)}
-    }).sort((a,b)=>a.score-b.score||a.eff-b.eff)
-    const first=scored[0].r,last=pctFresh.slice().sort((a,b)=>b.value-a.value)[0]
-    if(scored.every(x=>x.eff>=90))return {tone:"hot",title:tr("建议等待重置","Wait for reset"),text:tr("可用来源均已接近上限，暂时没有更宽裕的选择。","All active sources are near limit.")}
-    const dual = dualPoolMap.get(first.key)
-    if (dual && dual.primaryPool.peak >= 65 && dual.auxPool.peak <= 25 && first.key === last.key) {
-      const paceTag = scored[0].hasAhead ? tr("（偏快）"," (fast)") : ""
-      return {
-        tone: "warn",
-        title: tr("切换 ","Switch ") + first.name + " · " + dual.auxPool.name,
-        text: remaining
-          ? tr(
-              first.name + " 的 " + dual.primaryPool.name + " 主池仅剩 " + pct(100 - dual.primaryPool.peak) + paceTag + "，但 " + dual.auxPool.name + " 附带池还剩 " + pct(100 - dual.auxPool.peak) + "，可直接切换。",
-              first.name + "'s " + dual.primaryPool.name + " primary pool has " + pct(100 - dual.primaryPool.peak) + paceTag + " left, while " + dual.auxPool.name + " extra pool has " + pct(100 - dual.auxPool.peak) + " left."
-            )
-          : tr(
-              first.name + " 的 " + dual.primaryPool.name + " 主池已用 " + pct(dual.primaryPool.peak) + paceTag + "，但 " + dual.auxPool.name + " 附带池仅用 " + pct(dual.auxPool.peak) + "，可直接切换。",
-              first.name + "'s " + dual.primaryPool.name + " primary pool is at " + pct(dual.primaryPool.peak) + paceTag + " used, while " + dual.auxPool.name + " extra pool is only " + pct(dual.auxPool.peak) + " used."
-            ),
-      }
-    }
-    const firstPctItems=dual ? dual.primaryPool.items : jadePrimaryItems(first).filter(it=>!jadeIsBalanceItem(it))
-    const w=firstPctItems.find(x=>x.value===scored[0].eff)||peak(first)
-    const winLabel = w ? ((dual ? dual.primaryPool.name + " " : "") + trPeriod(w.label)) : ""
-    const detail=w
-      ? (remaining
-          ? tr("（"+winLabel+"剩 "+pct(100-w.value)+"）"," ("+winLabel+" "+pct(100-w.value)+" left)")
-          : tr("（"+winLabel+"已用 "+pct(w.value)+"）"," ("+winLabel+" "+pct(w.value)+" used)"))
-      : ""
-    const paceTag=scored[0].hasAhead?tr("（当前增速偏快）"," (fast pace)"):""
-    const hintTail = dual && dual.primaryPool.peak >= 65 && dual.auxPool.peak <= 25 ? "" : dualPoolHint
-    const text=tr("优先考虑 "+first.name+detail+paceTag+"。","Best headroom: "+first.name+detail+paceTag+".")+hintTail
-    if(last.value>=70){
-      const prefix = remaining
-        ? tr(last.name+" 仅剩 "+pct(100-last.value)+"。",last.name+" only "+pct(100-last.value)+" left. ")
-        : tr(last.name+" 峰值已用 "+pct(last.value)+"。",last.name+" peak "+pct(last.value)+" used. ")
-      return {tone:"warn",title:tr("优先使用 ","Prefer ")+first.name,text:prefix+text}
-    }
-    return {tone:"",title:tr("优先使用 ","Prefer ")+first.name,text}
-  }
-  function advice(){
-    const a=adviceData()
-    const box=node(body,"div","advice"+(a.tone?" "+a.tone:""))
-    const ic=node(box,"span","advice-icon")
-    svgPaths(ic,"",["M12 3v2","M5.6 5.6 7 7","M18.4 5.6 17 7","M9 14a4 4 0 1 1 6 0c-.7.8-1 1.4-1 2H10c0-.6-.3-1.2-1-2Z","M10 19h4"],13,1.7)
-    const content=node(box,"div","advice-body")
-    node(content,"div","advice-title",a.title)
-    node(content,"div","advice-text note",a.text)
-  }
-  function trends(){
-    const vRows=visibleRows()
-    const head=node(body,"div","trend-head")
-    const controls=node(head,"div","seg ranges")
-    controls.setAttribute("role","group")
-    controls.setAttribute("aria-label",tr("趋势时间范围","Trend window"))
-    for(const [n,label] of [[24,tr("24 小时","24h")],[168,tr("7 天","7d")]]){
-      const btn=node(controls,"button","",label)
-      btn.type="button"
-      btn.setAttribute("aria-pressed",String(hours===n))
-      btn.onclick=()=>{hours=n;details()}
-    }
-    const start=Date.now()-hours*3600000
-    const merged=mergedHistorySamples(start)
-    const samples=merged.samples
-    const modeTag = remaining ? tr("剩余","Left") : tr("已用","Used")
-    const captionNode=node(head,"button","trend-caption",modeTag)
-    captionNode.type="button"
-    captionNode.title=tr("点击切换剩余 / 已用","Click to toggle left / used")
-    captionNode.onclick=()=>flip()
-    const hasChart=vRows.some(r=>{
-      let c=0
-      const keys=(r.key==="dsh"||r.key==="dsh-go"||r.key==="dsh:opencode")?["dsh","dsh:opencode","dsh-go"]:[r.key]
-      for(const [,vals] of samples){if(vals.some(x=>keys.includes(x?.[0])&&Number.isFinite(x[1])))c++}
-      return c>=2
-    })
-    const normSlug = s => String(s || "").toLowerCase().replace(/^dsh:/, "").replace(/[^a-z0-9\u4e00-\u9fff]/g, "").replace(/local$/, "")
-    const relayBals=extraData?.history?.relayBalances||{}
-    const visibleChSlugs = new Set()
-    const chBySlug = new Map()
-    for (const r of vRows) {
-      for (const ch of (r.channels || [])) {
-        chBySlug.set(normSlug(ch.id), ch)
-        chBySlug.set(normSlug(ch.name), ch)
-        visibleChSlugs.add(normSlug(ch.id))
-        visibleChSlugs.add(normSlug(ch.name))
-      }
-    }
-    const allKnownChSlugs = new Set()
-    for (const r of rows) {
-      for (const ch of (r.channels || [])) {
-        allKnownChSlugs.add(normSlug(ch.id))
-        allKnownChSlugs.add(normSlug(ch.name))
-      }
-    }
-    const relayEntries = Object.entries(relayBals).filter(([slug, arr]) => {
-      if (!Array.isArray(arr) || arr.filter(p=>Array.isArray(p)&&p[0]>=start&&Number.isFinite(p[1])).length < 2) return false
-      const nsSlug = normSlug(slug)
-      if (allKnownChSlugs.has(nsSlug)) return visibleChSlugs.has(nsSlug)
-      return true
-    })
-    if(!hasChart && !relayEntries.length && renderActivityFallback(hours===24?"24h":"7d")){
-      captionNode.textContent=tr("本地活动","Activity")
-      captionNode.disabled=true
-      captionNode.onclick=null
-      return
-    }
-    function attachPlotScrub(svg, readBadge, defaultText, pts, color) {
-      if (!svg || !readBadge || !pts.length) return
-      const sLine = svgEl("line", { class:"scrub-line", x1:0, y1:4, x2:0, y2:36, stroke:color, "stroke-width":1, "stroke-opacity":"0.55", "stroke-dasharray":"2 2", visibility:"hidden" })
-      const sDot = svgEl("circle", { class:"scrub-dot", cx:0, cy:0, r:2.8, fill:color, stroke:"var(--pop-bg)", "stroke-width":"1.4", visibility:"hidden" })
-      svg.append(sLine, sDot)
-      svg.addEventListener("pointermove", (ev) => {
-        const rect = svg.getBoundingClientRect()
-        if (!rect.width) return
-        const vx = ((ev.clientX - rect.left) / rect.width) * 240
-        let best = pts[0], bestDist = Math.abs(pts[0].x - vx)
-        for (let i = 1; i < pts.length; i++) {
-          const d = Math.abs(pts[i].x - vx)
-          if (d < bestDist) { best = pts[i]; bestDist = d }
-        }
-        sLine.setAttribute("x1", best.x.toFixed(1))
-        sLine.setAttribute("x2", best.x.toFixed(1))
-        sLine.setAttribute("visibility", "visible")
-        sDot.setAttribute("cx", best.x.toFixed(1))
-        sDot.setAttribute("cy", best.y.toFixed(1))
-        sDot.setAttribute("visibility", "visible")
-        readBadge.textContent = best.label
-      })
-      svg.addEventListener("pointerleave", () => {
-        sLine.setAttribute("visibility", "hidden")
-        sDot.setAttribute("visibility", "hidden")
-        readBadge.textContent = defaultText
-      })
-    }
-    for(const r of vRows){
-      if(isPoolRow(r))continue
-      const keys=(r.key==="dsh"||r.key==="dsh-go"||r.key==="dsh:opencode")?["dsh","dsh:opencode","dsh-go"]:[r.key]
-      const points=[]
-      for(const [t,vals] of samples){
-        const point=vals.find(x=>keys.includes(x?.[0]))
-        if(point&&Number.isFinite(point[1]))points.push([t,point[1]])
-      }
-      const div=node(body,"div","series")
-      const title=node(div,"div","series-head")
-      const name=node(title,"strong","")
-      jadeIcon(name,r.key,r.name,r.driver,13)
-      const trendTitle = r.key === "dsh" ? "DSH · OpenCode Go" : r.name
-      node(name,"span","",trendTitle)
-      const readBadge = node(title,"small","","")
-      if(points.length<2){
-        node(div,"div","note",points.length?tr("等待更多采样","Waiting for samples"):tr("暂无采样","No samples yet"))
-        continue
-      }
-      const svg=svgEl("svg",{class:"plot",viewBox:"0 0 240 40",preserveAspectRatio:"none",role:"img","aria-label":r.name+" "+modeTag+" "+tr("趋势","trend")})
-      div.append(svg)
-      const color=lineColor(r)
-      for(const y of [4,20,36])svg.append(svgEl("path",{d:"M0 "+y+"H240",stroke:"var(--edge-soft)","stroke-width":1}))
-      const defs=svgEl("defs")
-      const gid="jadeT"+agUid+"_"+(++iconCounter)
-      const grad=svgEl("linearGradient",{id:gid,x1:"0",y1:"0",x2:"0",y2:"1"})
-      grad.append(svgEl("stop",{offset:"0%","stop-color":color,"stop-opacity":"0.18"}))
-      grad.append(svgEl("stop",{offset:"100%","stop-color":color,"stop-opacity":"0"}))
-      defs.append(grad); svg.append(defs)
-      let prev,run=[],runs=[],dots=[],resetTicks=[]
-      for(const [t,p] of points){
-        const pv = remaining ? Math.max(0, 100 - p) : p
-        const x=2+236*(t-start)/(hours*3600000),y=36-pv*.32
-        const timeGap = prev && t - prev.t >= 21600000
-        const resetDrop = prev && p < prev.p - 15
-        if(prev && !timeGap && !resetDrop && run.length)run.push([x,y])
-        else{
-          if(resetDrop && prev)resetTicks.push((prev.x + x) / 2)
-          if(run.length>1)runs.push(run)
-          run=[[x,y]]
-        }
-        dots.push([x,y,t,pv])
-        prev={t,p,x}
-      }
-      if(run.length>1)runs.push(run)
-      for(const rx of resetTicks){
-        svg.append(svgEl("line",{x1:rx.toFixed(1),y1:4,x2:rx.toFixed(1),y2:36,stroke:"var(--edge-soft)","stroke-width":1,"stroke-dasharray":"2 2"}))
-      }
-      for(const seg of runs){
-        const line=seg.map((q,i)=>(i?"L":"M")+q[0].toFixed(1)+" "+q[1].toFixed(1)).join(" ")
-        const area=line+" L"+seg.at(-1)[0].toFixed(1)+" 36 L"+seg[0][0].toFixed(1)+" 36 Z"
-        svg.append(svgEl("path",{d:area,fill:`url(#${gid})`,stroke:"none"}))
-        svg.append(svgEl("path",{d:line,stroke:color,"stroke-width":1.65,fill:"none","stroke-linejoin":"round","stroke-linecap":"round"}))
-      }
-      const scrubPts = []
-      for(const [x,y,t,pv] of dots){
-        const shortTag = remaining ? tr("剩 ","Left ") : tr("用 ","Used ")
-        scrubPts.push({x,y,label:bjDate(t)+" · "+shortTag+pct(pv)})
-      }
-      const dispVals = points.map(x => remaining ? Math.max(0, 100 - x[1]) : x[1])
-      const latest=dispVals.at(-1)
-      const latestText = pct(latest)
-      const extremeLabel = remaining ? tr("最低 ","Min ") + pct(Math.min(...dispVals)) : tr("峰值 ","Peak ") + pct(Math.max(...dispVals))
-      readBadge.textContent = latestText
-      attachPlotScrub(svg, readBadge, latestText, scrubPts, color)
-      node(div,"div","note",extremeLabel)
-    }
-    for(const [slug,arr] of relayEntries){
-      const pts=arr.filter(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])&&p[0]>=start).sort((a,b)=>a[0]-b[0])
-      if(pts.length<2)continue
-      const matchedCh = chBySlug.get(normSlug(slug))
-      const pretty = matchedCh ? matchedCh.name : slug.replace(/-local$/i,"").replace(/(^|-)([a-z])/g,(_,sep,ch)=> (sep?" ":"")+ch.toUpperCase()).replace(/^Workbuddy$/i,"WorkBuddy")
-      const div=node(body,"div","series")
-      const title=node(div,"div","series-head")
-      const name=node(title,"strong","")
-      const chBrand = matchedCh ? (matchedCh.brand || jadeBrandKind(pretty, pretty, pretty)) : (/workbuddy/i.test(slug) ? "workbuddy" : jadeBrandKind(pretty, pretty, pretty))
-      jadeIcon(name, chBrand, pretty, chBrand, 13)
-      node(name,"span","","DSH · "+pretty)
-      const relayBadge = node(title,"small","","")
-      const vals=pts.map(p=>p[1])
-      const minV=Math.min(...vals), maxV=Math.max(...vals)
-      const pad=Math.max(1,(maxV-minV)*0.15)
-      const lo=Math.max(0,minV-pad), hi=maxV+pad
-      const span=Math.max(1,hi-lo)
-      const svg=svgEl("svg",{class:"plot",viewBox:"0 0 240 40",preserveAspectRatio:"none",role:"img","aria-label":pretty+" 余额走势"})
-      div.append(svg)
-      const color="var(--line-dsh)"
-      for(const y of [4,20,36])svg.append(svgEl("path",{d:"M0 "+y+"H240",stroke:"var(--edge-soft)","stroke-width":1}))
-      const defs=svgEl("defs")
-      const gid="jadeR"+agUid+"_"+(++iconCounter)
-      const grad=svgEl("linearGradient",{id:gid,x1:"0",y1:"0",x2:"0",y2:"1"})
-      grad.append(svgEl("stop",{offset:"0%","stop-color":color,"stop-opacity":"0.20"}))
-      grad.append(svgEl("stop",{offset:"100%","stop-color":color,"stop-opacity":"0"}))
-      defs.append(grad);svg.append(defs)
-      const coords=pts.map(([t,v],i)=>{
-        const x=pts.length===1?120:2+(236*(t-start))/(hours*3600000)
-        const y=36-((v-lo)/span)*30
-        return [x,y,t,v]
-      })
-      const line=coords.map(([x,y],i)=>(i?"L":"M")+x.toFixed(1)+" "+y.toFixed(1)).join(" ")
-      const area=line+" L"+coords.at(-1)[0].toFixed(1)+" 36 L"+coords[0][0].toFixed(1)+" 36 Z"
-      svg.append(svgEl("path",{d:area,fill:`url(#${gid})`,stroke:"none"}))
-      svg.append(svgEl("path",{d:line,stroke:color,"stroke-width":1.65,fill:"none","stroke-linejoin":"round","stroke-linecap":"round"}))
-      const relayScrubPts = []
-      for(const [x,y,t,v] of coords){
-        relayScrubPts.push({x,y,label:bjDate(t)+" · "+fmtSimpleNum(v)})
-      }
-      const latestRelayText = fmtCommaNum(pts.at(-1)[1])
-      relayBadge.textContent = latestRelayText
-      attachPlotScrub(svg, relayBadge, latestRelayText, relayScrubPts, color)
-      const st=extraData?.history?.relayStats?.[slug]
-      const avgNote=st&&st.avgDailyBurn>0?tr(" · 日均 -"," · Avg -")+fmtSimpleNum(st.avgDailyBurn)+tr("","/d"):""
-      node(div,"div","note",fmtCommaNum(pts[0][1])+" → "+fmtCommaNum(pts.at(-1)[1])+avgNote)
-    }
-  }
   let rows = []
   let selected = -1
   const reduced = win.matchMedia("(prefers-reduced-motion: reduce)")
@@ -1903,6 +1427,18 @@ function jadeMount(host, refresh, usage, opts={}) {
   const isZeroPlaceholder = w => !jadeIsDistinctPoolWindow(w) && !balanceAmount(w) && !cappedRatio(w) && w.value === 0 && !Number.isFinite(w.reset)
   const bjDate = t => new Date(t + 28800000).toISOString().slice(5, 16).replace("T", " ").replace("-", "/")
   const bjTime = t => new Date(t + 28800000).toISOString().slice(11, 16)
+  const { fmtSimpleNum, fmtCommaNum, matchRelaySlug, advice, trends } = jadeCreateTrendsModule({
+    tr, trPlan, trPeriod, stripOfficial,
+    node, svgEl, svgPaths, jadeIcon, nextId,
+    body, agUid,
+    getHours: () => hours,
+    setHours: (n) => { hours = n },
+    getRemaining: () => remaining,
+    getUsageData: () => usageData,
+    getExtraData: () => extraData,
+    getRows: () => rows,
+    visibleRows, stale, isPoolRow, balanceAmount, peak, countdown, pct, lineColor, bjDate, flip, details, readSamples,
+  })
   const isNearReset = reset => Number.isFinite(reset) && reset > Date.now() && reset - Date.now() <= 1800000
   function compactReset(reset) {
     if (!Number.isFinite(reset)) return "—"
@@ -2233,6 +1769,15 @@ function jadeMount(host, refresh, usage, opts={}) {
       await refresh()
       health.hidden = true
       lastRefreshErr = ""
+      if (!silent) {
+        syncedFlashUntil = Date.now() + 2200
+        win.clearTimeout(syncedFlashTimer)
+        syncedFlashTimer = win.setTimeout(() => {
+          syncedFlashTimer = null
+          syncedFlashUntil = 0
+          if (open) details()
+        }, 2250)
+      }
     } catch {
       if (!silent) {
         lastRefreshErr = tr("刷新失败，点击重试","Refresh failed, click to retry")
@@ -2389,7 +1934,8 @@ function jadeMount(host, refresh, usage, opts={}) {
         const hoverCd = (!isAux && !isUnusedPool && !isResetting && !isPastDue && !(cap && !Number.isFinite(w.reset))) ? compactCountdown(w.reset) : ""
         let stamp
         if (isPastDue) {
-          stamp = node(line, "button", "stamp stamp-btn due", stampText)
+          const justSynced = Date.now() < syncedFlashUntil
+          stamp = node(line, "button", "stamp stamp-btn due" + (justSynced ? " synced" : ""), justSynced ? tr("已同步", "Synced") : stampText)
           stamp.type = "button"
           stamp.disabled = refreshingNow
           stamp.onclick = () => runRefresh(false)
@@ -2622,6 +2168,8 @@ function jadeMount(host, refresh, usage, opts={}) {
       if (onDocPointerDown) doc.removeEventListener("pointerdown", onDocPointerDown)
       win.clearTimeout(autoRefreshTimer)
       autoRefreshTimer = null
+      win.clearTimeout(syncedFlashTimer)
+      syncedFlashTimer = null
       win.clearInterval(timer)
       root.replaceChildren()
     },
