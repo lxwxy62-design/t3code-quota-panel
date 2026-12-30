@@ -1,4 +1,4 @@
-// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v1.1.1.
+// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v1.2.0.
 // Future migration note: if T3X apiVersion 12+ adds an official thread-details slot or host.agent.refreshLimits(),
 // replace the MutationObserver anchor and loopback-only refresh path with those native APIs.
 // Agent-as-Carrier architecture, single-row header with native popover menu, 2-level carrier/relay visibility filter,
@@ -103,6 +103,8 @@ return (function () {
       if (lowDriver === "junie") return { key: "junie", driver: "junie", name: "Junie", relay: "", carrier: "junie" };
       if (lowDriver === "openrouter") return { key: "openrouter", driver: "openrouter", name: "OpenRouter", relay: "", carrier: "openrouter" };
       if (lowDriver === "siliconflow") return { key: "siliconflow", driver: "siliconflow", name: "SiliconFlow", relay: "", carrier: "siliconflow" };
+      if (lowDriver === "fx") return { key: "fx", driver: "fx", name: "fx", relay: "", carrier: "fx" };
+      if (lowDriver === "balances") return { key: "balances", driver: "balances", name: "余额", relay: "", carrier: "balances" };
     }
 
     const parts = rawName.split(/\s*[·|]\s*/).map((s) => s.trim()).filter(Boolean);
@@ -146,6 +148,12 @@ return (function () {
       return { key: "workbuddy:" + (relay ? relay.toLowerCase() : "default"), driver: "workbuddy", name: "WorkBuddy", relay, carrier: "workbuddy" };
     }
 
+    if (parts.some((p) => /^(余额|balances?)$/i.test(p))) {
+      const rest = parts.filter((p) => !/^(余额|balances?)$/i.test(p)).map(normalizeRelayToken).filter(Boolean);
+      const relay = rest.join(" · ");
+      return { key: "balances:" + (relay ? relay.toLowerCase() : "default"), driver: "balances", name: "余额", relay: relay || "API", carrier: "balances" };
+    }
+
     const first = (parts[0] || rawName || rawId).toLowerCase();
     const standalone = {
       claude: ["claude", "claudeAgent", "Claude"],
@@ -184,6 +192,8 @@ return (function () {
       junie: ["junie", "junie", "Junie"],
       openrouter: ["openrouter", "openrouter", "OpenRouter"],
       siliconflow: ["siliconflow", "siliconflow", "SiliconFlow"],
+      fx: ["fx", "fx", "fx"],
+      balances: ["balances", "balances", "余额"],
     };
     if (Object.prototype.hasOwnProperty.call(standalone, first)) {
       const [key, driver, name] = standalone[first];
@@ -374,6 +384,34 @@ return (function () {
           continue;
         }
 
+        // Balance-group merging: generic API balances/relays gather cleanly under one "余额" carrier card
+        if (identity.driver === "balances") {
+          let balCarrier = carriers.get("balances");
+          if (!balCarrier) {
+            balCarrier = {
+              instanceId: "balances",
+              driver: "balances",
+              enabled: true,
+              displayName: "余额",
+              plan: "",
+              official: false,
+              channels: [],
+              usageLimits: { checkedAt, windows: [] },
+            };
+            carriers.set("balances", balCarrier);
+          }
+          const chName = identity.relay || "API";
+          balCarrier.channels.push({
+            id: instanceKey,
+            brand: brandFromRelayName(chName),
+            name: chName,
+            tag: channelTagFor(chName, group && group.name, extractAccountTag(group)),
+            windows,
+          });
+          balCarrier.usageLimits.windows.push(...windows);
+          continue;
+        }
+
         // HTTP relay explicitly attached to an existing native carrier (e.g. "Claude · OpenRouter")
         if (!hasDriver && identity.relay && carriers.has(identity.carrier)) {
           const hostCarrier = carriers.get(identity.carrier);
@@ -547,16 +585,16 @@ return (function () {
     return val;
   }
   function normalizeSummaryStyle(val) {
-    return val === "bar" ? "bar" : "ring";
+    return val === "ring" ? "ring" : "bar";
   }
   function useSummaryStylePref() {
-    const [val, setVal] = React.useState(() => normalizeSummaryStyle(readRawPref("summaryStyle", "ring")));
+    const [val, setVal] = React.useState(() => normalizeSummaryStyle(readRawPref("summaryStyle", "bar")));
     React.useEffect(() => {
-      setVal(normalizeSummaryStyle(readRawPref("summaryStyle", "ring")));
+      setVal(normalizeSummaryStyle(readRawPref("summaryStyle", "bar")));
       if (host.storage && typeof host.storage.subscribe === "function") {
         try {
           return host.storage.subscribe("summaryStyle", () => {
-            setVal(normalizeSummaryStyle(readRawPref("summaryStyle", "ring")));
+            setVal(normalizeSummaryStyle(readRawPref("summaryStyle", "bar")));
           });
         } catch {}
       }
@@ -625,11 +663,12 @@ return (function () {
     const carriers = {};
     let bestAlternative = null;
     for (const p of Array.isArray(providers) ? providers : []) {
+      if (p && p.driver === "balances") continue;
       const wins = (p && p.usageLimits && Array.isArray(p.usageLimits.windows) ? p.usageLimits.windows : []).filter((w) => {
         if (!w || !Number.isFinite(w.usedPercent)) return false;
         const wid = String(w.id || "");
         const lbl = String(w.label || wid);
-        if (w.kind === "balance" || /余额|balance|credit/i.test(lbl)) return false;
+        if (w.kind === "balance" || /余额|不限额|balance|credit|unlimited/i.test(lbl)) return false;
         if (p.driver === "antigravity" && (/3p[-_]|agy_3p_/i.test(wid) || /claude|gpt/i.test(lbl))) return false;
         return true;
       });
@@ -925,6 +964,42 @@ return (function () {
     };
   }
 
+  const RELAY_PRESETS = [
+    { id: "newapi", label: "New-API 令牌", en: "New-API Token", baseURL: "", unit: "$", carrier: "balances" },
+    { id: "newapi-user", label: "New-API 账户", en: "New-API Account", baseURL: "", unit: "$", quotaPerUnit: 500000, carrier: "balances" },
+    { id: "openrouter", label: "OpenRouter", en: "OpenRouter", baseURL: "https://openrouter.ai/api/v1", apiKeyEnv: "OPENROUTER_API_KEY", unit: "$", carrier: "balances" },
+    { id: "deepseek", label: "DeepSeek", en: "DeepSeek", baseURL: "https://api.deepseek.com", apiKeyEnv: "DEEPSEEK_API_KEY", unit: "¥", carrier: "balances" },
+    { id: "siliconflow", label: "硅基流动", en: "SiliconFlow", baseURL: "https://api.siliconflow.cn", apiKeyEnv: "SILICONFLOW_API_KEY", unit: "¥", carrier: "balances" },
+    { id: "kimi", label: "Kimi", en: "Kimi", baseURL: "https://api.moonshot.cn", apiKeyEnv: "MOONSHOT_API_KEY", unit: "¥", carrier: "balances" },
+    { id: "glm", label: "GLM", en: "GLM", baseURL: "https://open.bigmodel.cn/api/paas/v4", apiKeyEnv: "GLM_API_KEY", unit: "¥", carrier: "balances" },
+    { id: "minimax", label: "MiniMax", en: "MiniMax", baseURL: "https://api.minimax.chat", apiKeyEnv: "MINIMAX_API_KEY", unit: "¥", carrier: "balances" },
+    { id: "custom", label: "自定义 JSON", en: "Custom JSON", baseURL: "", unit: "$", carrier: "balances", endpoint: "/api/balance", balancePath: "data.balance", divisor: 1 },
+  ];
+
+  function emptyRelayDraft() {
+    return {
+      id: "",
+      label: "",
+      baseURL: "",
+      protocol: "newapi",
+      carrier: "balances",
+      authMode: "env",
+      apiKeyEnv: "",
+      secretValue: "",
+      secretRef: "",
+      userId: "",
+      quotaPerUnit: "500000",
+      unit: "$",
+      endpoint: "/api/balance",
+      balancePath: "data.balance",
+      totalPath: "",
+      usedPath: "",
+      divisor: "1",
+      warnBelow: "",
+      hotBelow: "",
+    };
+  }
+
   function QuotaSettings(props) {
     const ui = (props && props.ui) || {};
     const t = (zh, en) => (typeof host.t === "function" ? host.t(zh, en) : zh);
@@ -937,6 +1012,21 @@ return (function () {
     const catalog = useKnownCatalog();
     const sharedHist = useSharedHistory();
     const [directHealth, setDirectHealth] = React.useState(null);
+    const [relayItems, setRelayItems] = React.useState([]);
+    const [copilotProbe, setCopilotProbe] = React.useState(true);
+    const [draft, setDraft] = React.useState(null);
+    const [scanResults, setScanResults] = React.useState(null);
+    const [relayMsg, setRelayMsg] = React.useState(null);
+    const [relayBusy, setRelayBusy] = React.useState(false);
+
+    const loadRelays = React.useCallback(() => {
+      if (!canServerCall()) return;
+      host.server.call("relaysList").then((res) => {
+        if (!res || typeof res !== "object") return;
+        if (Array.isArray(res.relays)) setRelayItems(res.relays);
+        if (res.config && typeof res.config.copilotProbe === "boolean") setCopilotProbe(res.config.copilotProbe);
+      }).catch(() => {});
+    }, []);
 
     React.useEffect(() => {
       if (sharedHist && sharedHist.health) return;
@@ -945,6 +1035,10 @@ return (function () {
       host.server.call("health").then((res) => { if (alive && res) setDirectHealth(res); }).catch(() => {});
       return () => { alive = false; };
     }, [sharedHist]);
+
+    React.useEffect(() => {
+      loadRelays();
+    }, [loadRelays]);
 
     const healthInfo = (sharedHist && sharedHist.health) || directHealth;
     const healthView = formatHealthSummary(healthInfo, t);
@@ -966,6 +1060,113 @@ return (function () {
             checked,
             onChange: (ev) => onToggle(!!(ev && ev.target && ev.target.checked)),
           });
+    const btnStyle = {
+      height: "24px",
+      padding: "0 9px",
+      borderRadius: "6px",
+      fontSize: "11.5px",
+      border: "1px solid var(--border, rgba(128,128,128,0.28))",
+      background: "transparent",
+      color: "inherit",
+      cursor: "pointer",
+      whiteSpace: "nowrap",
+    };
+    const inputStyle = {
+      width: "100%",
+      height: "28px",
+      padding: "0 8px",
+      borderRadius: "6px",
+      fontSize: "12px",
+      border: "1px solid var(--border, rgba(128,128,128,0.28))",
+      background: "transparent",
+      color: "inherit",
+      boxSizing: "border-box",
+    };
+
+    const runTest = async (target, labelPrefix) => {
+      if (!canServerCall()) return;
+      setRelayBusy(true);
+      setRelayMsg({ ok: null, text: t("测试中…", "Testing…") });
+      try {
+        const res = await host.server.call("relayTest", target);
+        setRelayMsg({
+          ok: !!(res && res.ok),
+          text: (labelPrefix ? labelPrefix + " · " : "") + ((res && res.message) || t("测试失败", "Test failed")),
+        });
+      } catch {
+        setRelayMsg({ ok: false, text: t("测试失败，请检查采集服务", "Test failed") });
+      } finally {
+        setRelayBusy(false);
+      }
+    };
+
+    const runSave = async () => {
+      if (!canServerCall() || !draft) return;
+      setRelayBusy(true);
+      try {
+        const payload = {
+          id: draft.id,
+          label: draft.label,
+          baseURL: draft.baseURL,
+          protocol: draft.protocol,
+          carrier: draft.carrier,
+          apiKeyEnv: draft.authMode === "env" ? draft.apiKeyEnv : "",
+          secretRef: draft.authMode === "secret" ? draft.secretRef : "",
+          secretValue: draft.authMode === "secret" ? draft.secretValue : "",
+          userId: draft.userId,
+          quotaPerUnit: draft.quotaPerUnit ? Number(draft.quotaPerUnit) : undefined,
+          unit: draft.unit,
+          endpoint: draft.endpoint,
+          balancePath: draft.balancePath,
+          totalPath: draft.totalPath,
+          usedPath: draft.usedPath,
+          divisor: draft.divisor ? Number(draft.divisor) : undefined,
+          warnBelow: draft.warnBelow !== "" ? Number(draft.warnBelow) : undefined,
+          hotBelow: draft.hotBelow !== "" ? Number(draft.hotBelow) : undefined,
+        };
+        const res = await host.server.call("relaySave", payload);
+        if (res && res.ok) {
+          if (Array.isArray(res.relays)) setRelayItems(res.relays);
+          setDraft(null);
+          setRelayMsg({ ok: true, text: t("已保存", "Saved") });
+        } else {
+          setRelayMsg({ ok: false, text: (res && res.error) || t("保存失败", "Save failed") });
+        }
+      } catch {
+        setRelayMsg({ ok: false, text: t("保存失败", "Save failed") });
+      } finally {
+        setRelayBusy(false);
+      }
+    };
+
+    const runDelete = async (slug) => {
+      if (!canServerCall()) return;
+      setRelayBusy(true);
+      try {
+        const res = await host.server.call("relayDelete", { slug });
+        if (res && res.ok && Array.isArray(res.relays)) {
+          setRelayItems(res.relays);
+          setRelayMsg({ ok: true, text: t("已删除", "Deleted") });
+        }
+      } catch {} finally {
+        setRelayBusy(false);
+      }
+    };
+
+    const runScan = async () => {
+      if (!canServerCall()) return;
+      setRelayBusy(true);
+      try {
+        const res = await host.server.call("scanLocalSources");
+        setScanResults(Array.isArray(res && res.candidates) ? res.candidates : []);
+      } catch {
+        setScanResults([]);
+      } finally {
+        setRelayBusy(false);
+      }
+    };
+
+    const patchDraft = (patch) => setDraft((prev) => ({ ...(prev || emptyRelayDraft()), ...patch }));
 
     const rows = [];
     if (ui.Row) {
@@ -991,7 +1192,7 @@ return (function () {
         h(ui.Row, {
           key: "summaryRing",
           title: t("摘要圆环视图", "Ring Summary Gauges"),
-          description: t("收起态使用品牌矢量进度圆环（默认开启），关闭则切换为迷你横条；也可在顶栏 ⋯ 菜单中随时切换。", "Use vector brand progress rings in the collapsed summary card (default on), or switch off for slim bars; also toggleable via the ⋯ menu."),
+          description: t("收起态切换为品牌矢量进度圆环（默认关闭，使用迷你横条）；也可在顶栏 ⋯ 菜单中随时切换。", "Switch the collapsed summary card to vector brand progress rings (default off, slim bars); also toggleable via the ⋯ menu."),
           control: makeSwitch(summaryStyle === "ring", (v) => writeRawPref("summaryStyle", v ? "ring" : "bar")),
         }),
         h(ui.Row, {
@@ -1005,15 +1206,25 @@ return (function () {
           title: t("显示附带额度池", "Show Extra Pools"),
           description: t("默认开启并收起在 Antigravity 右侧箭头中（不占行、不显红字）；点击箭头可展开查看 Claude / GPT 附带池，关闭则隐藏箭头。", "Enabled and folded behind a quiet chevron on Antigravity by default; click the arrow to inspect Claude / GPT, or disable to hide the arrow."),
           control: makeSwitch(showAux, (v) => writeRawPref("showAuxEnabled", v)),
+        }),
+        h(ui.Row, {
+          key: "copilotProbe",
+          title: t("探测 GitHub Copilot", "GitHub Copilot Probe"),
+          description: t("自动只读检测 gh CLI 登录的 Copilot 月度 Premium Requests 额度；无订阅时静默跳过。", "Read-only check via gh CLI for Copilot monthly Premium Requests; silently skipped when absent."),
+          control: makeSwitch(copilotProbe, (v) => {
+            setCopilotProbe(v);
+            if (canServerCall()) host.server.call("configSet", { copilotProbe: v }).catch(() => {});
+          }),
         })
       );
       for (const entry of catalog) {
         const visible = !hiddenNames.includes(entry.name) && !hiddenNames.includes(entry.key);
+        const dispName = entry.key === "balances" ? t("余额", "Balances") : entry.name;
         rows.push(
           h(ui.Row, {
             key: "show:" + entry.name,
-            title: t("显示 " + entry.name, "Show " + entry.name),
-            description: t("控制摘要栏、展开明细与趋势分析是否显示 " + entry.name + "。", "Toggle " + entry.name + " across summary bar, details, and trends."),
+            title: t("显示 " + dispName, "Show " + dispName),
+            description: t("控制摘要栏、展开明细与趋势分析是否显示 " + dispName + "。", "Toggle " + dispName + " across summary bar, details, and trends."),
             control: makeSwitch(visible, (nextVisible) => {
               const next = nextVisible
                 ? hiddenNames.filter((x) => x !== entry.name && x !== entry.key)
@@ -1028,7 +1239,7 @@ return (function () {
           rows.push(
             h(ui.Row, {
               key: "showCh:" + ch.filterKey,
-              title: t("  └ " + entry.name + " · " + ch.name, "  └ " + entry.name + " · " + ch.name),
+              title: t("  └ " + dispName + " · " + ch.name, "  └ " + dispName + " · " + ch.name),
               description: t("单独控制该子渠道或中转是否显示。", "Toggle this sub-channel or relay independently."),
               control: makeSwitch(chVisible, (nextVisible) => {
                 if (nextVisible) {
@@ -1042,10 +1253,196 @@ return (function () {
           );
         }
       }
-      if (ui.Section) {
-        return h(ui.Section, { title: t("显示与功能", "Display & Diagnostics") }, ...rows);
+
+      const relayRows = [
+        h(ui.Row, {
+          key: "relayActions",
+          title: t("管理余额与中转来源", "Manage Balances & Relays"),
+          description: t("明文密钥仅保存在本机 0600 secrets.json，绝不写入 relays.json 或日志。", "Secrets are stored only in local 0600 secrets.json; never written to relays.json or logs."),
+          control: h(
+            "div",
+            { style: { display: "flex", gap: "6px", flexWrap: "wrap" } },
+            h("button", { type: "button", style: btnStyle, disabled: relayBusy, onClick: () => { setRelayMsg(null); setDraft(emptyRelayDraft()); } }, t("添加", "Add")),
+            h("button", { type: "button", style: btnStyle, disabled: relayBusy, onClick: runScan }, t("扫描", "Scan"))
+          ),
+        }),
+      ];
+      if (relayMsg && relayMsg.text) {
+        relayRows.push(
+          h("div", {
+            key: "relayMsg",
+            style: {
+              fontSize: "11.5px",
+              padding: "4px 2px",
+              color: relayMsg.ok === true ? "#22a06b" : (relayMsg.ok === false ? "#cf4b58" : "var(--muted-foreground, #8a8792)"),
+            },
+          }, relayMsg.text)
+        );
       }
-      return h("div", { style: { display: "flex", flexDirection: "column", gap: "8px" } }, ...rows);
+      for (const item of relayItems) {
+        relayRows.push(
+          h(ui.Row, {
+            key: "relay:" + item.slug,
+            title: item.label,
+            description: [item.protocol, item.host, item.carrier === "balances" ? t("余额分组", "Balances") : item.carrier].filter(Boolean).join(" · "),
+            control: h(
+              "div",
+              { style: { display: "flex", gap: "4px", flexWrap: "wrap" } },
+              h("button", { type: "button", style: btnStyle, disabled: relayBusy, onClick: () => runTest(item, item.label) }, t("测试", "Test")),
+              h("button", {
+                type: "button",
+                style: btnStyle,
+                disabled: relayBusy,
+                onClick: () => {
+                  setRelayMsg(null);
+                  setDraft({
+                    id: item.slug,
+                    label: item.label,
+                    baseURL: item.baseURL,
+                    protocol: item.protocol || "auto",
+                    carrier: item.carrier || "balances",
+                    authMode: item.secretRef && !item.apiKeyEnv ? "secret" : "env",
+                    apiKeyEnv: item.apiKeyEnv || "",
+                    secretValue: "",
+                    secretRef: item.secretRef || "",
+                    userId: item.userId || "",
+                    quotaPerUnit: String(item.quotaPerUnit || 500000),
+                    unit: item.unit || "",
+                    endpoint: item.endpoint || "/api/balance",
+                    balancePath: item.balancePath || "data.balance",
+                    totalPath: item.totalPath || "",
+                    usedPath: item.usedPath || "",
+                    divisor: String(item.divisor || 1),
+                    warnBelow: item.warnBelow != null ? String(item.warnBelow) : "",
+                    hotBelow: item.hotBelow != null ? String(item.hotBelow) : "",
+                  });
+                },
+              }, t("编辑", "Edit")),
+              h("button", { type: "button", style: btnStyle, disabled: relayBusy, onClick: () => runDelete(item.slug) }, t("删除", "Delete"))
+            ),
+          })
+        );
+      }
+      if (Array.isArray(scanResults)) {
+        if (!scanResults.length) {
+          relayRows.push(h("div", { key: "scanEmpty", style: { fontSize: "11.5px", opacity: 0.72, padding: "4px 2px" } }, t("未发现新的本机配置来源。", "No new local sources found.")));
+        } else {
+          for (const cand of scanResults) {
+            relayRows.push(
+              h(ui.Row, {
+                key: "scan:" + cand.source + ":" + cand.host + ":" + cand.apiKeyEnv,
+                title: cand.label + (cand.alreadyAdded ? t("（已接入）", " (added)") : ""),
+                description: [cand.source, cand.host, cand.apiKeyEnv || t("需补密钥", "needs key")].filter(Boolean).join(" · "),
+                control: h("button", {
+                  type: "button",
+                  style: btnStyle,
+                  onClick: () => {
+                    setRelayMsg(null);
+                    setDraft({
+                      ...emptyRelayDraft(),
+                      id: cand.id,
+                      label: cand.label,
+                      baseURL: cand.baseURL,
+                      protocol: cand.protocol || "auto",
+                      authMode: cand.apiKeyEnv ? "env" : "secret",
+                      apiKeyEnv: cand.apiKeyEnv || "",
+                    });
+                  },
+                }, t("导入", "Import")),
+              })
+            );
+          }
+        }
+      }
+      if (draft) {
+        const isNewapiUser = draft.protocol === "newapi-user";
+        const isCustom = draft.protocol === "custom";
+        relayRows.push(
+          h(
+            "div",
+            {
+              key: "relayDraftForm",
+              style: {
+                display: "flex",
+                flexDirection: "column",
+                gap: "6px",
+                padding: "10px",
+                marginTop: "6px",
+                borderRadius: "8px",
+                border: "1px solid var(--border, rgba(128,128,128,0.24))",
+              },
+            },
+            h("select", {
+              style: inputStyle,
+              value: draft.protocol,
+              onChange: (ev) => {
+                const pid = ev.target.value;
+                const preset = RELAY_PRESETS.find((x) => x.id === pid);
+                patchDraft({
+                  protocol: pid,
+                  ...(preset && preset.baseURL && !draft.baseURL ? { baseURL: preset.baseURL } : {}),
+                  ...(preset && preset.apiKeyEnv && !draft.apiKeyEnv ? { apiKeyEnv: preset.apiKeyEnv, authMode: "env" } : {}),
+                  ...(preset && preset.unit != null ? { unit: preset.unit } : {}),
+                  ...(preset && preset.endpoint ? { endpoint: preset.endpoint, balancePath: preset.balancePath } : {}),
+                });
+              },
+            }, ...RELAY_PRESETS.map((p) => h("option", { key: p.id, value: p.id }, t(p.label, p.en)))),
+            h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px" } },
+              h("input", { style: inputStyle, placeholder: t("名称（如 OpenRouter）", "Label"), value: draft.label, onChange: (ev) => patchDraft({ label: ev.target.value }) }),
+              h("select", { style: inputStyle, value: draft.carrier, onChange: (ev) => patchDraft({ carrier: ev.target.value }) },
+                h("option", { value: "balances" }, t("余额独立分组", "Balances group")),
+                h("option", { value: "dsh" }, t("DSH 子渠道", "Under DSH")),
+                h("option", { value: "standalone" }, t("独立卡片", "Standalone card")),
+                h("option", { value: "claude" }, t("Claude 子渠道", "Under Claude")),
+                h("option", { value: "codex" }, t("Codex 子渠道", "Under Codex"))
+              )
+            ),
+            h("input", { style: inputStyle, placeholder: "https://api.example.com/v1", value: draft.baseURL, onChange: (ev) => patchDraft({ baseURL: ev.target.value }) }),
+            h("div", { style: { display: "grid", gridTemplateColumns: "130px 1fr", gap: "6px" } },
+              h("select", { style: inputStyle, value: draft.authMode, onChange: (ev) => patchDraft({ authMode: ev.target.value }) },
+                h("option", { value: "env" }, t("环境变量名", "Env var")),
+                h("option", { value: "secret" }, t("本机私密槽", "Local secret"))
+              ),
+              draft.authMode === "env"
+                ? h("input", { style: inputStyle, placeholder: "API_KEY_ENV", value: draft.apiKeyEnv, onChange: (ev) => patchDraft({ apiKeyEnv: ev.target.value }) })
+                : h("input", { style: inputStyle, type: "password", placeholder: draft.secretRef ? t("留空保留原密钥", "Leave blank to keep") : t("输入密钥（仅存 0600 文件）", "Key (stored in 0600 file)"), value: draft.secretValue, onChange: (ev) => patchDraft({ secretValue: ev.target.value }) })
+            ),
+            isNewapiUser
+              ? h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr 64px", gap: "6px" } },
+                  h("input", { style: inputStyle, placeholder: "New-Api-User ID", value: draft.userId, onChange: (ev) => patchDraft({ userId: ev.target.value }) }),
+                  h("input", { style: inputStyle, placeholder: "500000", value: draft.quotaPerUnit, onChange: (ev) => patchDraft({ quotaPerUnit: ev.target.value }) }),
+                  h("input", { style: inputStyle, placeholder: "$", value: draft.unit, onChange: (ev) => patchDraft({ unit: ev.target.value }) })
+                )
+              : null,
+            isCustom
+              ? h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px" } },
+                  h("input", { style: inputStyle, placeholder: "/api/balance", value: draft.endpoint, onChange: (ev) => patchDraft({ endpoint: ev.target.value }) }),
+                  h("input", { style: inputStyle, placeholder: "data.balance", value: draft.balancePath, onChange: (ev) => patchDraft({ balancePath: ev.target.value }) }),
+                  h("input", { style: inputStyle, placeholder: t("总额路径（可选）", "totalPath (opt)"), value: draft.totalPath, onChange: (ev) => patchDraft({ totalPath: ev.target.value }) }),
+                  h("input", { style: inputStyle, placeholder: t("换算除数（默认 1）", "divisor (1)"), value: draft.divisor, onChange: (ev) => patchDraft({ divisor: ev.target.value }) })
+                )
+              : null,
+            h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr 64px", gap: "6px" } },
+              h("input", { style: inputStyle, placeholder: t("预警线（可选）", "Warn below"), value: draft.warnBelow, onChange: (ev) => patchDraft({ warnBelow: ev.target.value }) }),
+              h("input", { style: inputStyle, placeholder: t("告急线（可选）", "Hot below"), value: draft.hotBelow, onChange: (ev) => patchDraft({ hotBelow: ev.target.value }) }),
+              h("input", { style: inputStyle, placeholder: "$ / ¥", value: draft.unit, onChange: (ev) => patchDraft({ unit: ev.target.value }) })
+            ),
+            h("div", { style: { display: "flex", gap: "6px", justifyContent: "flex-end", marginTop: "2px" } },
+              h("button", { type: "button", style: btnStyle, disabled: relayBusy, onClick: () => runTest({ ...draft, apiKeyEnv: draft.authMode === "env" ? draft.apiKeyEnv : "", secretRef: draft.authMode === "secret" ? draft.secretRef : "", secretValue: draft.authMode === "secret" ? draft.secretValue : "" }) }, t("测试", "Test")),
+              h("button", { type: "button", style: btnStyle, disabled: relayBusy, onClick: runSave }, t("保存", "Save")),
+              h("button", { type: "button", style: btnStyle, onClick: () => setDraft(null) }, t("取消", "Cancel"))
+            )
+          )
+        );
+      }
+
+      if (ui.Section) {
+        return [
+          h(ui.Section, { key: "main", title: t("显示与功能", "Display & Diagnostics") }, ...rows),
+          h(ui.Section, { key: "relays", title: t("中转与官方余额", "Relays & Official Balances") }, ...relayRows),
+        ];
+      }
+      return h("div", { style: { display: "flex", flexDirection: "column", gap: "8px" } }, ...rows, ...relayRows);
     }
     return h(
       "div",

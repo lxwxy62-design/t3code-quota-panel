@@ -215,10 +215,7 @@ function jadeCreateTrendsModule(ctx) {
     if(!allFresh.length)return {tone:"",title:tr("暂无新鲜数据","No fresh data"),text:tr("数据缺失、过期或正在刷新，请稍后再查看调度建议。","Data is missing, stale, or refreshing. Check back shortly.")}
     if(!pctFresh.length){
       const first=allFresh.sort((a,b)=>a.value-b.value)[0]
-      const slug=matchRelaySlug(first)
-      const st=slug&&extraData?.history?.relayStats?.[slug]
-      const burnInfo=st&&st.avgDailyBurn>0?tr("（日均 -"+fmtSimpleNum(st.avgDailyBurn)+"）"," (avg -"+fmtSimpleNum(st.avgDailyBurn)+"/d)"):""
-      return {tone:"",title:tr("积分池可用","Credits available"),text:first.name+(first.plan?" "+stripOfficial(trPlan(first.plan)):"")+tr(" 当前可用余额 "," balance ")+balanceAmount(first.items[0])+burnInfo+"。"}
+      return {tone:"",targetKey:first.key,title:tr("积分池可用","Credits available"),text:first.name+(first.plan?" "+stripOfficial(trPlan(first.plan)):"")+tr(" 当前可用余额 "," balance ")+balanceAmount(first.items[0])+"。"}
     }
     // Dual-pool awareness for Antigravity (primary Gemini vs auxiliary Claude / GPT)
     let dualPoolHint=""
@@ -270,6 +267,7 @@ function jadeCreateTrendsModule(ctx) {
       const wLbl = trPeriod(pick.w.label)
       return {
         tone:"",
+        targetKey:pick.r.key,
         title:tr("优先用完即将重置的 "+pick.r.name, "Use expiring "+pick.r.name),
         text:tr(
           pick.w.fullLabel+" 还剩 "+pct(pick.remPct)+"，"+countdown(pick.w.reset)+"，建议优先消耗避免浪费。",
@@ -289,6 +287,7 @@ function jadeCreateTrendsModule(ctx) {
       const paceTag = scored[0].hasAhead ? tr("（偏快）"," (fast)") : ""
       return {
         tone: "warn",
+        targetKey: first.key,
         title: tr("切换 ","Switch ") + first.name + " · " + dual.auxPool.name,
         text: remaining
           ? tr(
@@ -316,13 +315,19 @@ function jadeCreateTrendsModule(ctx) {
       const prefix = remaining
         ? tr(last.name+" 仅剩 "+pct(100-last.value)+"。",last.name+" only "+pct(100-last.value)+" left. ")
         : tr(last.name+" 峰值已用 "+pct(last.value)+"。",last.name+" peak "+pct(last.value)+" used. ")
-      return {tone:"warn",title:tr("优先使用 ","Prefer ")+first.name,text:prefix+text}
+      return {tone:"warn",targetKey:first.key,title:tr("优先使用 ","Prefer ")+first.name,text:prefix+text}
     }
-    return {tone:"",title:tr("优先使用 ","Prefer ")+first.name,text}
+    return {tone:"",targetKey:first.key,title:tr("优先使用 ","Prefer ")+first.name,text}
   }
   function advice(){
     const a=adviceData()
-    const box=node(body,"div","advice"+(a.tone?" "+a.tone:""))
+    const canJump = !!(a.targetKey && typeof ctx.selectTargetKey === "function")
+    const box = node(body, canJump ? "button" : "div", "advice" + (a.tone ? " " + a.tone : "") + (canJump ? " interactive" : ""))
+    if (canJump) {
+      box.type = "button"
+      box.title = tr("点击返回明细并定位", "Click to jump to details")
+      box.onclick = () => ctx.selectTargetKey(a.targetKey)
+    }
     const ic=node(box,"span","advice-icon")
     svgPaths(ic,"",["M12 3v2","M5.6 5.6 7 7","M18.4 5.6 17 7","M9 14a4 4 0 1 1 6 0c-.7.8-1 1.4-1 2H10c0-.6-.3-1.2-1-2Z","M10 19h4"],13,1.7)
     const content=node(box,"div","advice-body")
@@ -363,12 +368,19 @@ function jadeCreateTrendsModule(ctx) {
     const relayBals=extraData?.history?.relayBalances||{}
     const visibleChSlugs = new Set()
     const chBySlug = new Map()
+    const ownerBySlug = new Map()
     for (const r of vRows) {
       for (const ch of (r.channels || [])) {
         chBySlug.set(normSlug(ch.id), ch)
         chBySlug.set(normSlug(ch.name), ch)
+        ownerBySlug.set(normSlug(ch.id), r)
+        ownerBySlug.set(normSlug(ch.name), r)
         visibleChSlugs.add(normSlug(ch.id))
         visibleChSlugs.add(normSlug(ch.name))
+      }
+      if (isPoolRow(r)) {
+        ownerBySlug.set(normSlug(r.key), r)
+        ownerBySlug.set(normSlug(r.name), r)
       }
     }
     const allKnownChSlugs = new Set()
@@ -390,7 +402,7 @@ function jadeCreateTrendsModule(ctx) {
       captionNode.onclick=null
       return
     }
-    function attachPlotScrub(svg, readBadge, defaultText, pts, color) {
+    function attachPlotScrub(svg, readBadge, defaultText, pts, color, endDot) {
       if (!svg || !readBadge || !pts.length) return
       svg.setAttribute("tabindex", "0")
       svg.setAttribute("aria-roledescription", tr("趋势图，按左右方向键查看采样点", "Chart, use Left/Right arrows to inspect points"))
@@ -402,6 +414,7 @@ function jadeCreateTrendsModule(ctx) {
       const showIdx = (idx) => {
         activeIdx = Math.max(0, Math.min(pts.length - 1, idx))
         const best = pts[activeIdx]
+        if (endDot) endDot.setAttribute("visibility", "hidden")
         sLine.setAttribute("x1", best.x.toFixed(1))
         sLine.setAttribute("x2", best.x.toFixed(1))
         sLine.setAttribute("visibility", "visible")
@@ -412,6 +425,7 @@ function jadeCreateTrendsModule(ctx) {
       }
       const clearScrub = () => {
         activeIdx = -1
+        if (endDot) endDot.setAttribute("visibility", "visible")
         sLine.setAttribute("visibility", "hidden")
         sDot.setAttribute("visibility", "hidden")
         readBadge.textContent = defaultText
@@ -471,7 +485,11 @@ function jadeCreateTrendsModule(ctx) {
       const svg=svgEl("svg",{class:"plot",viewBox:"0 0 240 40",preserveAspectRatio:"none",role:"img","aria-label":r.name+" "+modeTag+" "+tr("趋势","trend")})
       div.append(svg)
       const color=lineColor(r)
-      for(const y of [4,20,36])svg.append(svgEl("path",{d:"M0 "+y+"H240",stroke:"var(--edge-soft)","stroke-width":1}))
+      for(const y of [4,20,36]){
+        const attrs = {d:"M0 "+y+"H240",stroke:"var(--edge-soft)","stroke-width":1}
+        if(y===20) attrs["stroke-dasharray"]="2 3"
+        svg.append(svgEl("path",attrs))
+      }
       const defs=svgEl("defs")
       const gid="jadeT"+agUid+"_"+ctx.nextId()
       const grad=svgEl("linearGradient",{id:gid,x1:"0",y1:"0",x2:"0",y2:"1"})
@@ -512,31 +530,41 @@ function jadeCreateTrendsModule(ctx) {
       const latest=dispVals.at(-1)
       const latestText = pct(latest)
       const extremeLabel = remaining ? tr("最低 ","Min ") + pct(Math.min(...dispVals)) : tr("峰值 ","Peak ") + pct(Math.max(...dispVals))
+      const lastPt = dots.at(-1)
+      const endDot = lastPt ? svgEl("circle", { class:"end-dot", cx:lastPt[0].toFixed(1), cy:lastPt[1].toFixed(1), r:2.3, fill:color, stroke:"var(--pop-bg)", "stroke-width":"1.2" }) : null
+      if (endDot) svg.append(endDot)
       readBadge.textContent = latestText
-      attachPlotScrub(svg, readBadge, latestText, scrubPts, color)
+      attachPlotScrub(svg, readBadge, latestText, scrubPts, color, endDot)
       node(div,"div","note",extremeLabel)
     }
     for(const [slug,arr] of relayEntries){
       const pts=arr.filter(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])&&p[0]>=start).sort((a,b)=>a[0]-b[0])
       if(pts.length<2)continue
-      const matchedCh = chBySlug.get(normSlug(slug))
+      const ns = normSlug(slug)
+      const matchedCh = chBySlug.get(ns)
+      const ownerRow = ownerBySlug.get(ns)
       const pretty = matchedCh ? matchedCh.name : slug.replace(/-local$/i,"").replace(/(^|-)([a-z])/g,(_,sep,ch)=> (sep?" ":"")+ch.toUpperCase()).replace(/^Workbuddy$/i,"WorkBuddy")
+      const ownerPrefix = ownerRow && ownerRow.key !== "balances" && ownerRow.name !== pretty ? ownerRow.name + " · " : (!ownerRow && /workbuddy/i.test(slug) ? "DSH · " : "")
       const div=node(body,"div","series")
       const title=node(div,"div","series-head")
       const name=node(title,"strong","")
       const chBrand = matchedCh ? (matchedCh.brand || jadeBrandKind(pretty, pretty, pretty)) : (/workbuddy/i.test(slug) ? "workbuddy" : jadeBrandKind(pretty, pretty, pretty))
       jadeIcon(name, chBrand, pretty, chBrand, 13)
-      node(name,"span","","DSH · "+pretty)
+      node(name,"span","",ownerPrefix+pretty)
       const relayBadge = node(title,"small","","")
       const vals=pts.map(p=>p[1])
       const minV=Math.min(...vals), maxV=Math.max(...vals)
       const pad=Math.max(1,(maxV-minV)*0.15)
       const lo=Math.max(0,minV-pad), hi=maxV+pad
       const span=Math.max(1,hi-lo)
-      const svg=svgEl("svg",{class:"plot",viewBox:"0 0 240 40",preserveAspectRatio:"none",role:"img","aria-label":pretty+" 余额走势"})
+      const svg=svgEl("svg",{class:"plot",viewBox:"0 0 240 40",preserveAspectRatio:"none",role:"img","aria-label":pretty+tr(" 余额走势"," balance trend")})
       div.append(svg)
-      const color="var(--line-dsh)"
-      for(const y of [4,20,36])svg.append(svgEl("path",{d:"M0 "+y+"H240",stroke:"var(--edge-soft)","stroke-width":1}))
+      const color = ownerRow && ownerRow.key !== "balances" ? lineColor(ownerRow) : (matchedCh ? "var(--line-balances)" : "var(--line-dsh)")
+      for(const y of [4,20,36]){
+        const attrs = {d:"M0 "+y+"H240",stroke:"var(--edge-soft)","stroke-width":1}
+        if(y===20) attrs["stroke-dasharray"]="2 3"
+        svg.append(svgEl("path",attrs))
+      }
       const defs=svgEl("defs")
       const gid="jadeR"+agUid+"_"+ctx.nextId()
       const grad=svgEl("linearGradient",{id:gid,x1:"0",y1:"0",x2:"0",y2:"1"})
@@ -556,12 +584,13 @@ function jadeCreateTrendsModule(ctx) {
       for(const [x,y,t,v] of coords){
         relayScrubPts.push({x,y,label:bjDate(t)+" · "+fmtSimpleNum(v)})
       }
+      const lastRC = coords.at(-1)
+      const rEndDot = lastRC ? svgEl("circle", { class:"end-dot", cx:lastRC[0].toFixed(1), cy:lastRC[1].toFixed(1), r:2.3, fill:color, stroke:"var(--pop-bg)", "stroke-width":"1.2" }) : null
+      if (rEndDot) svg.append(rEndDot)
       const latestRelayText = fmtCommaNum(pts.at(-1)[1])
       relayBadge.textContent = latestRelayText
-      attachPlotScrub(svg, relayBadge, latestRelayText, relayScrubPts, color)
-      const st=extraData?.history?.relayStats?.[slug]
-      const avgNote=st&&st.avgDailyBurn>0?tr(" · 日均 -"," · Avg -")+fmtSimpleNum(st.avgDailyBurn)+tr("","/d"):""
-      node(div,"div","note",fmtCommaNum(pts[0][1])+" → "+fmtCommaNum(pts.at(-1)[1])+avgNote)
+      attachPlotScrub(svg, relayBadge, latestRelayText, relayScrubPts, color, rEndDot)
+      node(div,"div","note",fmtCommaNum(pts[0][1])+" → "+fmtCommaNum(pts.at(-1)[1]))
     }
   }
   return { fmtSimpleNum, fmtCommaNum, matchRelaySlug, computePace, advice, trends }

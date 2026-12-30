@@ -33,6 +33,8 @@ const JADE_BRAND_GLYPHS = {
   junie: { color: "var(--bar-junie)", paths: ["M15 4v10a4.5 4.5 0 0 1-8 2.8", "M12 4h6"] },
   openrouter: { color: "var(--bar-openrouter)", paths: ["M4 7h6l4 10h6", "m17 4 3 3-3 3", "m17 14 3 3-3 3"] },
   siliconflow: { color: "var(--bar-siliconflow)", paths: ["M4 15c3-6 5-6 8 0s5 6 8 0", "M4 9c3-4 5-4 8 0s5 4 8 0"] },
+  balances: { color: "var(--bar-balances)", paths: ["M3.5 7.5A2.5 2.5 0 0 1 6 5h12a2.5 2.5 0 0 1 2.5 2.5v9A2.5 2.5 0 0 1 18 19H6a2.5 2.5 0 0 1-2.5-2.5v-9Z", "M15 12h5.5", "M16.5 12a.5.5 0 1 0 1 0 .5.5 0 0 0-1 0Z"] },
+  fx: { color: "var(--bar-fx)", paths: ["M10 5H8.5A2.5 2.5 0 0 0 6 7.5V19", "M4 11h6", "m13.5 11 5.5 8", "m19 11-5.5 8"] },
 }
 
 function jadeRelayAccent(name) {

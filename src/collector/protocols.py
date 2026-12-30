@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import math
+import re
 import urllib.parse
+from datetime import datetime
 
 from .storage import _fmt_num
 
@@ -34,6 +36,8 @@ def _parse_relay_balance(slug: str, label: str, payload) -> list[dict] | None:
     data = payload.get("data")
     if not isinstance(data, dict):
         return None
+    if data.get("unlimited_quota") is True:
+        return [_make_window(f"relay_{slug}_unlim", "other", "不限额", 0.0)]
     granted = _parse_num(data.get("total_granted"))
     used = _parse_num(data.get("total_used"))
     avail = _parse_num(data.get("total_available"))
@@ -53,10 +57,138 @@ def _parse_relay_entry(slug: str, label: str, payload) -> dict | None:
     wins = _parse_relay_balance(slug, label, payload)
     if not wins:
         return None
+    if wins[0]["label"] == "不限额":
+        return {"windows": wins, "balance_num": None, "unit": "", "unlimited": True}
     data = payload.get("data") if isinstance(payload, dict) else {}
     avail = _parse_num((data or {}).get("total_available"))
     is_pool = wins[0]["label"].startswith("余额 ")
     return {"windows": wins, "balance_num": avail if is_pool else None, "unit": ""}
+
+
+def _parse_newapi_user_balance(slug: str, label: str, payload, quota_per_unit: float = 500000.0, unit: str = "$") -> dict | None:
+    """Parse New-API / One-API account-level /api/user/self payload."""
+    if not isinstance(payload, dict) or payload.get("success") is False or payload.get("code") is False:
+        return None
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        return None
+    raw_quota = _parse_num(data.get("quota"))
+    if raw_quota is None:
+        return None
+    qpu = quota_per_unit if isinstance(quota_per_unit, (int, float)) and math.isfinite(quota_per_unit) and quota_per_unit > 0 else 500000.0
+    rem = round(raw_quota / qpu, 4)
+    u = str(unit if unit is not None else "$")
+    used_pct = 0.0 if rem > 0 else 100.0
+    return {"windows": [_make_window(f"relay_{slug}_bal", "other", f"余额 {u}{_fmt_num(rem)}", used_pct)], "balance_num": rem, "unit": u}
+
+
+def _parse_openrouter_key_balance(slug: str, label: str, payload) -> dict | None:
+    """Parse OpenRouter /api/v1/auth/key fallback payload."""
+    if not isinstance(payload, dict) or payload.get("error"):
+        return None
+    data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
+    if not isinstance(data, dict):
+        return None
+    limit_val = _parse_num(data.get("limit"))
+    rem_val = _parse_num(data.get("limit_remaining"))
+    usage_val = _parse_num(data.get("usage"))
+    if limit_val is not None and limit_val > 0:
+        if rem_val is None and usage_val is not None:
+            rem_val = max(0.0, limit_val - usage_val)
+        if usage_val is None and rem_val is not None:
+            usage_val = max(0.0, limit_val - rem_val)
+        if rem_val is not None and usage_val is not None:
+            used_pct = round(min(100.0, max(0.0, usage_val / limit_val * 100.0)), 1)
+            lbl = f"额度 ${_fmt_num(rem_val)}/${_fmt_num(limit_val)}"
+            return {"windows": [_make_window(f"relay_{slug}_credits", "other", lbl, used_pct)], "balance_num": rem_val, "unit": "$"}
+    if rem_val is not None:
+        used_pct = 0.0 if rem_val > 0 else 100.0
+        return {"windows": [_make_window(f"relay_{slug}_bal", "other", f"余额 ${_fmt_num(rem_val)}", used_pct)], "balance_num": rem_val, "unit": "$"}
+    return None
+
+
+def _extract_json_path(obj, dot_path: str):
+    """Safely extract a value from nested dicts/lists by dot-path (max depth 8)."""
+    path = str(dot_path or "").strip()
+    if not path:
+        return None
+    parts = [p for p in path.split(".") if p != ""]
+    if not parts or len(parts) > 8:
+        return None
+    cur = obj
+    for part in parts:
+        if isinstance(cur, dict):
+            if part not in cur:
+                return None
+            cur = cur[part]
+        elif isinstance(cur, list):
+            if not re.fullmatch(r"\d+", part):
+                return None
+            idx = int(part)
+            if idx < 0 or idx >= len(cur):
+                return None
+            cur = cur[idx]
+        else:
+            return None
+    return cur
+
+
+def _parse_custom_balance(slug: str, label: str, payload, cfg: dict) -> dict | None:
+    """Parse arbitrary JSON balance/quota payloads using configured dot-paths."""
+    if payload is None or not isinstance(cfg, dict):
+        return None
+    divisor = _parse_num(cfg.get("divisor"))
+    div = divisor if divisor and divisor > 0 else 1.0
+    unit = str(cfg.get("unit") if cfg.get("unit") is not None else "")
+    bal_raw = _extract_json_path(payload, str(cfg.get("balancePath") or ""))
+    total_raw = _extract_json_path(payload, str(cfg.get("totalPath") or "")) if cfg.get("totalPath") else None
+    used_raw = _extract_json_path(payload, str(cfg.get("usedPath") or "")) if cfg.get("usedPath") else None
+    rem = _parse_num(bal_raw)
+    total = _parse_num(total_raw)
+    used = _parse_num(used_raw)
+    if rem is None and total is not None and used is not None:
+        rem = max(0.0, total - used)
+    if rem is None:
+        return None
+    rem_s = rem / div
+    if total is not None and total > 0:
+        total_s = total / div
+        used_s = (used / div) if used is not None else max(0.0, total_s - rem_s)
+        used_pct = round(min(100.0, max(0.0, used_s / total_s * 100.0)), 1)
+        lbl = f"额度 {unit}{_fmt_num(rem_s)}/{unit}{_fmt_num(total_s)}"
+        return {"windows": [_make_window(f"relay_{slug}_quota", "other", lbl, used_pct)], "balance_num": rem_s, "unit": unit}
+    used_pct = 0.0 if rem_s > 0 else 100.0
+    return {"windows": [_make_window(f"relay_{slug}_bal", "other", f"余额 {unit}{_fmt_num(rem_s)}", used_pct)], "balance_num": rem_s, "unit": unit}
+
+
+def _parse_copilot_user(payload) -> tuple[list[dict] | None, str]:
+    """Parse GitHub Copilot /copilot_internal/user premium_interactions quota snapshot."""
+    if not isinstance(payload, dict):
+        return None, ""
+    snaps = payload.get("quota_snapshots")
+    if not isinstance(snaps, dict):
+        return None, ""
+    prem = snaps.get("premium_interactions")
+    if not isinstance(prem, dict):
+        return None, ""
+    plan = str(payload.get("copilot_plan") or "").strip()
+    if plan:
+        plan = plan.replace("_", " ").title()
+    resets_at = payload.get("quota_reset_date") or payload.get("quota_reset_date_utc")
+    if not isinstance(resets_at, str) or not resets_at.strip():
+        resets_at = None
+    if prem.get("unlimited") is True:
+        return [_make_window("copilot_premium", "monthly", "不限额", 0.0, resets_at)], plan
+    pct_rem = _parse_num(prem.get("percent_remaining"))
+    if pct_rem is not None:
+        used_pct = round(min(100.0, max(0.0, 100.0 - pct_rem)), 1)
+        return [_make_window("copilot_premium", "monthly", "每月", used_pct, resets_at)], plan
+    rem = _parse_num(prem.get("remaining"))
+    ent = _parse_num(prem.get("entitlement"))
+    if rem is not None and ent is not None and ent > 0:
+        used_pct = round(min(100.0, max(0.0, (ent - rem) / ent * 100.0)), 1)
+        return [_make_window("copilot_premium", "monthly", "每月", used_pct, resets_at)], plan
+    return None, plan
 
 
 def _parse_credits_balance(slug: str, label: str, payload, unit: str = "$") -> dict | None:
@@ -245,7 +377,7 @@ def _relay_host_summary(root_url: str) -> str:
 
 def _infer_relay_protocol(base_url: str, hint: str = "") -> str:
     h = str(hint or "").strip().lower()
-    if h in ("oneapi", "newapi", "workbuddy", "credits", "openrouter", "deepseek", "siliconflow", "moonshot", "kimi", "glm", "zhipu", "minimax", "openai_billing", "auto"):
+    if h in ("oneapi", "newapi", "newapi-user", "workbuddy", "credits", "openrouter", "deepseek", "siliconflow", "moonshot", "kimi", "glm", "zhipu", "minimax", "openai_billing", "custom", "auto"):
         if h == "moonshot":
             return "kimi"
         if h == "zhipu":

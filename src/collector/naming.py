@@ -9,7 +9,15 @@ import urllib.parse
 from pathlib import Path
 
 from .protocols import _infer_relay_protocol
-from .storage import _CARRIER_LABELS, ROOT, _is_safe_relay_url, _resolve_env_value
+from .storage import (
+    _CARRIER_LABELS,
+    ROOT,
+    _is_safe_rel_path,
+    _is_safe_relay_url,
+    _resolve_env_value,
+    _resolve_secret,
+    _sanitize_custom_headers,
+)
 
 
 _GENERIC_RELAY_IDS = {
@@ -181,7 +189,7 @@ def _disambiguate_relay_labels(relays: list[dict]) -> list[dict]:
 
 
 def _load_user_relays() -> list[dict]:
-    """Load optional ~/.t3/dsh-go-quota/relays.json (env-var refs only; plaintext apiKey is ignored)."""
+    """Load optional ~/.t3/dsh-go-quota/relays.json (env-var refs or secretRef only; plaintext apiKey is ignored)."""
     cfg_path = ROOT / "relays.json"
     if not cfg_path.is_file():
         return []
@@ -199,9 +207,10 @@ def _load_user_relays() -> list[dict]:
         rid = str(item.get("id") or item.get("slug") or item.get("label") or "").strip()
         base_url = str(item.get("baseURL") or item.get("baseUrl") or item.get("url") or "").strip()
         env_name = str(item.get("apiKeyEnv") or "").strip()
-        if not rid or not base_url or not env_name or not _is_safe_relay_url(base_url):
+        secret_ref = str(item.get("secretRef") or "").strip()
+        if not rid or not base_url or (not env_name and not secret_ref) or not _is_safe_relay_url(base_url):
             continue
-        token = _resolve_env_value(env_name)
+        token = _resolve_secret(env_name, secret_ref)
         if not token:
             continue
         slug = re.sub(r"[^a-z0-9_-]+", "-", rid.lower()).strip("-") or "relay"
@@ -210,7 +219,39 @@ def _load_user_relays() -> list[dict]:
         proto = _infer_relay_protocol(base_url, str(item.get("protocol") or ""))
         carrier = str(item.get("carrier") or "dsh").strip().lower() or "dsh"
         tag = _normalize_relay_tag(str(item.get("kind") or ""), str(item.get("tag") or ""))
-        out.append({"slug": slug, "label": label, "root_url": root_url, "token": token, "protocol": proto, "carrier": carrier, "tag": tag})
+        entry: dict = {
+            "slug": slug,
+            "label": label,
+            "root_url": root_url,
+            "token": token,
+            "protocol": proto,
+            "carrier": carrier,
+            "tag": tag,
+        }
+        if item.get("userId") is not None and str(item.get("userId")).strip():
+            entry["userId"] = str(item.get("userId")).strip()
+        user_hdr = str(item.get("userIdHeader") or "New-Api-User").strip()
+        if user_hdr and re.fullmatch(r"[A-Za-z0-9-]+", user_hdr):
+            entry["userIdHeader"] = user_hdr
+        if item.get("quotaPerUnit") is not None:
+            entry["quotaPerUnit"] = item.get("quotaPerUnit")
+        if item.get("unit") is not None:
+            entry["unit"] = str(item.get("unit"))
+        endpoint = str(item.get("endpoint") or "").strip()
+        if endpoint and _is_safe_rel_path(endpoint):
+            entry["endpoint"] = endpoint
+        for k in ("balancePath", "totalPath", "usedPath"):
+            if item.get(k):
+                entry[k] = str(item.get(k)).strip()
+        if item.get("divisor") is not None:
+            entry["divisor"] = item.get("divisor")
+        hdrs = _sanitize_custom_headers(item.get("headers"))
+        if hdrs:
+            entry["headers"] = hdrs
+        for k in ("warnBelow", "hotBelow"):
+            if item.get(k) is not None:
+                entry[k] = item.get(k)
+        out.append(entry)
     return out
 
 

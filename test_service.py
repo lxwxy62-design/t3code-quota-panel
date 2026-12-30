@@ -20,6 +20,9 @@ class Service(unittest.TestCase):
             ctx=patch.object(module,"ROOT",Path(d.name))
             ctx.start()
             self.addCleanup(ctx.stop)
+        cp_ctx=patch.object(q,"_fetch_copilot_windows",return_value=(None,"","none"))
+        cp_ctx.start()
+        self.addCleanup(cp_ctx.stop)
         q._reset_runtime_state()
 
     def test_numeric(self):
@@ -475,6 +478,62 @@ class Service(unittest.TestCase):
         self.assertEqual(bad_proc.returncode, 1, bad_proc.stderr + bad_proc.stdout)
         help_proc = subprocess.run([sys.executable, "-B", "-X", "utf8", cli_path, "--help"], capture_output=True, text=True, check=False)
         self.assertIn("--strict", help_proc.stdout)
+
+    def test_v120_protocols_copilot_and_balances_carrier(self):
+        # 1) unlimited_quota token
+        unlim = q._parse_relay_entry("u1", "Unlim", {"code": True, "data": {"unlimited_quota": True}})
+        self.assertTrue(unlim and unlim.get("unlimited") is True and unlim["windows"][0]["label"] == "不限额")
+
+        # 2) New-API account-level /api/user/self
+        nu = q._parse_newapi_user_balance("na", "NA", {"success": True, "data": {"quota": 2500000}}, quota_per_unit=500000.0, unit="$")
+        self.assertEqual(nu["balance_num"], 5.0)
+        self.assertEqual(nu["windows"][0]["label"], "余额 $5")
+
+        # 3) OpenRouter /api/v1/auth/key fallback
+        ok_key = q._parse_openrouter_key_balance("or", "OR", {"data": {"limit": 20, "limit_remaining": 14.5, "usage": 5.5}})
+        self.assertEqual(ok_key["balance_num"], 14.5)
+        self.assertEqual(ok_key["windows"][0]["usedPercent"], 27.5)
+
+        # 4) Custom JSON path extraction + SSRF path guard
+        self.assertTrue(q._is_safe_rel_path("/api/v2/balance"))
+        self.assertFalse(q._is_safe_rel_path("../secret"))
+        self.assertFalse(q._is_safe_rel_path("http://evil.invalid/x"))
+        self.assertEqual(q._sanitize_custom_headers({"X-Custom": "1", "Host": "evil", "Authorization": "Bearer x"}), {"X-Custom": "1"})
+        cb = q._parse_custom_balance("c1", "Custom", {"data": {"items": [{"remain": 3200, "total": 10000}]}}, {
+            "balancePath": "data.items.0.remain", "totalPath": "data.items.0.total", "divisor": 100, "unit": "¥",
+        })
+        self.assertEqual(cb["balance_num"], 32.0)
+        self.assertEqual(cb["windows"][0]["usedPercent"], 68.0)
+
+        # 5) secretRef resolution via 0600 secrets.json (never logs secret)
+        sec_path = q.ROOT / "secrets.json"
+        sec_path.write_text(json.dumps({"relay:test": "sk-local-secret-only"}), encoding="utf-8")
+        self.assertEqual(q._resolve_secret("", "relay:test"), "sk-local-secret-only")
+
+        # 6) Copilot /copilot_internal/user parser
+        cp_wins, cp_plan = q._parse_copilot_user({
+            "copilot_plan": "individual_pro",
+            "quota_reset_date": "2027-01-01T00:00:00Z",
+            "quota_snapshots": {"premium_interactions": {"percent_remaining": 72.5, "unlimited": False}},
+        })
+        self.assertEqual(cp_plan, "Individual Pro")
+        self.assertEqual(cp_wins[0]["usedPercent"], 27.5)
+        self.assertEqual(cp_wins[0]["id"], "copilot_premium")
+
+        # 7) Payload routes carrier="balances" and copilot separately
+        payload = q._build_payload(
+            [q._make_window("go_weekly", "weekly", "每周", 10)],
+            [],
+            [],
+            relays=[{"slug": "or", "label": "OpenRouter", "carrier": "balances", "tag": "中转", "windows": ok_key["windows"]}],
+            copilot=(cp_wins, cp_plan),
+        )
+        ids = {a["id"]: a for a in payload["accounts"]}
+        self.assertIn("bal-relay-or", ids)
+        self.assertEqual(ids["bal-relay-or"]["providerInstanceId"], "balances")
+        self.assertEqual(ids["bal-relay-or"]["label"], "余额 · OpenRouter")
+        self.assertIn("copilot-premium", ids)
+        self.assertEqual(ids["copilot-premium"]["providerInstanceId"], "githubCopilot")
 
     @unittest.skipUnless(install.target.is_file(), "Requires local stock T3 Code server.asar")
     def test_version(self):

@@ -2,14 +2,14 @@
   "id": "t3-quota-panel",
   "apiVersion": 11,
   "name": "T3 额度面板",
-  "version": "1.1.1",
-  "description": "v1.1.1 · 收起态默认回归品牌矢量进度圆环（D1+L1+E1），支持在 ⋯ 菜单与设置页一键切换「圆环 / 横条」并可搭配紧凑胶囊模式；展开态保持极简，零多余工具栏与页脚。",
+  "version": "1.2.0",
+  "description": "v1.2.0 · 收起态默认迷你横条（支持 ⋯ 与设置页一键切圆环）、四源自动 2×2 排版、微分割与微渐变精修、余额与百分比彻底分治（含不限额与低余额预警）、中转站全协议（含 New-API 账户级/自定义 JSON）+ 设置页可视化管理与一键测试、GitHub Copilot 只读探测、彻底移除日均/约可用预测文案。",
   "author": "lxwxy62-design",
   "repository": "https://github.com/lxwxy62-design/t3code-quota-panel",
   "locales": {
     "en": {
       "name": "T3 Quota Panel",
-      "description": "v1.1.1 · Vector brand progress rings return as the default collapsed summary (D1+L1+E1), switchable anytime between Rings and Bars in both ⋯ menu and Settings; expanded view stays ultra-clean."
+      "description": "v1.2.0 · Slim bars by default (switchable to refined rings), 2x2 quad layout, subtle dividers & gradients, dedicated Balances group with low-balance alerts & unlimited quota, New-API account/custom JSON protocols, Settings relay manager + test/scan, read-only Copilot probe, no daily-avg clutter."
     }
   },
   "permissions": ["ui", "agent", "server"],

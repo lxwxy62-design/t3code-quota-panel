@@ -104,7 +104,7 @@ function jadeMount(host, refresh, usage, opts={}) {
   const hiddenChannelsKey = "t3.jadeQuota.hiddenChannels.v1"
   const hideZeroKey = "t3.jadeQuota.hideZero.v2"
   const showAuxKey = "t3.jadeQuota.showAux.v3"
-  const summaryStyleKey = "t3.jadeQuota.summaryStyle.v1"
+  const summaryStyleKey = "t3.jadeQuota.summaryStyle.v2"
   const openKey = "t3.jadeQuota.open.v2"
 
   let hidden = []
@@ -119,7 +119,7 @@ function jadeMount(host, refresh, usage, opts={}) {
   } catch {}
   let hideZero = store.get(hideZeroKey) !== "0"
   let showAux = store.get(showAuxKey) !== "0"
-  let summaryStyle = store.get(summaryStyleKey) === "bar" ? "bar" : "ring"
+  let summaryStyle = store.get(summaryStyleKey) === "ring" ? "ring" : "bar"
   let open = typeof opts.open === "boolean" ? opts.open : store.get(openKey) === "1"
   let compactBar = false
   let refreshingNow = false
@@ -269,10 +269,12 @@ function jadeMount(host, refresh, usage, opts={}) {
         const top = Math.max(...ch.items.map(it => it.value))
         return ch.name + " " + pct(display(top))
       }).join(" · ")
-      return r.name + (cleanPl ? " · " + cleanPl : "") + " · " + chDesc + note
+      return rowLabel(r) + (cleanPl ? " · " + cleanPl : "") + " · " + chDesc + note
     }
-    return r.name+(cleanPl?" · "+cleanPl:"")+(w?" · "+w.fullLabel+" · "+tr("已用 ","Used ")+pct(w.value)+" · "+tr("剩余 ","Left ")+pct(100-w.value)+" · "+countdown(w.reset):tr(" · 暂不可用"," · Unavailable"))+note
+    return rowLabel(r)+(cleanPl?" · "+cleanPl:"")+(w?" · "+w.fullLabel+" · "+tr("已用 ","Used ")+pct(w.value)+" · "+tr("剩余 ","Left ")+pct(100-w.value)+" · "+countdown(w.reset):tr(" · 暂不可用"," · Unavailable"))+note
   }
+  const rowLabel = r => r && r.key === "balances" ? tr("余额", "Balances") : String((r && r.name) || "")
+  const isUnlimited = w => /^(不限额|unlimited)$/i.test(String(w?.label || "").trim())
   const balanceAmount = w => {
     const m = /^余额\s+([^·]+?)(?:\s*·\s*今日-.+)?$/.exec(String(w?.label || "").trim())
     return m && (w.value === 0 || w.value === 100) && !Number.isFinite(w.reset) ? m[1].trim() : null
@@ -281,11 +283,45 @@ function jadeMount(host, refresh, usage, opts={}) {
     const m = /^余额\s+[^·]+?\s*·\s*(今日-.+)$/.exec(String(w?.label || "").trim())
     return m && !Number.isFinite(w.reset) ? m[1].trim() : null
   }
+  const parseBalanceSpec = raw => {
+    const s = String(raw || "").trim()
+    const m = /^([$¥])?\s*(-?\d+(?:\.\d+)?)$/.exec(s)
+    if (!m) return null
+    const num = Number(m[2])
+    if (!Number.isFinite(num)) return null
+    return { unit: m[1] || "", num }
+  }
+  const compactBalanceText = raw => {
+    const spec = parseBalanceSpec(raw)
+    if (!spec) return String(raw || "").trim()
+    const n = spec.num
+    if (!spec.unit) {
+      if (n >= 10000) return (n / 1000).toFixed(n >= 100000 ? 0 : 1).replace(/\.0$/, "") + "k"
+      if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, "") + "k"
+      return Math.abs(n - Math.round(n)) < 0.05 ? String(Math.round(n)) : n.toFixed(1)
+    }
+    if (n >= 1000) return spec.unit + (n / 1000).toFixed(1).replace(/\.0$/, "") + "k"
+    return spec.unit + (Math.abs(n - Math.round(n)) < 0.05 ? String(Math.round(n)) : n.toFixed(1))
+  }
+  const balanceSeverity = (raw, slug, usedPct=0) => {
+    if (usedPct >= 100) return "empty"
+    const spec = parseBalanceSpec(raw)
+    if (!spec) return "ok"
+    if (spec.num <= 0) return "empty"
+    const meta = slug ? extraData?.history?.relayMeta?.[slug] : null
+    const defWarn = spec.unit === "$" ? 5 : (spec.unit === "¥" ? 20 : 500)
+    const defHot = spec.unit === "$" ? 1 : (spec.unit === "¥" ? 5 : 100)
+    const warnBelow = Number.isFinite(Number(meta?.warnBelow)) ? Number(meta.warnBelow) : defWarn
+    const hotBelow = Number.isFinite(Number(meta?.hotBelow)) ? Number(meta.hotBelow) : defHot
+    if (hotBelow >= 0 && spec.num < hotBelow) return "hot"
+    if (warnBelow >= 0 && spec.num < warnBelow) return "warn"
+    return "ok"
+  }
   const cappedRatio = w => {
     const m = /^额度\s+(.+)$/.exec(String(w?.label || ""))
     return m ? m[1] : null
   }
-  const isPoolRow = r => r.items.length === 1 && !!balanceAmount(r.items[0])
+  const isPoolRow = r => r.items.length === 1 && (!!balanceAmount(r.items[0]) || isUnlimited(r.items[0]))
   let rows = []
   let selected = -1
   const reduced = win.matchMedia("(prefers-reduced-motion: reduce)")
@@ -327,7 +363,7 @@ function jadeMount(host, refresh, usage, opts={}) {
     if (Object.prototype.hasOwnProperty.call(JADE_BRAND_GLYPHS, k)) return JADE_BRAND_GLYPHS[k].color
     return "var(--bar-other)"
   }
-  const isRowHidden = r => hidden.includes(r.key) || hidden.includes(r.name) || (!!r.plan && hidden.includes(r.name + " " + r.plan))
+  const isRowHidden = r => hidden.includes(r.key) || hidden.includes(r.name) || (r.key === "balances" && hidden.includes("Balances")) || (!!r.plan && hidden.includes(r.name + " " + r.plan))
   const lineColor = r => {
     const k = jadeBrandKind(r.key, r.driver, r.name)
     if (k === "codex") return "var(--line-codex)"
@@ -362,6 +398,13 @@ function jadeMount(host, refresh, usage, opts={}) {
     getUsageData: () => usageData,
     getExtraData: () => extraData,
     getRows: () => rows,
+    selectTargetKey: (key) => {
+      const idx = rows.findIndex(x => x.key === key)
+      extra = ""
+      selected = idx
+      syncHead()
+      details()
+    },
     visibleRows, stale, isPoolRow, balanceAmount, peak, countdown, pct, lineColor, bjDate, flip, details, readSamples,
   })
   const isNearReset = reset => Number.isFinite(reset) && reset > Date.now() && reset - Date.now() <= 1800000
@@ -520,13 +563,16 @@ function jadeMount(host, refresh, usage, opts={}) {
     for (const r of rows) nameCounts.set(r.name, (nameCounts.get(r.name) || 0) + 1)
     for (const r of rows) {
       const cleanPl = stripOfficial(trPlan(r.plan))
-      const toggleLabel = (nameCounts.get(r.name) || 0) > 1 && cleanPl ? r.name + " " + cleanPl : r.name
+      const baseDisp = rowLabel(r)
+      const toggleLabel = (nameCounts.get(r.name) || 0) > 1 && cleanPl ? baseDisp + " " + cleanPl : baseDisp
       const rowChecked = !isRowHidden(r)
       const lbl = node(morePop, "label", "pop-chk")
       const inp = node(lbl, "input", "")
       inp.type = "checkbox"
       inp.checked = rowChecked
       inp.setAttribute("aria-label", toggleLabel)
+      const dot = node(lbl, "span", "pop-dot")
+      dot.style.setProperty("--dot", lineColor(r))
       jadeIcon(lbl, r.key, r.name, r.driver, 12)
       node(lbl, "span", "pop-chk-lbl", toggleLabel)
       inp.onchange = () => {
@@ -771,7 +817,7 @@ function jadeMount(host, refresh, usage, opts={}) {
       if (isSel) group.style.setProperty("--group-accent", lineColor(r))
       const head = node(group, "div", "group-head")
       jadeIcon(head, r.key, r.name, r.driver)
-      node(head, "span", "group-name", r.name)
+      node(head, "span", "group-name", rowLabel(r))
       const cleanPl = stripOfficial(trPlan(r.plan))
       if (cleanPl) {
         const pl = node(head, "span", "plan", cleanPl)
@@ -800,53 +846,49 @@ function jadeMount(host, refresh, usage, opts={}) {
         continue
       }
 
-      function buildAvgText(relayStatHint) {
-        if (relayStatHint && relayStatHint.avgDailyBurn > 0) {
-          const daysLeft = relayStatHint.latest > 0 ? relayStatHint.latest / relayStatHint.avgDailyBurn : 0
-          const daysStr = daysLeft >= 1
-            ? tr("约可用 " + daysLeft.toFixed(daysLeft >= 10 ? 0 : 1) + " 天", "~" + daysLeft.toFixed(daysLeft >= 10 ? 0 : 1) + "d left")
-            : tr("不足 1 天", "<1d left")
-          return { text: tr("日均 -", "Avg -") + fmtSimpleNum(relayStatHint.avgDailyBurn) + tr("", "/d") + " · " + daysStr, daysLeft }
+      function renderBalanceRow(container, w, iconKey, iconDriver, chName, chTag, relayStatHint, relaySlugHint) {
+        if (isUnlimited(w)) {
+          const row = node(container, "div", "bal-row")
+          jadeIcon(row, iconKey, chName, iconDriver, 12)
+          const sn = node(row, "span", "sub-name", chName)
+          sn.title = chName
+          const balRight = node(row, "span", "bal-right")
+          node(balRight, "span", "bal-val unlim", tr("不限额", "Unlimited"))
+          row.title = [rowLabel(r) + (chName !== r.name ? " · " + chName : ""), tr("不限额", "Unlimited")].join(" · ")
+          return true
         }
-        return { text: "", daysLeft: Infinity }
-      }
-      function renderBalanceRow(container, w, iconKey, iconDriver, chName, chTag, relayStatHint) {
         const bal = balanceAmount(w)
         if (!bal) return false
         const burn = balanceBurn(w)
-        const emptyPool = w.value >= 100
+        const sev = balanceSeverity(bal, relaySlugHint, w.value)
+        const emptyPool = sev === "empty"
         const disp = fmtBalDisplay(bal)
         const row = node(container, "div", "bal-row")
         jadeIcon(row, iconKey, chName, iconDriver, 12)
         const sn = node(row, "span", "sub-name", chName)
         sn.title = chName
-        const avgInfo = buildAvgText(relayStatHint)
         const burnDisplay = burn ? tr(burn, burn.replace("今日-", "Today -")) : ""
         const bm = /^今日-(.+)$/.exec(burn || "")
         const todayNum = bm ? bm[1].trim() : (relayStatHint && relayStatHint.todayBurn > 0 ? fmtSimpleNum(relayStatHint.todayBurn) : "")
         const balHoverAlt = (!emptyPool && todayNum) ? tr("今日 -" + todayNum, "Today -" + todayNum) : ""
         const balRight = node(row, "span", "bal-right")
         const unitLabel = emptyPool ? tr("已用尽", "Empty") : disp.unit
+        const valCls = emptyPool ? " hot" : (sev === "hot" ? " hot" : (sev === "warn" ? " warn" : ""))
         if (balHoverAlt) {
           balRight.dataset.alt = balHoverAlt
-          if (avgInfo.daysLeft < 7) balRight.dataset.pace = "ahead"
           const balMain = node(balRight, "span", "bal-main")
-          node(balMain, "span", "bal-val" + (emptyPool ? " hot" : ""), disp.num)
-          if (unitLabel) node(balMain, "span", "bal-unit" + (emptyPool ? " hot" : ""), unitLabel)
+          node(balMain, "span", "bal-val" + valCls, disp.num)
+          if (unitLabel) node(balMain, "span", "bal-unit" + valCls, unitLabel)
         } else {
-          node(balRight, "span", "bal-val" + (emptyPool ? " hot" : ""), disp.num)
-          if (unitLabel) node(balRight, "span", "bal-unit" + (emptyPool ? " hot" : ""), unitLabel)
+          node(balRight, "span", "bal-val" + valCls, disp.num)
+          if (unitLabel) node(balRight, "span", "bal-unit" + valCls, unitLabel)
         }
-        row.title = [r.name + (chName !== r.name ? " · " + chName : ""), tr("可用余额 ", "Balance ") + disp.num + (unitLabel ? " " + unitLabel : ""), burnDisplay, avgInfo.text].filter(Boolean).join(" · ")
-        if ((emptyPool || avgInfo.daysLeft < 7) && (burnDisplay || avgInfo.text)) {
-          node(container, "div", "bal-meta", [burnDisplay, avgInfo.text].filter(Boolean).join(" · "))
-        }
+        row.title = [rowLabel(r) + (chName !== r.name ? " · " + chName : ""), tr("可用余额 ", "Balance ") + disp.num + (unitLabel ? " " + unitLabel : ""), burnDisplay].filter(Boolean).join(" · ")
         return true
       }
-      function renderWindowLine(container, w, barBrandKey, barDriver, barName, relayStatHint, isAux=false) {
-        const bal = balanceAmount(w)
-        if (bal) {
-          renderBalanceRow(container, w, barBrandKey, barDriver, barName, "", relayStatHint)
+      function renderWindowLine(container, w, barBrandKey, barDriver, barName, relayStatHint, isAux=false, relaySlugHint=null) {
+        if (balanceAmount(w) || isUnlimited(w)) {
+          renderBalanceRow(container, w, barBrandKey, barDriver, barName, "", relayStatHint, relaySlugHint)
           return
         }
         const line = node(container, "div", "line")
@@ -860,6 +902,10 @@ function jadeMount(host, refresh, usage, opts={}) {
         const fill = node(track, "div", "fill" + (shown > 0 ? " nonzero" : ""))
         fill.style.setProperty("--level", String(shown))
         fill.style.setProperty("--tone", isAux ? "var(--bar-claude)" : toneVar(w.value, barBrandKey, barDriver, barName))
+        const barKind = jadeBrandKind(barBrandKey, barDriver, barName)
+        if (!isAux && w.value < 70 && (barKind === "antigravity" || barKind === "dsh")) {
+          fill.style.setProperty("--tone-grad", barKind === "antigravity" ? "var(--grad-ag)" : "var(--grad-dsh)")
+        }
         const id = JSON.stringify([r.key,barName,w.fullLabel,w.label])
         const prev = levels.get(id)
         levels.set(id,shown)
@@ -961,8 +1007,8 @@ function jadeMount(host, refresh, usage, opts={}) {
               ? matchRelaySlug({ key: ch.id, plan: ch.name, name: ch.name })
               : null
             const chStat = chSlug ? extraData?.history?.relayStats?.[chSlug] : null
-            if (chVisible.length === 1 && balanceAmount(chVisible[0])) {
-              renderBalanceRow(subTree, chVisible[0], ch.brand || ch.id, ch.brand || ch.id, ch.name, ch.tag, chStat)
+            if (chVisible.length === 1 && (balanceAmount(chVisible[0]) || isUnlimited(chVisible[0]))) {
+              renderBalanceRow(subTree, chVisible[0], ch.brand || ch.id, ch.brand || ch.id, ch.name, ch.tag, chStat, chSlug)
               continue
             }
             const sh = node(subTree, "div", "sub-head")
@@ -970,7 +1016,7 @@ function jadeMount(host, refresh, usage, opts={}) {
             const sn = node(sh, "span", "sub-name", ch.name)
             sn.title = ch.name
             for (const w of chVisible) {
-              renderWindowLine(subTree, w, chBarBrand, chBarBrand, ch.name, chStat)
+              renderWindowLine(subTree, w, chBarBrand, chBarBrand, ch.name, chStat, false, chSlug)
             }
           }
           if (r.channels.length > MAX_CH_VISIBLE) {
@@ -989,7 +1035,7 @@ function jadeMount(host, refresh, usage, opts={}) {
         const relaySlug = isPoolRow(r) ? matchRelaySlug(r) : null
         const relayStat = relaySlug ? extraData?.history?.relayStats?.[relaySlug] : null
         for (const w of visibleItems) {
-          renderWindowLine(group, w, r.key, r.driver, r.name, relayStat)
+          renderWindowLine(group, w, r.key, r.driver, r.name, relayStat, false, relaySlug)
         }
       }
     }
@@ -1004,23 +1050,54 @@ function jadeMount(host, refresh, usage, opts={}) {
     const visible = vRows.map(r => [rows.findIndex(x => x.key === r.key), r])
     if (visible.length) {
       bar.classList.remove("empty")
-      const cols = String(Math.min(3, visible.length))
+      const cols = visible.length === 4 ? "2" : String(Math.min(3, visible.length))
       bar.style.setProperty("--cols", cols)
       itemsWrap.style.setProperty("--cols", cols)
       const nameCounts = new Map()
       for (const [, r] of visible) nameCounts.set(r.name, (nameCounts.get(r.name) || 0) + 1)
+      const sevRank = { ok: 0, warn: 1, hot: 2, empty: 3 }
       for (const [index, r] of visible) {
         const item = node(itemsWrap, "button", "item")
         item.type = "button"
         item.dataset.index = String(index)
-        const allBalanceChannels = Array.isArray(r.channels) && r.channels.length > 1 && r.items.length > 0 && r.items.every(jadeIsBalanceItem)
-        const poolVal = isPoolRow(r) ? balanceAmount(r.items[0]) : (allBalanceChannels ? tr(r.channels.length + " 源", r.channels.length + " src") : null)
-        const poolEmpty = !allBalanceChannels && !!poolVal && r.value >= 100
+        const singleUnlim = r.items.length === 1 && isUnlimited(r.items[0])
+        const singleBalRaw = isPoolRow(r) && !singleUnlim ? balanceAmount(r.items[0]) : null
+        const allBalanceChannels = Array.isArray(r.channels) && r.channels.length > 0 && r.items.length > 0 && r.items.every(jadeIsBalanceItem)
+        const singleChBalRaw = (allBalanceChannels && r.channels.length === 1 && r.channels[0].items.length === 1 && !isUnlimited(r.channels[0].items[0]))
+          ? balanceAmount(r.channels[0].items[0])
+          : null
+        const isUnlimTile = singleUnlim || (allBalanceChannels && r.channels.length === 1 && r.channels[0].items.length === 1 && isUnlimited(r.channels[0].items[0]))
+        const effBalRaw = singleBalRaw || singleChBalRaw
+        const poolVal = isUnlimTile
+          ? tr("不限额", "Unlim")
+          : (effBalRaw ? compactBalanceText(effBalRaw) : (allBalanceChannels ? tr(r.channels.length + " 源", r.channels.length + " src") : null))
+        let poolSev = "ok"
+        if (!isUnlimTile && effBalRaw) {
+          const rSlug = matchRelaySlug(r)
+          const cSlug = allBalanceChannels && r.channels[0] ? matchRelaySlug({ key: r.channels[0].id, plan: r.channels[0].name, name: r.channels[0].name }) : null
+          poolSev = balanceSeverity(effBalRaw, rSlug || cSlug, r.value)
+        } else if (allBalanceChannels && r.channels.length > 1) {
+          for (const ch of r.channels) {
+            const cSlug = matchRelaySlug({ key: ch.id, plan: ch.name, name: ch.name })
+            for (const it of ch.items || []) {
+              const b = balanceAmount(it)
+              if (b) {
+                const sv = balanceSeverity(b, cSlug, it.value)
+                if (sevRank[sv] > sevRank[poolSev]) poolSev = sv
+              }
+            }
+          }
+        }
+        const poolEmpty = poolSev === "empty"
         const top = node(item, "span", "item-top")
-        const gauge = node(top, "span", "gauge" + ((!poolVal && r.value >= 90) || poolEmpty ? " alert" : ""))
-        const level = poolVal ? 100 : Math.max(0, Math.min(100, display(r.value) || 0))
-        const tone = poolEmpty ? "var(--tone-hot)" : toneVar(poolVal ? 1 : r.value, r.key, r.driver, r.name)
-        const RING_R = 11.5
+        const gauge = node(top, "span", "gauge" + ((!poolVal && r.value >= 90) || poolSev === "hot" || poolEmpty ? " alert" : ""))
+        const level = poolVal
+          ? (poolSev === "empty" ? 0 : (poolSev === "hot" ? 15 : (poolSev === "warn" ? 35 : 100)))
+          : Math.max(0, Math.min(100, display(r.value) || 0))
+        const tone = poolVal
+          ? (poolSev === "hot" || poolEmpty ? "var(--tone-hot)" : (poolSev === "warn" ? "var(--tone-warn)" : toneVar(1, r.key, r.driver, r.name)))
+          : toneVar(r.value, r.key, r.driver, r.name)
+        const RING_R = 12
         const RING_C = 2 * Math.PI * RING_R
         const ringSvg = svgEl("svg", { class: "ring-svg", viewBox: "0 0 28 28", "aria-hidden": "true" })
         ringSvg.append(svgEl("circle", { class: "ring-track", cx: 14, cy: 14, r: RING_R }))
@@ -1036,7 +1113,7 @@ function jadeMount(host, refresh, usage, opts={}) {
         ringSvg.append(arc)
         gauge.append(ringSvg)
         jadeIcon(gauge, r.key, r.name, r.driver)
-        const cls = poolVal ? (poolEmpty ? "hot" : "") : levelClass(r.value)
+        const cls = poolVal ? (poolSev === "hot" || poolEmpty ? "hot" : (poolSev === "warn" ? "warn" : "")) : levelClass(r.value)
         const text = poolVal || pct(display(r.value))
         const number=node(top, "span", "pct" + (cls ? " " + cls : "") + (text.length>4?" wide":""),text)
         const oldValue=previousPercent.get(r.key)
@@ -1045,13 +1122,14 @@ function jadeMount(host, refresh, usage, opts={}) {
           number.animate([{opacity:.55,transform:"translateY(2px)"},{opacity:1,transform:"translateY(0)"}],{duration:220,easing:"ease-out"})
         }
         const cleanPl = stripOfficial(trPlan(r.plan))
-        const tileName = (nameCounts.get(r.name) || 0) > 1 && cleanPl ? cleanPl : r.name
+        const baseDisp = rowLabel(r)
+        const tileName = (nameCounts.get(r.name) || 0) > 1 && cleanPl ? cleanPl : baseDisp
         node(item, "span", "name", tileName)
         const mini=node(item,"span","mini-bar")
-        const fill=node(mini,"span","mini-fill"+((poolVal || display(r.value)>0)?" nonzero":""))
-        fill.style.setProperty("--level",String(poolVal?100:(display(r.value)||0)))
+        const fill=node(mini,"span","mini-fill"+(level>0?" nonzero":""))
+        fill.style.setProperty("--level",String(level))
         fill.style.setProperty("--tone",tone)
-        item.title = poolVal ? (r.name + (cleanPl ? " · " + cleanPl : "") + (allBalanceChannels ? " · " + poolVal : tr(" · 余额 ", " · Bal ") + poolVal + (poolEmpty ? tr("（已用尽）", " (Empty)") : ""))) : accessible(r)
+        item.title = poolVal ? (baseDisp + (cleanPl ? " · " + cleanPl : "") + (isUnlimTile ? tr(" · 不限额", " · Unlimited") : (allBalanceChannels && r.channels.length > 1 ? " · " + poolVal : tr(" · 余额 ", " · Bal ") + (effBalRaw || poolVal) + (poolEmpty ? tr("（已用尽）", " (Empty)") : "")))) : accessible(r)
         item.setAttribute("aria-label",item.title)
         item.onclick = () => {
           if (open && selected === index) {

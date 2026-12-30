@@ -413,7 +413,7 @@ def run_tests(save_shots: bool) -> int:
                   const primaryFills = Array.from(openSR.querySelectorAll('section.group .line .fill.nonzero'));
                   const primaryBarMeta = {
                     trackShadows: primaryTracks.every((t) => getComputedStyle(t).boxShadow === 'none'),
-                    fillNoGrad: primaryFills.every((f) => getComputedStyle(f).backgroundImage === 'none'),
+                    fillHasBrandGrad: primaryFills.some((f) => getComputedStyle(f).backgroundImage.includes('linear-gradient')),
                     fillNoShadow: primaryFills.every((f) => getComputedStyle(f).boxShadow === 'none'),
                     fillFullOpacity: primaryFills.every((f) => getComputedStyle(f).opacity === '1'),
                     fullIdleCount: openSR.querySelectorAll('.fill.full-idle').length,
@@ -470,7 +470,9 @@ def run_tests(save_shots: bool) -> int:
                   const firstPlot = openSR.querySelector('.series .plot');
                   const firstBadge = openSR.querySelector('.series .series-head small');
                   const plotHeight = parseFloat(getComputedStyle(firstPlot).height);
-                  const permDotsCount = openSR.querySelectorAll('.series .plot circle:not(.scrub-dot)').length;
+                  const permDotsCount = openSR.querySelectorAll('.series .plot circle:not(.scrub-dot):not(.end-dot)').length;
+                  const endDotsCount = openSR.querySelectorAll('.series .plot circle.end-dot').length;
+                  const adviceInteractive = openSR.querySelector('.advice')?.tagName === 'BUTTON' && openSR.querySelector('.advice').classList.contains('interactive');
                   const trendCapBtn = openSR.querySelector('.trend-caption');
                   const trendCapTag = trendCapBtn?.tagName || '';
                   const plotRect = firstPlot.getBoundingClientRect();
@@ -686,7 +688,7 @@ def run_tests(save_shots: bool) -> int:
                     auxLinesAfterFold, auxToggleWhenUnchecked, popResetWhenUnchecked, auxToggleAfterReset, auxLinesAfterReset,
                     hasSubTree, railMeta, carrierColors, balInfo, noPaceTips, nearResetAltCount, popChkLabels, noNoiseWords, trackHeight, primaryBarMeta, settingsRowKeys, bloatCounts,
                     popOpen1, popFootZh, refreshBtnEnd, popStayedOpen, flipUpdated, backArrowVisible, analysisNoDisclaimer,
-                    trendCaptionRem, trendNoteRem, defaultBadge, plotHeight, permDotsCount, trendCapTag, wbStroke, scrubActive, scrubLineVis, scrubRestored,
+                    trendCaptionRem, trendNoteRem, defaultBadge, plotHeight, permDotsCount, endDotsCount, adviceInteractive, trendCapTag, wbStroke, scrubActive, scrubLineVis, scrubRestored,
                     trendCaptionUsed, trendNoteUsed, returnedToDetails,
                     dshAfterHideWb, barAfterHideCodex, grpAfterHideCodex, trendTitlesFiltered, trendSegPad, trendHasCommaBalance, restoredGroups, auxStillCollapsedAfterRestoreAll,
                     truncChecks,
@@ -731,10 +733,10 @@ def run_tests(save_shots: bool) -> int:
             assert res["noNoiseWords"] is True, "Redundant 官方/订阅/中转 text leaked on card"
             assert abs(res["trackHeight"] - 3.5) <= 0.2, res["trackHeight"]
             pbm = res["primaryBarMeta"]
-            assert pbm["trackShadows"] is True and pbm["fillNoGrad"] is True and pbm["fillNoShadow"] is True, pbm
+            assert pbm["trackShadows"] is True and pbm["fillHasBrandGrad"] is True and pbm["fillNoShadow"] is True, pbm
             assert pbm["fillFullOpacity"] is True and pbm["fullIdleCount"] == 0 and pbm["distinctColors"] >= 3, pbm
             assert len(pbm["altStamps"]) >= 6 and all(a["text"] == a["mainText"] and "剩 " in a["alt"] and "速率" not in a["alt"] and "暂未消耗" not in a["alt"] and "NaN" not in a["alt"] and "undefined" not in a["alt"] for a in pbm["altStamps"]), pbm["altStamps"]
-            assert "health" in res["settingsRowKeys"] and "summaryRing" in res["settingsRowKeys"] and "showAuxEnabled" in res["settingsRowKeys"] and "pace" not in res["settingsRowKeys"] and "showAuxPool" not in res["settingsRowKeys"] and "showAux" not in res["settingsRowKeys"], res["settingsRowKeys"]
+            assert "health" in res["settingsRowKeys"] and "summaryRing" in res["settingsRowKeys"] and "copilotProbe" in res["settingsRowKeys"] and "relayActions" in res["settingsRowKeys"] and "showAuxEnabled" in res["settingsRowKeys"] and "pace" not in res["settingsRowKeys"] and "showAuxPool" not in res["settingsRowKeys"] and "showAux" not in res["settingsRowKeys"], res["settingsRowKeys"]
             assert not any("3p" in k or "antigravity::gemini" in k for k in res["settingsRowKeys"] if k.startswith("showCh:")), res["settingsRowKeys"]
             assert any(k.startswith("showCh:") for k in res["settingsRowKeys"]), res["settingsRowKeys"]
             bc = res["bloatCounts"]
@@ -749,7 +751,7 @@ def run_tests(save_shots: bool) -> int:
             assert res["trendSegPad"] == "2px", res["trendSegPad"]
             assert res["trendHasCommaBalance"] is True, "Relay balance trend summary should use thousands commas"
             assert res["defaultBadge"] == "88%" and res["scrubLineVis"] == "visible" and res["scrubActive"] != "" and res["scrubRestored"] == res["defaultBadge"], (res["defaultBadge"], res["scrubActive"], res["scrubRestored"])
-            assert abs(res["plotHeight"] - 40.0) <= 0.5 and res["permDotsCount"] == 0 and res["trendCapTag"] == "BUTTON" and res["wbStroke"] == "var(--line-dsh)", (res["plotHeight"], res["permDotsCount"], res["trendCapTag"], res["wbStroke"])
+            assert abs(res["plotHeight"] - 40.0) <= 0.5 and res["permDotsCount"] == 0 and res["endDotsCount"] >= 3 and res["adviceInteractive"] is True and res["trendCapTag"] == "BUTTON" and res["wbStroke"] == "var(--line-dsh)", (res["plotHeight"], res["permDotsCount"], res["endDotsCount"], res["adviceInteractive"], res["trendCapTag"], res["wbStroke"])
             assert res["dkChkMeta"] == {"appearance": "none", "bg": "rgb(70, 68, 84)"}, res["dkChkMeta"]
             # Two-level filtering assertions
             assert "WorkBuddy" not in res["dshAfterHideWb"] and "OpenCode Go" in res["dshAfterHideWb"]
@@ -1170,34 +1172,37 @@ def run_tests(save_shots: bool) -> int:
                   const shell = sr.querySelector('.shell');
                   const defSummary = shell.dataset.summary;
                   const ringCount = sr.querySelectorAll('.ring-svg').length;
+                  const ringDisplayInBar0 = getComputedStyle(sr.querySelector('.ring-svg')).display;
+                  const miniDisplayInBar0 = getComputedStyle(sr.querySelector('.mini-bar')).display;
+                  // Toggle Bar -> Ring via popover item index 4 (menu stays open!)
+                  sr.querySelector('.menu-btn').click(); await wait(20);
+                  const item4Before = sr.querySelectorAll('.pop-item')[4]?.textContent || '';
+                  sr.querySelectorAll('.pop-item')[4].click(); await wait(20);
+                  const popStillOpen = sr.querySelector('.more-pop').matches(':popover-open') || sr.querySelector('.more-pop').classList.contains(':popover-open');
+                  const afterRingSummary = shell.dataset.summary;
                   const dshStroke = getComputedStyle(sr.querySelectorAll('.item')[2].querySelector('.ring-arc')).stroke;
                   const miniDisplayInRing = getComputedStyle(sr.querySelector('.mini-bar')).display;
                   const ringOffRem = parseFloat(sr.querySelectorAll('.item')[0].querySelector('.ring-arc').getAttribute('stroke-dashoffset'));
                   // Flip remaining -> used via popover item 1, verify ring arc shortens (offset increases)
-                  sr.querySelector('.menu-btn').click(); await wait(20);
                   Array.from(sr.querySelectorAll('.pop-item'))[1].click(); await wait(20);
                   const ringOffUsed = parseFloat(sr.querySelectorAll('.item')[0].querySelector('.ring-arc').getAttribute('stroke-dashoffset'));
                   // Flip back to remaining
                   Array.from(sr.querySelectorAll('.pop-item'))[1].click(); await wait(20);
-                  // Toggle Ring -> Bar via popover item index 4 (menu stays open!)
-                  const item4Before = sr.querySelectorAll('.pop-item')[4]?.textContent || '';
+                  const item4Ring = sr.querySelectorAll('.pop-item')[4]?.textContent || '';
+                  // Toggle back Ring -> Bar
                   sr.querySelectorAll('.pop-item')[4].click(); await wait(20);
-                  const popStillOpen = sr.querySelector('.more-pop').matches(':popover-open') || sr.querySelector('.more-pop').classList.contains(':popover-open');
-                  const afterBarSummary = shell.dataset.summary;
-                  const ringDisplayInBar = getComputedStyle(sr.querySelector('.ring-svg')).display;
-                  const miniDisplayInBar = getComputedStyle(sr.querySelector('.mini-bar')).display;
-                  const item4Bar = sr.querySelectorAll('.pop-item')[4]?.textContent || '';
-                  // Toggle back Bar -> Ring
-                  sr.querySelectorAll('.pop-item')[4].click(); await wait(20);
-                  const backRingSummary = shell.dataset.summary;
+                  const backBarSummary = shell.dataset.summary;
                   if (sr.querySelector('.more-pop').matches(':popover-open')) sr.querySelector('.more-pop').hidePopover();
-                  // Narrow 210px check with 100% value in Ring mode
+                  // Switch to Ring for narrow 210px check
+                  sr.querySelector('.menu-btn').click(); await wait(20);
+                  sr.querySelectorAll('.pop-item')[4].click(); await wait(20);
+                  if (sr.querySelector('.more-pop').matches(':popover-open')) sr.querySelector('.more-pop').hidePopover();
                   box.style.width = '210px'; await wait(20);
                   const narrowOverflow = sr.querySelector('.bar').scrollWidth > sr.querySelector('.bar').clientWidth + 1;
                   const narrowItemOverflow = Array.from(sr.querySelectorAll('.item')).some((e) => e.scrollWidth > e.clientWidth + 1);
                   v.dispose(); box.remove();
 
-                  // EN popover label check
+                  // EN popover label check (default Bar -> Rings)
                   const eb = document.createElement('div'); document.body.appendChild(eb);
                   const ev = jadeMount(eb, async () => {}, () => {}, { persist: false, open: false, t: (_z, e) => e });
                   ev.update(provs, [], null, {});
@@ -1206,18 +1211,114 @@ def run_tests(save_shots: bool) -> int:
                   ev.dispose(); eb.remove();
 
                   return {
-                    defSummary, ringCount, dshStroke, miniDisplayInRing, ringOffRem, ringOffUsed,
-                    item4Before, popStillOpen, afterBarSummary, ringDisplayInBar, miniDisplayInBar, item4Bar,
-                    backRingSummary, narrowOverflow, narrowItemOverflow, enItem4,
+                    defSummary, ringCount, ringDisplayInBar0, miniDisplayInBar0, dshStroke, miniDisplayInRing, ringOffRem, ringOffUsed,
+                    item4Before, popStillOpen, afterRingSummary, item4Ring, backBarSummary, narrowOverflow, narrowItemOverflow, enItem4,
                   };
                 }"""
             )
-            assert v111["defSummary"] == "ring" and v111["ringCount"] == 3 and v111["dshStroke"] == "rgb(78, 109, 216)", v111
-            assert v111["miniDisplayInRing"] == "none" and v111["ringOffRem"] < v111["ringOffUsed"], v111
-            assert v111["popStillOpen"] is True and v111["afterBarSummary"] == "bar" and v111["ringDisplayInBar"] == "none" and v111["miniDisplayInBar"] != "none", v111
-            assert v111["backRingSummary"] == "ring" and not v111["narrowOverflow"] and not v111["narrowItemOverflow"], v111
-            assert "Ring summary" in v111["enItem4"] and "Bars" in v111["enItem4"] and not cjk_re.search(v111["enItem4"]), v111
-            print("V111_RING_E2E_OK:", json.dumps(v111, ensure_ascii=False))
+            assert v111["defSummary"] == "bar" and v111["ringCount"] == 3 and v111["ringDisplayInBar0"] == "none" and v111["miniDisplayInBar0"] != "none", v111
+            assert v111["popStillOpen"] is True and v111["afterRingSummary"] == "ring" and v111["dshStroke"] == "rgb(78, 109, 216)" and v111["miniDisplayInRing"] == "none" and v111["ringOffRem"] < v111["ringOffUsed"], v111
+            assert v111["backBarSummary"] == "bar" and not v111["narrowOverflow"] and not v111["narrowItemOverflow"], v111
+            assert "Bar summary" in v111["enItem4"] and "Rings" in v111["enItem4"] and not cjk_re.search(v111["enItem4"]), v111
+            print("S0_BAR_DEFAULT_RING_TOGGLE_OK:", json.dumps(v111, ensure_ascii=False))
+
+            # v1.2.0 E2E: Combo 1 (V1 2x2 quad layout, V4 clickable advice jump, R1 balance/unlimited/warn/hot, fx icon, zero daily-avg/ETA clutter!)
+            v120 = page.evaluate(
+                r"""async () => {
+                  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+                  const now = new Date().toISOString();
+                  const h = (hrs) => new Date(Date.now() + hrs * 3600000).toISOString();
+                  const box = document.createElement('div');
+                  box.style.width = '292px';
+                  document.body.appendChild(box);
+                  const provs = [
+                    { instanceId: "codex", driver: "codex", enabled: true, displayName: "Codex", usageLimits: { checkedAt: now, windows: [{ id: "primary", kind: "weekly", label: "Weekly", usedPercent: 4, resetsAt: h(120) }] } },
+                    { instanceId: "antigravity", driver: "antigravity", enabled: true, displayName: "Antigravity", usageLimits: { checkedAt: now, windows: [{ id: "gemini-5h", kind: "session", label: "Session", usedPercent: 78, resetsAt: h(2) }] } },
+                    { instanceId: "fx", driver: "fx", enabled: true, displayName: "fx", usageLimits: { checkedAt: now, windows: [{ id: "fx_5h", kind: "session", label: "5 小时", usedPercent: 20, resetsAt: h(3) }] } },
+                    { instanceId: "balances", driver: "balances", enabled: true, displayName: "余额", channels: [
+                      { id: "bal:openrouter", brand: "openrouter", name: "OpenRouter", tag: "中转", windows: [{ id: "or_bal", kind: "other", label: "余额 $3.5", usedPercent: 0, resetsAt: null }] },
+                      { id: "bal:deepseek", brand: "deepseek", name: "DeepSeek", tag: "中转", windows: [{ id: "ds_bal", kind: "other", label: "余额 ¥42.8", usedPercent: 0, resetsAt: null }] },
+                      { id: "bal:unlim", brand: "relay", name: "UnlimPool", tag: "中转", windows: [{ id: "u_bal", kind: "other", label: "不限额", usedPercent: 0, resetsAt: null }] },
+                    ], usageLimits: { checkedAt: now, windows: [] } },
+                  ];
+                  const highBurnHist = {
+                    samples: [
+                      [Date.now() - 3600000, [["codex", 3], ["antigravity", 72]]],
+                      [Date.now() - 60000, [["codex", 4], ["antigravity", 78]]],
+                    ],
+                    relayBalances: { "openrouter": [[Date.now() - 172800000, 12.0], [Date.now() - 60000, 3.5]], "workbuddy-local": [[Date.now() - 172800000, 7723], [Date.now() - 60000, 5553]] },
+                    relayStats: { "workbuddy-local": { avgDailyBurn: 1085.4, todayBurn: 320, spanDays: 2.1, latest: 5553 }, "openrouter": { avgDailyBurn: 4.2, todayBurn: 1.1, spanDays: 2.0, latest: 3.5 } },
+                    relayMeta: { openrouter: { warnBelow: 5, hotBelow: 1 } },
+                  };
+                  const v = jadeMount(box, async () => {}, () => {}, { persist: false, open: false });
+                  v.update(provs, [], null, { history: highBurnHist });
+                  const sr = box.shadowRoot;
+                  const quadCols = getComputedStyle(sr.querySelector('.bar-items')).getPropertyValue('--cols').trim();
+                  const balTileText = sr.querySelectorAll('.item')[3]?.querySelector('.pct')?.textContent || '';
+                  const balTileWarn = !!sr.querySelectorAll('.item')[3]?.querySelector('.pct.warn');
+                  const fxSvgExists = !!sr.querySelectorAll('.item')[2]?.querySelector('.brand-svg');
+
+                  // Single low-balance relay tile shows short "$3.5" instead of fake "100%"
+                  const singleBox = document.createElement('div');
+                  singleBox.style.width = '292px';
+                  document.body.appendChild(singleBox);
+                  const sv = jadeMount(singleBox, async () => {}, () => {}, { persist: false, open: false });
+                  sv.update([{ instanceId: "or", driver: "openrouter", enabled: true, displayName: "OpenRouter", usageLimits: { checkedAt: now, windows: [{ id: "or_bal", kind: "other", label: "余额 $3.5", usedPercent: 0, resetsAt: null }] } }], [], null, { history: highBurnHist });
+                  const singleTileText = singleBox.shadowRoot.querySelector('.item .pct')?.textContent || '';
+                  const singleTileWarn = !!singleBox.shadowRoot.querySelector('.item .pct.warn');
+                  sv.dispose(); singleBox.remove();
+
+                  // Open details + check NO 日均/约可用/.bal-meta anywhere (including WorkBuddy high burn!)
+                  const wbBox = document.createElement('div');
+                  wbBox.style.width = '292px';
+                  document.body.appendChild(wbBox);
+                  const wbv = jadeMount(wbBox, async () => {}, () => {}, { persist: false, open: true });
+                  wbv.update([
+                    { instanceId: "codex", driver: "codex", enabled: true, displayName: "Codex", usageLimits: { checkedAt: now, windows: [{ id: "primary", kind: "weekly", label: "Weekly", usedPercent: 4, resetsAt: h(120) }] } },
+                    { instanceId: "antigravity", driver: "antigravity", enabled: true, displayName: "Antigravity", usageLimits: { checkedAt: now, windows: [{ id: "gemini-5h", kind: "session", label: "Session", usedPercent: 78, resetsAt: h(2) }] } },
+                    { instanceId: "dsh", driver: "dsh", enabled: true, displayName: "DSH", channels: [
+                      { id: "dsh:workbuddy", brand: "workbuddy", name: "WorkBuddy", tag: "中转", windows: [{ id: "wb_bal", kind: "other", label: "余额 5553", usedPercent: 0, resetsAt: null }] },
+                    ], usageLimits: { checkedAt: now, windows: [] } },
+                  ], [], null, { history: highBurnHist });
+                  const wbSr = wbBox.shadowRoot;
+                  const detailsText = wbSr.querySelector('.body').textContent;
+                  const detailsTitles = Array.from(wbSr.querySelectorAll('[title]')).map((e) => e.title).join(' ');
+                  const balMetaCnt = wbSr.querySelectorAll('.bal-meta').length;
+                  // Jump to Trends -> verify zero 日均/约可用 in trends AND clickable advice returns + selects Codex!
+                  wbSr.querySelector('.menu-btn').click(); await wait(20);
+                  Array.from(wbSr.querySelectorAll('.pop-item'))[0].click(); await wait(40);
+                  const trendsText = wbSr.querySelector('.body').textContent;
+                  const advBtn = wbSr.querySelector('button.advice.interactive');
+                  const advTitle = advBtn?.querySelector('.advice-title')?.textContent || '';
+                  advBtn?.click(); await wait(40);
+                  const jumpedSelected = wbSr.querySelector('section.group.selected .group-name')?.textContent || '';
+                  wbv.dispose(); wbBox.remove();
+
+                  // Balances drawer check: unlimited label + warn class + zero 100%
+                  v.setOpen(true); await wait(30);
+                  const balDrawerText = sr.querySelector('.body').textContent;
+                  const hasUnlim = !!sr.querySelector('.bal-val.unlim');
+                  const hasBalWarn = !!sr.querySelector('.bal-val.warn');
+                  v.dispose(); box.remove();
+
+                  return {
+                    quadCols, balTileText, balTileWarn, fxSvgExists,
+                    singleTileText, singleTileWarn,
+                    balMetaCnt,
+                    hasAvgInDetails: /日均|约可用|Avg -|d left/.test(detailsText + ' ' + detailsTitles),
+                    hasAvgInTrends: /日均|约可用|Avg -|d left/.test(trendsText),
+                    advTitle, jumpedSelected, hasUnlim, hasBalWarn,
+                    balDrawerHas100: balDrawerText.includes('100%'),
+                  };
+                }"""
+            )
+            assert v120["quadCols"] == "2" and v120["fxSvgExists"] is True, v120
+            assert v120["balTileText"] == "3 源" and v120["balTileWarn"] is True, v120
+            assert v120["singleTileText"] == "$3.5" and v120["singleTileWarn"] is True and "100%" not in v120["singleTileText"], v120
+            assert v120["balMetaCnt"] == 0 and v120["hasAvgInDetails"] is False and v120["hasAvgInTrends"] is False, v120
+            assert "Codex" in v120["advTitle"] and v120["jumpedSelected"] == "Codex", v120
+            assert v120["hasUnlim"] is True and v120["hasBalWarn"] is True and v120["balDrawerHas100"] is False, v120
+            print("V120_COMBO1_E2E_OK:", json.dumps(v120, ensure_ascii=False))
             assert not console_errors, console_errors
             ctx.close()
 

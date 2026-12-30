@@ -287,7 +287,7 @@ if __name__=="__main__":
             assert open_m["pillLeftovers"] == 0, open_m
             assert open_m["zeroToggleCount"] == 0, open_m
             assert len(set(open_m["colors"])) >= 3, open_m["colors"]
-            assert all("linear-gradient" not in c for c in open_m["colors"]), open_m["colors"]
+            assert any("linear-gradient" in c for c in open_m["colors"]) and any("rgb(" in c and "linear-gradient" not in c for c in open_m["colors"]), open_m["colors"]
             print(f"PASS width={card_w} night={night} bars={open_m['trackCount']} axis=OK chev=OK plans=OK colors=3")
 
             # Default mode is Remaining (95% left for 5% used Codex)

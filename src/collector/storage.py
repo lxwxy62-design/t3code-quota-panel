@@ -57,7 +57,19 @@ _CARRIER_LABELS = {
     "muse": "Muse",
     "kiro": "Kiro",
     "githubcopilot": "Copilot",
+    "balances": "余额",
+    "fx": "fx",
 }
+
+_FORBIDDEN_HEADER_NAMES = frozenset({
+    "host",
+    "authorization",
+    "cookie",
+    "proxy-authorization",
+    "content-length",
+    "transfer-encoding",
+    "connection",
+})
 
 
 def _safe_read_json(path: Path, default):
@@ -196,6 +208,57 @@ def _is_safe_relay_url(url: str) -> bool:
     if parsed.scheme == "http" and (parsed.hostname or "").lower() in ("127.0.0.1", "localhost", "::1"):
         return True
     return False
+
+
+def _is_safe_rel_path(path_str: str) -> bool:
+    s = str(path_str or "").strip()
+    if not s or len(s) > 160 or not s.startswith("/"):
+        return False
+    if ".." in s or "://" in s or "\r" in s or "\n" in s or "\x00" in s:
+        return False
+    return True
+
+
+def _sanitize_custom_headers(raw_headers) -> dict[str, str]:
+    out: dict[str, str] = {}
+    if not isinstance(raw_headers, dict):
+        return out
+    for k, v in raw_headers.items():
+        ks = str(k or "").strip()
+        vs = str(v or "").strip()
+        if not ks or not vs or len(ks) > 64 or len(vs) > 256:
+            continue
+        if not re.fullmatch(r"[A-Za-z0-9-]+", ks):
+            continue
+        if "\r" in vs or "\n" in vs or ks.lower() in _FORBIDDEN_HEADER_NAMES:
+            continue
+        out[ks] = vs
+    return out
+
+
+def _load_collector_config() -> dict:
+    raw = _safe_read_json(ROOT / "config.json", {})
+    cfg = {"copilotProbe": True}
+    if isinstance(raw, dict):
+        if isinstance(raw.get("copilotProbe"), bool):
+            cfg["copilotProbe"] = raw["copilotProbe"]
+    return cfg
+
+
+def _resolve_secret(env_name: str = "", secret_ref: str = "") -> str:
+    env_val = _resolve_env_value(env_name) if env_name else ""
+    if env_val:
+        return env_val
+    ref = str(secret_ref or "").strip()
+    if not ref:
+        return ""
+    secrets_path = ROOT / "secrets.json"
+    store = _safe_read_json(secrets_path, {})
+    if isinstance(store, dict):
+        val = store.get(ref)
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    return ""
 
 
 class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):

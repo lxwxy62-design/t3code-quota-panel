@@ -57,7 +57,19 @@ _CARRIER_LABELS = {
     "muse": "Muse",
     "kiro": "Kiro",
     "githubcopilot": "Copilot",
+    "balances": "余额",
+    "fx": "fx",
 }
+
+_FORBIDDEN_HEADER_NAMES = frozenset({
+    "host",
+    "authorization",
+    "cookie",
+    "proxy-authorization",
+    "content-length",
+    "transfer-encoding",
+    "connection",
+})
 
 
 def _safe_read_json(path: Path, default):
@@ -198,6 +210,57 @@ def _is_safe_relay_url(url: str) -> bool:
     return False
 
 
+def _is_safe_rel_path(path_str: str) -> bool:
+    s = str(path_str or "").strip()
+    if not s or len(s) > 160 or not s.startswith("/"):
+        return False
+    if ".." in s or "://" in s or "\r" in s or "\n" in s or "\x00" in s:
+        return False
+    return True
+
+
+def _sanitize_custom_headers(raw_headers) -> dict[str, str]:
+    out: dict[str, str] = {}
+    if not isinstance(raw_headers, dict):
+        return out
+    for k, v in raw_headers.items():
+        ks = str(k or "").strip()
+        vs = str(v or "").strip()
+        if not ks or not vs or len(ks) > 64 or len(vs) > 256:
+            continue
+        if not re.fullmatch(r"[A-Za-z0-9-]+", ks):
+            continue
+        if "\r" in vs or "\n" in vs or ks.lower() in _FORBIDDEN_HEADER_NAMES:
+            continue
+        out[ks] = vs
+    return out
+
+
+def _load_collector_config() -> dict:
+    raw = _safe_read_json(ROOT / "config.json", {})
+    cfg = {"copilotProbe": True}
+    if isinstance(raw, dict):
+        if isinstance(raw.get("copilotProbe"), bool):
+            cfg["copilotProbe"] = raw["copilotProbe"]
+    return cfg
+
+
+def _resolve_secret(env_name: str = "", secret_ref: str = "") -> str:
+    env_val = _resolve_env_value(env_name) if env_name else ""
+    if env_val:
+        return env_val
+    ref = str(secret_ref or "").strip()
+    if not ref:
+        return ""
+    secrets_path = ROOT / "secrets.json"
+    store = _safe_read_json(secrets_path, {})
+    if isinstance(store, dict):
+        val = store.get(ref)
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    return ""
+
+
 class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         raise urllib.error.HTTPError(req.full_url, code, "redirect blocked", headers, fp)
@@ -230,6 +293,8 @@ def _parse_relay_balance(slug: str, label: str, payload) -> list[dict] | None:
     data = payload.get("data")
     if not isinstance(data, dict):
         return None
+    if data.get("unlimited_quota") is True:
+        return [_make_window(f"relay_{slug}_unlim", "other", "不限额", 0.0)]
     granted = _parse_num(data.get("total_granted"))
     used = _parse_num(data.get("total_used"))
     avail = _parse_num(data.get("total_available"))
@@ -249,10 +314,138 @@ def _parse_relay_entry(slug: str, label: str, payload) -> dict | None:
     wins = _parse_relay_balance(slug, label, payload)
     if not wins:
         return None
+    if wins[0]["label"] == "不限额":
+        return {"windows": wins, "balance_num": None, "unit": "", "unlimited": True}
     data = payload.get("data") if isinstance(payload, dict) else {}
     avail = _parse_num((data or {}).get("total_available"))
     is_pool = wins[0]["label"].startswith("余额 ")
     return {"windows": wins, "balance_num": avail if is_pool else None, "unit": ""}
+
+
+def _parse_newapi_user_balance(slug: str, label: str, payload, quota_per_unit: float = 500000.0, unit: str = "$") -> dict | None:
+    """Parse New-API / One-API account-level /api/user/self payload."""
+    if not isinstance(payload, dict) or payload.get("success") is False or payload.get("code") is False:
+        return None
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        return None
+    raw_quota = _parse_num(data.get("quota"))
+    if raw_quota is None:
+        return None
+    qpu = quota_per_unit if isinstance(quota_per_unit, (int, float)) and math.isfinite(quota_per_unit) and quota_per_unit > 0 else 500000.0
+    rem = round(raw_quota / qpu, 4)
+    u = str(unit if unit is not None else "$")
+    used_pct = 0.0 if rem > 0 else 100.0
+    return {"windows": [_make_window(f"relay_{slug}_bal", "other", f"余额 {u}{_fmt_num(rem)}", used_pct)], "balance_num": rem, "unit": u}
+
+
+def _parse_openrouter_key_balance(slug: str, label: str, payload) -> dict | None:
+    """Parse OpenRouter /api/v1/auth/key fallback payload."""
+    if not isinstance(payload, dict) or payload.get("error"):
+        return None
+    data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
+    if not isinstance(data, dict):
+        return None
+    limit_val = _parse_num(data.get("limit"))
+    rem_val = _parse_num(data.get("limit_remaining"))
+    usage_val = _parse_num(data.get("usage"))
+    if limit_val is not None and limit_val > 0:
+        if rem_val is None and usage_val is not None:
+            rem_val = max(0.0, limit_val - usage_val)
+        if usage_val is None and rem_val is not None:
+            usage_val = max(0.0, limit_val - rem_val)
+        if rem_val is not None and usage_val is not None:
+            used_pct = round(min(100.0, max(0.0, usage_val / limit_val * 100.0)), 1)
+            lbl = f"额度 ${_fmt_num(rem_val)}/${_fmt_num(limit_val)}"
+            return {"windows": [_make_window(f"relay_{slug}_credits", "other", lbl, used_pct)], "balance_num": rem_val, "unit": "$"}
+    if rem_val is not None:
+        used_pct = 0.0 if rem_val > 0 else 100.0
+        return {"windows": [_make_window(f"relay_{slug}_bal", "other", f"余额 ${_fmt_num(rem_val)}", used_pct)], "balance_num": rem_val, "unit": "$"}
+    return None
+
+
+def _extract_json_path(obj, dot_path: str):
+    """Safely extract a value from nested dicts/lists by dot-path (max depth 8)."""
+    path = str(dot_path or "").strip()
+    if not path:
+        return None
+    parts = [p for p in path.split(".") if p != ""]
+    if not parts or len(parts) > 8:
+        return None
+    cur = obj
+    for part in parts:
+        if isinstance(cur, dict):
+            if part not in cur:
+                return None
+            cur = cur[part]
+        elif isinstance(cur, list):
+            if not re.fullmatch(r"\d+", part):
+                return None
+            idx = int(part)
+            if idx < 0 or idx >= len(cur):
+                return None
+            cur = cur[idx]
+        else:
+            return None
+    return cur
+
+
+def _parse_custom_balance(slug: str, label: str, payload, cfg: dict) -> dict | None:
+    """Parse arbitrary JSON balance/quota payloads using configured dot-paths."""
+    if payload is None or not isinstance(cfg, dict):
+        return None
+    divisor = _parse_num(cfg.get("divisor"))
+    div = divisor if divisor and divisor > 0 else 1.0
+    unit = str(cfg.get("unit") if cfg.get("unit") is not None else "")
+    bal_raw = _extract_json_path(payload, str(cfg.get("balancePath") or ""))
+    total_raw = _extract_json_path(payload, str(cfg.get("totalPath") or "")) if cfg.get("totalPath") else None
+    used_raw = _extract_json_path(payload, str(cfg.get("usedPath") or "")) if cfg.get("usedPath") else None
+    rem = _parse_num(bal_raw)
+    total = _parse_num(total_raw)
+    used = _parse_num(used_raw)
+    if rem is None and total is not None and used is not None:
+        rem = max(0.0, total - used)
+    if rem is None:
+        return None
+    rem_s = rem / div
+    if total is not None and total > 0:
+        total_s = total / div
+        used_s = (used / div) if used is not None else max(0.0, total_s - rem_s)
+        used_pct = round(min(100.0, max(0.0, used_s / total_s * 100.0)), 1)
+        lbl = f"额度 {unit}{_fmt_num(rem_s)}/{unit}{_fmt_num(total_s)}"
+        return {"windows": [_make_window(f"relay_{slug}_quota", "other", lbl, used_pct)], "balance_num": rem_s, "unit": unit}
+    used_pct = 0.0 if rem_s > 0 else 100.0
+    return {"windows": [_make_window(f"relay_{slug}_bal", "other", f"余额 {unit}{_fmt_num(rem_s)}", used_pct)], "balance_num": rem_s, "unit": unit}
+
+
+def _parse_copilot_user(payload) -> tuple[list[dict] | None, str]:
+    """Parse GitHub Copilot /copilot_internal/user premium_interactions quota snapshot."""
+    if not isinstance(payload, dict):
+        return None, ""
+    snaps = payload.get("quota_snapshots")
+    if not isinstance(snaps, dict):
+        return None, ""
+    prem = snaps.get("premium_interactions")
+    if not isinstance(prem, dict):
+        return None, ""
+    plan = str(payload.get("copilot_plan") or "").strip()
+    if plan:
+        plan = plan.replace("_", " ").title()
+    resets_at = payload.get("quota_reset_date") or payload.get("quota_reset_date_utc")
+    if not isinstance(resets_at, str) or not resets_at.strip():
+        resets_at = None
+    if prem.get("unlimited") is True:
+        return [_make_window("copilot_premium", "monthly", "不限额", 0.0, resets_at)], plan
+    pct_rem = _parse_num(prem.get("percent_remaining"))
+    if pct_rem is not None:
+        used_pct = round(min(100.0, max(0.0, 100.0 - pct_rem)), 1)
+        return [_make_window("copilot_premium", "monthly", "每月", used_pct, resets_at)], plan
+    rem = _parse_num(prem.get("remaining"))
+    ent = _parse_num(prem.get("entitlement"))
+    if rem is not None and ent is not None and ent > 0:
+        used_pct = round(min(100.0, max(0.0, (ent - rem) / ent * 100.0)), 1)
+        return [_make_window("copilot_premium", "monthly", "每月", used_pct, resets_at)], plan
+    return None, plan
 
 
 def _parse_credits_balance(slug: str, label: str, payload, unit: str = "$") -> dict | None:
@@ -441,7 +634,7 @@ def _relay_host_summary(root_url: str) -> str:
 
 def _infer_relay_protocol(base_url: str, hint: str = "") -> str:
     h = str(hint or "").strip().lower()
-    if h in ("oneapi", "newapi", "workbuddy", "credits", "openrouter", "deepseek", "siliconflow", "moonshot", "kimi", "glm", "zhipu", "minimax", "openai_billing", "auto"):
+    if h in ("oneapi", "newapi", "newapi-user", "workbuddy", "credits", "openrouter", "deepseek", "siliconflow", "moonshot", "kimi", "glm", "zhipu", "minimax", "openai_billing", "custom", "auto"):
         if h == "moonshot":
             return "kimi"
         if h == "zhipu":
@@ -632,7 +825,7 @@ def _disambiguate_relay_labels(relays: list[dict]) -> list[dict]:
 
 
 def _load_user_relays() -> list[dict]:
-    """Load optional ~/.t3/dsh-go-quota/relays.json (env-var refs only; plaintext apiKey is ignored)."""
+    """Load optional ~/.t3/dsh-go-quota/relays.json (env-var refs or secretRef only; plaintext apiKey is ignored)."""
     cfg_path = ROOT / "relays.json"
     if not cfg_path.is_file():
         return []
@@ -650,9 +843,10 @@ def _load_user_relays() -> list[dict]:
         rid = str(item.get("id") or item.get("slug") or item.get("label") or "").strip()
         base_url = str(item.get("baseURL") or item.get("baseUrl") or item.get("url") or "").strip()
         env_name = str(item.get("apiKeyEnv") or "").strip()
-        if not rid or not base_url or not env_name or not _is_safe_relay_url(base_url):
+        secret_ref = str(item.get("secretRef") or "").strip()
+        if not rid or not base_url or (not env_name and not secret_ref) or not _is_safe_relay_url(base_url):
             continue
-        token = _resolve_env_value(env_name)
+        token = _resolve_secret(env_name, secret_ref)
         if not token:
             continue
         slug = re.sub(r"[^a-z0-9_-]+", "-", rid.lower()).strip("-") or "relay"
@@ -661,7 +855,39 @@ def _load_user_relays() -> list[dict]:
         proto = _infer_relay_protocol(base_url, str(item.get("protocol") or ""))
         carrier = str(item.get("carrier") or "dsh").strip().lower() or "dsh"
         tag = _normalize_relay_tag(str(item.get("kind") or ""), str(item.get("tag") or ""))
-        out.append({"slug": slug, "label": label, "root_url": root_url, "token": token, "protocol": proto, "carrier": carrier, "tag": tag})
+        entry: dict = {
+            "slug": slug,
+            "label": label,
+            "root_url": root_url,
+            "token": token,
+            "protocol": proto,
+            "carrier": carrier,
+            "tag": tag,
+        }
+        if item.get("userId") is not None and str(item.get("userId")).strip():
+            entry["userId"] = str(item.get("userId")).strip()
+        user_hdr = str(item.get("userIdHeader") or "New-Api-User").strip()
+        if user_hdr and re.fullmatch(r"[A-Za-z0-9-]+", user_hdr):
+            entry["userIdHeader"] = user_hdr
+        if item.get("quotaPerUnit") is not None:
+            entry["quotaPerUnit"] = item.get("quotaPerUnit")
+        if item.get("unit") is not None:
+            entry["unit"] = str(item.get("unit"))
+        endpoint = str(item.get("endpoint") or "").strip()
+        if endpoint and _is_safe_rel_path(endpoint):
+            entry["endpoint"] = endpoint
+        for k in ("balancePath", "totalPath", "usedPath"):
+            if item.get(k):
+                entry[k] = str(item.get(k)).strip()
+        if item.get("divisor") is not None:
+            entry["divisor"] = item.get("divisor")
+        hdrs = _sanitize_custom_headers(item.get("headers"))
+        if hdrs:
+            entry["headers"] = hdrs
+        for k in ("warnBelow", "hotBelow"):
+            if item.get(k) is not None:
+                entry[k] = item.get(k)
+        out.append(entry)
     return out
 
 
@@ -729,12 +955,56 @@ def _discover_dsh_relays() -> list[dict]:
     return _disambiguate_relay_labels(list(found.values()))
 
 
-def _fetch_json_get(opener, url: str, token: str):
-    req = urllib.request.Request(url, headers={"Authorization": "Bearer " + token, "Accept": "application/json"})
+def _fetch_json_get(opener, url: str, token: str, extra_headers: dict[str, str] | None = None):
+    headers = {"Authorization": "Bearer " + token, "Accept": "application/json"}
+    if extra_headers:
+        for k, v in _sanitize_custom_headers(extra_headers).items():
+            headers[k] = v
+    req = urllib.request.Request(url, headers=headers)
     with opener.open(req, timeout=3.5) as resp:
         if resp.status != 200:
             return None
         return json.loads(resp.read().decode("utf-8", "replace"))
+
+
+def _fetch_openai_compat_billing(opener, root_url: str, token: str, slug: str, label: str) -> dict | None:
+    """Fallback for One-API/New-API hosts that expose /v1/dashboard/billing/{subscription,usage}."""
+    try:
+        sub = _fetch_json_get(opener, root_url + "/v1/dashboard/billing/subscription", token)
+    except Exception:
+        return None
+    if not isinstance(sub, dict):
+        return None
+    hard_limit = _parse_num(sub.get("hard_limit_usd"))
+    if hard_limit is None:
+        return None
+    now_dt = datetime.now().astimezone()
+    start_date = now_dt.replace(day=1).strftime("%Y-%m-%d")
+    end_date = now_dt.strftime("%Y-%m-%d")
+    used_usd = None
+    try:
+        usage = _fetch_json_get(opener, f"{root_url}/v1/dashboard/billing/usage?start_date={start_date}&end_date={end_date}", token)
+        if isinstance(usage, dict):
+            raw_cents = _parse_num(usage.get("total_usage"))
+            if raw_cents is not None:
+                used_usd = raw_cents / 100.0
+    except Exception:
+        used_usd = None
+    if used_usd is not None and hard_limit > 0:
+        avail = max(0.0, hard_limit - used_usd)
+        used_pct = round(min(100.0, max(0.0, used_usd / hard_limit * 100.0)), 1)
+        return {
+            "windows": [_make_window(f"relay_{slug}_quota", "other", f"额度 ${_fmt_num(avail)}/${_fmt_num(hard_limit)}", used_pct)],
+            "balance_num": avail,
+            "unit": "$",
+        }
+    if hard_limit > 0:
+        return {
+            "windows": [_make_window(f"relay_{slug}_bal", "other", f"余额 ${_fmt_num(hard_limit)}", 0.0)],
+            "balance_num": hard_limit,
+            "unit": "$",
+        }
+    return None
 
 
 def _fetch_relay_one(opener, r: dict) -> dict | None:
@@ -745,8 +1015,56 @@ def _fetch_relay_one(opener, r: dict) -> dict | None:
     carrier = str(r.get("carrier") or "dsh").strip().lower() or "dsh"
     tag = _normalize_relay_tag("", str(r.get("tag") or ""))
     proto = r.get("protocol") or _infer_relay_protocol(root_url)
+    extra_hdrs = _sanitize_custom_headers(r.get("headers"))
+    if proto == "newapi-user":
+        uid = str(r.get("userId") or "").strip()
+        uhdr = str(r.get("userIdHeader") or "New-Api-User").strip()
+        if uid and uhdr:
+            extra_hdrs[uhdr] = uid
+        qpu_raw = _parse_num(r.get("quotaPerUnit"))
+        qpu = qpu_raw if qpu_raw and qpu_raw > 0 else 500000.0
+        unit = str(r.get("unit") if r.get("unit") is not None else "$")
+        try:
+            payload = _fetch_json_get(opener, root_url + "/api/user/self", token, extra_hdrs)
+            parsed = _parse_newapi_user_balance(slug, label, payload, quota_per_unit=qpu, unit=unit) if payload is not None else None
+            if parsed and parsed.get("windows"):
+                return {
+                    "slug": slug,
+                    "label": label,
+                    "carrier": carrier,
+                    "tag": tag,
+                    "windows": parsed["windows"],
+                    "balance_num": parsed.get("balance_num"),
+                    "unit": parsed.get("unit") or "",
+                }
+        except Exception:
+            return None
+        return None
+    if proto == "custom":
+        ep = str(r.get("endpoint") or "").strip()
+        if not _is_safe_rel_path(ep):
+            return None
+        try:
+            payload = _fetch_json_get(opener, root_url + ep, token, extra_hdrs)
+            parsed = _parse_custom_balance(slug, label, payload, r) if payload is not None else None
+            if parsed and parsed.get("windows"):
+                return {
+                    "slug": slug,
+                    "label": label,
+                    "carrier": carrier,
+                    "tag": tag,
+                    "windows": parsed["windows"],
+                    "balance_num": parsed.get("balance_num"),
+                    "unit": parsed.get("unit") or "",
+                }
+        except Exception:
+            return None
+        return None
     probes = {
-        "openrouter": [("/api/v1/credits", lambda p: _parse_credits_balance(slug, label, p, "$"))],
+        "openrouter": [
+            ("/api/v1/credits", lambda p: _parse_credits_balance(slug, label, p, "$")),
+            ("/api/v1/auth/key", lambda p: _parse_openrouter_key_balance(slug, label, p)),
+        ],
         "deepseek": [("/user/balance", lambda p: _parse_deepseek_balance(slug, label, p))],
         "siliconflow": [("/v1/user/info", lambda p: _parse_siliconflow_balance(slug, label, p))],
         "moonshot": [("/v1/users/me/balance", lambda p: _parse_moonshot_balance(slug, label, p))],
@@ -782,7 +1100,7 @@ def _fetch_relay_one(opener, r: dict) -> dict | None:
     }
     for path, parser in probes.get(proto, probes["auto"]):
         try:
-            payload = _fetch_json_get(opener, root_url + path, token)
+            payload = _fetch_json_get(opener, root_url + path, token, extra_hdrs)
             if payload is None:
                 continue
             parsed = parser(payload)
@@ -798,6 +1116,18 @@ def _fetch_relay_one(opener, r: dict) -> dict | None:
                 }
         except Exception:
             continue
+    if proto in ("oneapi", "newapi", "auto"):
+        compat = _fetch_openai_compat_billing(opener, root_url, token, slug, label)
+        if compat and compat.get("windows"):
+            return {
+                "slug": slug,
+                "label": label,
+                "carrier": carrier,
+                "tag": tag,
+                "windows": compat["windows"],
+                "balance_num": compat.get("balance_num"),
+                "unit": compat.get("unit") or "",
+            }
     return None
 
 
@@ -1018,7 +1348,84 @@ def _fetch_t3_limits() -> tuple[list[dict], list[str], str]:
     return agy_wins, codex_wins, "ok"
 
 
-def _build_payload(dsh_wins: list[dict] | None, agy_wins: list[dict], codex_wins: list[dict], relays: list[dict] | None = None) -> dict:
+_copilot_token_cache: tuple[float, str] | None = None
+_copilot_neg_until = 0.0
+_copilot_last_plan = ""
+
+
+def _resolve_copilot_token() -> str:
+    global _copilot_token_cache
+    env_tok = _resolve_env_value("GITHUB_COPILOT_TOKEN")
+    if env_tok:
+        return env_tok
+    now = time.time()
+    if _copilot_token_cache and (now - _copilot_token_cache[0]) < 1800:
+        return _copilot_token_cache[1]
+    try:
+        proc = subprocess.run(
+            ["gh", "auth", "token"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=3,
+            creationflags=CREATE_NO_WINDOW,
+        )
+        tok = proc.stdout.strip() if proc.returncode == 0 else ""
+    except Exception:
+        tok = ""
+    _copilot_token_cache = (now, tok)
+    return tok
+
+
+def _fetch_copilot_windows() -> tuple[list[dict] | None, str, str]:
+    """Optional read-only GitHub Copilot quota probe via gh auth token; silent when unavailable."""
+    global _copilot_neg_until, _copilot_last_plan
+    if not _load_collector_config().get("copilotProbe", True):
+        return None, "", "disabled"
+    now = time.time()
+    if now < _copilot_neg_until:
+        return None, "", "none"
+    token = _resolve_copilot_token()
+    if not token:
+        _copilot_neg_until = now + 3600
+        return None, "", "none"
+    opener = urllib.request.build_opener(_NoRedirectHandler())
+    req = urllib.request.Request(
+        "https://api.github.com/copilot_internal/user",
+        headers={
+            "Authorization": f"token {token}",
+            "Accept": "application/json",
+            "User-Agent": "t3code-quota-panel/1.2.0",
+        },
+    )
+    try:
+        with opener.open(req, timeout=3.5) as resp:
+            if resp.status != 200:
+                _copilot_neg_until = now + 3600
+                return None, "", "none"
+            payload = json.loads(resp.read().decode("utf-8", "replace"))
+    except urllib.error.HTTPError as exc:
+        if exc.code in (401, 403, 404):
+            _copilot_neg_until = now + 3600
+        return None, "", "none"
+    except Exception:
+        return None, "", "none"
+    wins, plan = _parse_copilot_user(payload)
+    if not wins:
+        _copilot_neg_until = now + 3600
+        return None, "", "none"
+    _copilot_last_plan = plan
+    return wins, plan, "ok"
+
+
+def _build_payload(
+    dsh_wins: list[dict] | None,
+    agy_wins: list[dict],
+    codex_wins: list[dict],
+    relays: list[dict] | None = None,
+    copilot: tuple[list[dict], str] | None = None,
+) -> dict:
     accounts: list[dict] = []
 
     def clone_windows(wins: list[dict], prefix: str) -> list[dict]:
@@ -1082,6 +1489,18 @@ def _build_payload(dsh_wins: list[dict] | None, agy_wins: list[dict], codex_wins
             "windows": clone_windows(codex_wins, "dsh"),
         })
 
+    if copilot and copilot[0]:
+        cp_wins, cp_plan = copilot
+        cp_entry = {
+            "id": "copilot-premium",
+            "label": "GitHub Copilot",
+            "providerInstanceId": "githubCopilot",
+            "windows": cp_wins,
+        }
+        if cp_plan:
+            cp_entry["plan"] = cp_plan
+        accounts.append(cp_entry)
+
     for relay in (relays or []):
         slug = str(relay.get("slug") or "").strip()
         label = str(relay.get("label") or slug).strip()
@@ -1090,13 +1509,30 @@ def _build_payload(dsh_wins: list[dict] | None, agy_wins: list[dict], codex_wins
         tag = _normalize_relay_tag("", str(relay.get("tag") or ""))
         carrier_name = _CARRIER_LABELS.get(carrier, carrier.title())
         if slug and wins:
-            accounts.append({
-                "id": f"dsh-relay-{slug}" if carrier == "dsh" else f"relay-{carrier}-{slug}",
-                "label": f"{carrier_name} · {label}",
-                "plan": tag,
-                "providerInstanceId": "dsh-acp" if carrier == "dsh" else carrier,
-                "windows": wins,
-            })
+            if carrier == "balances":
+                accounts.append({
+                    "id": f"bal-relay-{slug}",
+                    "label": f"余额 · {label}",
+                    "plan": tag,
+                    "providerInstanceId": "balances",
+                    "windows": wins,
+                })
+            elif carrier == "standalone":
+                accounts.append({
+                    "id": f"relay-standalone-{slug}",
+                    "label": label,
+                    "plan": tag,
+                    "providerInstanceId": f"relay-{slug}",
+                    "windows": wins,
+                })
+            else:
+                accounts.append({
+                    "id": f"dsh-relay-{slug}" if carrier == "dsh" else f"relay-{carrier}-{slug}",
+                    "label": f"{carrier_name} · {label}",
+                    "plan": tag,
+                    "providerInstanceId": "dsh-acp" if carrier == "dsh" else carrier,
+                    "windows": wins,
+                })
 
     return {"version": 1, "accounts": accounts}
 
@@ -1120,12 +1556,16 @@ _cycle_stale_fallback: list[str] = []
 
 def _reset_runtime_state() -> None:
     global _last_signature, _idle, _delay, _last_good_dsh, _last_good_agy, _last_good_codex, _cached_body, _cached_sources, _last_stat, _compat
+    global _copilot_token_cache, _copilot_neg_until, _copilot_last_plan
     _last_signature = None
     _idle = 0
     _delay = REFRESH_OK_SEC
     _last_good_dsh = None
     _last_good_agy = None
     _last_good_codex = None
+    _copilot_token_cache = None
+    _copilot_neg_until = 0.0
+    _copilot_last_plan = ""
     _last_good_relays.clear()
     _cycle_stale_fallback.clear()
     _last_stat = None
@@ -1162,7 +1602,7 @@ def compatibility():
     return _compat
 
 
-def history(now, dsh):
+def history(now, dsh, copilot=None):
     # Only provider ids, window ids, percentages and sample/reset times. No account data.
     samples = {}
     for driver, (stamp, windows) in _native_samples.items():
@@ -1175,6 +1615,8 @@ def history(now, dsh):
         samples[driver] = [checked, [[w.get("id") or w.get("kind"), w["usedPercent"], w.get("resetsAt")] for w in windows]]
     if dsh:
         samples["dsh-go"] = [now, [[w["id"], w["usedPercent"], w.get("resetsAt")] for w in dsh]]
+    if copilot:
+        samples["githubCopilot"] = [now, [[w["id"], w["usedPercent"], w.get("resetsAt")] for w in copilot]]
     path = ROOT / "samples.json"
     raw_data = _safe_read_json(path, [])
     data = raw_data if isinstance(raw_data, list) else []
@@ -1250,14 +1692,15 @@ def _refresh_once(dsh_query):
             _cycle_stale_fallback.append("codex")
 
         relays, rres = _fetch_dsh_relays()
-        sources = [k for k, w in (("dsh-go", dsh), ("antigravity", ag), ("codex", cx)) if w]
+        cp_wins, cp_plan, _cpres = _fetch_copilot_windows()
+        sources = [k for k, w in (("dsh-go", dsh), ("antigravity", ag), ("codex", cx), ("githubCopilot", cp_wins)) if w]
         sources.extend(f"relay:{r['slug']}" for r in relays)
         now_ts = int(time.time())
         try:
             _annotate_relay_burn(now_ts, relays)
         except Exception:
             pass
-        body = json.dumps(_build_payload(dsh, ag, cx, relays), ensure_ascii=False, allow_nan=False).encode("utf-8") if sources else None
+        body = json.dumps(_build_payload(dsh, ag, cx, relays, (cp_wins, cp_plan) if cp_wins else None), ensure_ascii=False, allow_nan=False).encode("utf-8") if sources else None
         with _cache_lock:
             _cached_body = body
             _cached_sources = sources
@@ -1272,7 +1715,7 @@ def _refresh_once(dsh_query):
         if dres != "ok" or not sources:
             _delay = 30
         try:
-            history(int(time.time()), dsh)
+            history(int(time.time()), dsh, cp_wins)
         except Exception as exc:
             result += "|history_" + type(exc).__name__
         _write_status(result, sources, _last_dsh_detail if dres != "ok" else "", _cycle_stale_fallback)
@@ -1358,6 +1801,7 @@ def _repair_corrupt_files_on_start() -> list[str]:
     for fname, expected_type, default_val in (
         ("samples.json", list, []),
         ("relay_balances.json", dict, {}),
+        ("config.json", dict, {"copilotProbe": True}),
     ):
         fpath = ROOT / fname
         if not fpath.is_file():
@@ -1383,6 +1827,8 @@ def _repair_corrupt_files_on_start() -> list[str]:
 if __name__ == "__main__":
     _ensure_private_perms(ROOT / "route")
     _ensure_private_perms(ROOT / "relays.json")
+    _ensure_private_perms(ROOT / "secrets.json")
+    _ensure_private_perms(ROOT / "config.json")
     _repair_corrupt_files_on_start()
     ROUTE = "/quota/" + (ROOT / "route").read_text(encoding="ascii").strip()
     with LocalServer(("127.0.0.1", PORT), Handler) as server:

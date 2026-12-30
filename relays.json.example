@@ -1,33 +1,41 @@
 {
-  "_comment": "Copy to ~/.t3/dsh-go-quota/relays.json (POSIX: chmod 600). Only apiKeyEnv env-var references are allowed; plaintext apiKey values are ignored.",
+  "_comment": "Copy to ~/.t3/dsh-go-quota/relays.json (POSIX: chmod 600). Only apiKeyEnv or secretRef (pointing to 0600 secrets.json) are allowed; plaintext apiKey values are ignored.",
   "relays": [
     {
       "id": "openrouter-main",
-      "label": "OpenRouter Main",
+      "label": "OpenRouter",
       "baseURL": "https://openrouter.ai/api/v1",
       "protocol": "openrouter",
-      "apiKeyEnv": "OPENROUTER_API_KEY"
+      "apiKeyEnv": "OPENROUTER_API_KEY",
+      "carrier": "balances",
+      "warnBelow": 5,
+      "hotBelow": 1
     },
     {
       "id": "deepseek-official",
       "label": "DeepSeek",
       "baseURL": "https://api.deepseek.com",
       "protocol": "deepseek",
-      "apiKeyEnv": "DEEPSEEK_API_KEY"
+      "apiKeyEnv": "DEEPSEEK_API_KEY",
+      "carrier": "balances",
+      "warnBelow": 20,
+      "hotBelow": 5
     },
     {
       "id": "siliconflow",
       "label": "SiliconFlow",
       "baseURL": "https://api.siliconflow.cn",
       "protocol": "siliconflow",
-      "apiKeyEnv": "SILICONFLOW_API_KEY"
+      "apiKeyEnv": "SILICONFLOW_API_KEY",
+      "carrier": "balances"
     },
     {
       "id": "kimi-moonshot",
       "label": "Kimi",
       "baseURL": "https://api.moonshot.cn",
       "protocol": "moonshot",
-      "apiKeyEnv": "MOONSHOT_API_KEY"
+      "apiKeyEnv": "MOONSHOT_API_KEY",
+      "carrier": "balances"
     },
     {
       "id": "glm-plan",
@@ -35,7 +43,8 @@
       "baseURL": "https://open.bigmodel.cn/api/paas/v4",
       "protocol": "glm",
       "apiKeyEnv": "GLM_API_KEY",
-      "kind": "subscription"
+      "kind": "subscription",
+      "carrier": "balances"
     },
     {
       "id": "minimax-coding",
@@ -43,15 +52,33 @@
       "baseURL": "https://api.minimax.chat",
       "protocol": "minimax",
       "apiKeyEnv": "MINIMAX_API_KEY",
-      "kind": "subscription"
+      "kind": "subscription",
+      "carrier": "balances"
     },
     {
-      "id": "custom-oneapi",
-      "label": "My Relay Backup",
-      "baseURL": "https://example.invalid/v1",
-      "protocol": "oneapi",
-      "apiKeyEnv": "MY_RELAY_API_KEY",
-      "carrier": "dsh"
+      "id": "my-newapi-account",
+      "label": "NewAPI Account",
+      "baseURL": "https://example.invalid",
+      "protocol": "newapi-user",
+      "apiKeyEnv": "NEWAPI_ACCESS_TOKEN",
+      "userId": "1",
+      "userIdHeader": "New-Api-User",
+      "quotaPerUnit": 500000,
+      "unit": "$",
+      "carrier": "balances"
+    },
+    {
+      "id": "my-custom-json",
+      "label": "Custom Relay",
+      "baseURL": "https://example.invalid",
+      "protocol": "custom",
+      "apiKeyEnv": "CUSTOM_RELAY_KEY",
+      "endpoint": "/api/balance",
+      "balancePath": "data.remain",
+      "totalPath": "data.total",
+      "divisor": 1,
+      "unit": "$",
+      "carrier": "balances"
     }
   ]
 }

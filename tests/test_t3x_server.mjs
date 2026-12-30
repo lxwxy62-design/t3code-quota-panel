@@ -1,3 +1,4 @@
+import http from "node:http";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -10,8 +11,12 @@ import {
   computeRelaySeries,
   downsample,
   isAuxiliaryWindow,
+  isSafeRelPath,
+  isSafeRelayUrl,
   isValidRouteToken,
   normalizeWindowKey,
+  probeRelayLive,
+  sanitizeHeaders,
 } from "../t3x-server.mjs";
 
 test("isValidRouteToken validates strict route format", () => {
@@ -165,4 +170,127 @@ test("plugin.json satisfies T3X manifest length and version constraints", async 
   assert.ok(manifest.author.length <= 60, `author length ${manifest.author.length}`);
   assert.ok(manifest.locales.en.name.length > 0 && manifest.locales.en.name.length <= 60, `en name length ${manifest.locales.en.name.length}`);
   assert.ok(manifest.locales.en.description.length <= 300, `en description length ${manifest.locales.en.description.length}`);
+});
+
+test("v1.2.0 security guards and relay CRUD/test/scan RPCs never leak secrets", async () => {
+  assert.equal(isSafeRelayUrl("https://api.deepseek.com"), true);
+  assert.equal(isSafeRelayUrl("http://127.0.0.1:7864/v1"), true);
+  assert.equal(isSafeRelayUrl("http://evil.example.com/v1"), false);
+  assert.equal(isSafeRelayUrl("file:///etc/passwd"), false);
+  assert.equal(isSafeRelPath("/api/balance"), true);
+  assert.equal(isSafeRelPath("../etc/passwd"), false);
+  assert.equal(isSafeRelPath("https://evil.invalid"), false);
+  assert.deepEqual(sanitizeHeaders({ "X-Test": "ok", Host: "evil", Authorization: "Bearer x" }), { "X-Test": "ok" });
+
+  // Local loopback mock server covering newapi-user, openrouter key fallback, custom JSON, and 401/404 diagnostics
+  const srv = http.createServer((req, res) => {
+    const auth = req.headers.authorization || "";
+    res.setHeader("Content-Type", "application/json");
+    if (req.url === "/api/user/self") {
+      if (auth !== "Bearer GOOD_NA" || req.headers["new-api-user"] !== "42") {
+        res.statusCode = 403;
+        return res.end(JSON.stringify({ success: false }));
+      }
+      return res.end(JSON.stringify({ success: true, data: { quota: 1500000 } }));
+    }
+    if (req.url === "/api/v1/credits") {
+      res.statusCode = 404;
+      return res.end("{}");
+    }
+    if (req.url === "/api/v1/auth/key") {
+      return res.end(JSON.stringify({ data: { limit: 10, limit_remaining: 7.5, usage: 2.5 } }));
+    }
+    if (req.url === "/custom/bal") {
+      return res.end(JSON.stringify({ nested: { rem: 2450 } }));
+    }
+    if (req.url === "/api/usage/token/") {
+      res.statusCode = auth === "Bearer BAD" ? 401 : 404;
+      return res.end("{}");
+    }
+    res.statusCode = 404;
+    res.end("{}");
+  });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const port = srv.address().port;
+  const mockUrl = `http://127.0.0.1:${port}`;
+
+  const tmpHome = await fs.mkdtemp(path.join(os.tmpdir(), "t3qp-r4-"));
+  const oldHome = process.env.HOME;
+  const oldUserProfile = process.env.USERPROFILE;
+  try {
+    process.env.HOME = tmpHome;
+    process.env.USERPROFILE = tmpHome;
+    const dshProf = path.join(tmpHome, ".dsh", "profiles", "desktop");
+    await fs.mkdir(dshProf, { recursive: true });
+    await fs.writeFile(
+      path.join(dshProf, "cordis.patch.yml"),
+      "providers:\n  demo-relay:\n    displayName: Demo Relay\n    baseURL: http://127.0.0.1:9999/v1\n    apiKeyEnv: DEMO_RELAY_KEY\n",
+      "utf8"
+    );
+
+    const pNa = await probeRelayLive({ baseURL: mockUrl, protocol: "newapi-user", userId: "42", quotaPerUnit: 500000, unit: "$" }, "GOOD_NA");
+    assert.equal(pNa.ok, true);
+    assert.equal(pNa.balance, 3);
+    const pOr = await probeRelayLive({ baseURL: mockUrl, protocol: "openrouter" }, "ANY_OR");
+    assert.equal(pOr.ok, true);
+    assert.equal(pOr.balance, 7.5);
+    const pCu = await probeRelayLive({ baseURL: mockUrl, protocol: "custom", endpoint: "/custom/bal", balancePath: "nested.rem", divisor: 100, unit: "¥" }, "ANY_CU");
+    assert.equal(pCu.ok, true);
+    assert.equal(pCu.balance, 24.5);
+    const p401 = await probeRelayLive({ baseURL: mockUrl, protocol: "oneapi" }, "BAD");
+    assert.equal(p401.ok, false);
+    assert.ok(p401.message.includes("401") && !p401.message.includes("BAD"));
+    const p404 = await probeRelayLive({ baseURL: mockUrl, protocol: "newapi" }, "NO_TOK");
+    assert.equal(p404.ok, false);
+    assert.ok(p404.message.includes("账户模式"));
+
+    const handlers = new Map();
+    await activate({ handle: (name, fn) => handlers.set(name, fn) });
+    const secret = "sk-ultra-secret-value-999";
+    const saved = await handlers.get("relaySave")({
+      label: "Demo NA",
+      baseURL: mockUrl,
+      protocol: "newapi-user",
+      carrier: "balances",
+      secretValue: secret,
+      userId: "42",
+      warnBelow: 5,
+      hotBelow: 1,
+    });
+    assert.equal(saved.ok, true);
+    assert.ok(!JSON.stringify(saved).includes(secret), "relaySave response must never leak secret");
+    const relaysDisk = await fs.readFile(path.join(tmpHome, ".t3", "dsh-go-quota", "relays.json"), "utf8");
+    const secretsDisk = await fs.readFile(path.join(tmpHome, ".t3", "dsh-go-quota", "secrets.json"), "utf8");
+    assert.ok(!relaysDisk.includes(secret), "relays.json must never store plaintext secret");
+    assert.ok(secretsDisk.includes(secret), "secrets.json stores secret locally");
+
+    const listed = await handlers.get("relaysList")();
+    assert.equal(listed.relays.length, 1);
+    assert.equal(listed.relays[0].hasSecret, true);
+    assert.ok(!JSON.stringify(listed).includes(secret), "relaysList must never leak secret");
+
+    const scanned = await handlers.get("scanLocalSources")();
+    assert.ok(scanned.candidates.some((c) => c.id === "demo-relay" && c.apiKeyEnv === "DEMO_RELAY_KEY"));
+
+    const cfgRes = await handlers.get("configSet")({ copilotProbe: false });
+    assert.equal(cfgRes.ok, true);
+    assert.equal(cfgRes.config.copilotProbe, false);
+
+    const hist = await handlers.get("history")({ hours: 24 });
+    assert.equal(hist.relayMeta["demo-na"].warnBelow, 5);
+    assert.equal(hist.relayMeta["demo-na"].hotBelow, 1);
+
+    const del = await handlers.get("relayDelete")({ slug: "demo-na" });
+    assert.equal(del.ok, true);
+    assert.equal(del.relays.length, 0);
+    const secretsAfter = JSON.parse(await fs.readFile(path.join(tmpHome, ".t3", "dsh-go-quota", "secrets.json"), "utf8"));
+    assert.deepEqual(secretsAfter, {});
+  } finally {
+    srv.close();
+    if (oldHome === undefined) delete process.env.HOME;
+    else process.env.HOME = oldHome;
+    if (oldUserProfile === undefined) delete process.env.USERPROFILE;
+    else process.env.USERPROFILE = oldUserProfile;
+    await fs.rm(tmpHome, { recursive: true, force: true });
+  }
 });

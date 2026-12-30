@@ -16,7 +16,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from .naming import _discover_dsh_relays
-from .protocols import _parse_relay_balance, _parse_relay_entry
+from .protocols import (
+    _parse_copilot_user,
+    _parse_custom_balance,
+    _parse_newapi_user_balance,
+    _parse_openrouter_key_balance,
+    _parse_relay_balance,
+    _parse_relay_entry,
+)
 from .storage import (
     CREATE_NO_WINDOW,
     PORT,
@@ -33,21 +40,69 @@ from .storage import (
     _cached_sources,
     _clean_detail,
     _ensure_private_perms,
+    _is_safe_rel_path,
     _last_dsh_attempts,
     _last_dsh_detail,
+    _load_collector_config,
     _load_dsh_query,
     _norm_pct,
+    _resolve_env_value,
     _resolve_t3_install,
     _safe_read_json,
+    _sanitize_custom_headers,
 )
 
 
-def _fetch_json_get(opener, url: str, token: str):
-    req = urllib.request.Request(url, headers={"Authorization": "Bearer " + token, "Accept": "application/json"})
+def _fetch_json_get(opener, url: str, token: str, extra_headers: dict[str, str] | None = None):
+    headers = {"Authorization": "Bearer " + token, "Accept": "application/json"}
+    if extra_headers:
+        for k, v in _sanitize_custom_headers(extra_headers).items():
+            headers[k] = v
+    req = urllib.request.Request(url, headers=headers)
     with opener.open(req, timeout=3.5) as resp:
         if resp.status != 200:
             return None
         return json.loads(resp.read().decode("utf-8", "replace"))
+
+
+def _fetch_openai_compat_billing(opener, root_url: str, token: str, slug: str, label: str) -> dict | None:
+    """Fallback for One-API/New-API hosts that expose /v1/dashboard/billing/{subscription,usage}."""
+    try:
+        sub = _fetch_json_get(opener, root_url + "/v1/dashboard/billing/subscription", token)
+    except Exception:
+        return None
+    if not isinstance(sub, dict):
+        return None
+    hard_limit = _parse_num(sub.get("hard_limit_usd"))
+    if hard_limit is None:
+        return None
+    now_dt = datetime.now().astimezone()
+    start_date = now_dt.replace(day=1).strftime("%Y-%m-%d")
+    end_date = now_dt.strftime("%Y-%m-%d")
+    used_usd = None
+    try:
+        usage = _fetch_json_get(opener, f"{root_url}/v1/dashboard/billing/usage?start_date={start_date}&end_date={end_date}", token)
+        if isinstance(usage, dict):
+            raw_cents = _parse_num(usage.get("total_usage"))
+            if raw_cents is not None:
+                used_usd = raw_cents / 100.0
+    except Exception:
+        used_usd = None
+    if used_usd is not None and hard_limit > 0:
+        avail = max(0.0, hard_limit - used_usd)
+        used_pct = round(min(100.0, max(0.0, used_usd / hard_limit * 100.0)), 1)
+        return {
+            "windows": [_make_window(f"relay_{slug}_quota", "other", f"额度 ${_fmt_num(avail)}/${_fmt_num(hard_limit)}", used_pct)],
+            "balance_num": avail,
+            "unit": "$",
+        }
+    if hard_limit > 0:
+        return {
+            "windows": [_make_window(f"relay_{slug}_bal", "other", f"余额 ${_fmt_num(hard_limit)}", 0.0)],
+            "balance_num": hard_limit,
+            "unit": "$",
+        }
+    return None
 
 
 def _fetch_relay_one(opener, r: dict) -> dict | None:
@@ -58,8 +113,56 @@ def _fetch_relay_one(opener, r: dict) -> dict | None:
     carrier = str(r.get("carrier") or "dsh").strip().lower() or "dsh"
     tag = _normalize_relay_tag("", str(r.get("tag") or ""))
     proto = r.get("protocol") or _infer_relay_protocol(root_url)
+    extra_hdrs = _sanitize_custom_headers(r.get("headers"))
+    if proto == "newapi-user":
+        uid = str(r.get("userId") or "").strip()
+        uhdr = str(r.get("userIdHeader") or "New-Api-User").strip()
+        if uid and uhdr:
+            extra_hdrs[uhdr] = uid
+        qpu_raw = _parse_num(r.get("quotaPerUnit"))
+        qpu = qpu_raw if qpu_raw and qpu_raw > 0 else 500000.0
+        unit = str(r.get("unit") if r.get("unit") is not None else "$")
+        try:
+            payload = _fetch_json_get(opener, root_url + "/api/user/self", token, extra_hdrs)
+            parsed = _parse_newapi_user_balance(slug, label, payload, quota_per_unit=qpu, unit=unit) if payload is not None else None
+            if parsed and parsed.get("windows"):
+                return {
+                    "slug": slug,
+                    "label": label,
+                    "carrier": carrier,
+                    "tag": tag,
+                    "windows": parsed["windows"],
+                    "balance_num": parsed.get("balance_num"),
+                    "unit": parsed.get("unit") or "",
+                }
+        except Exception:
+            return None
+        return None
+    if proto == "custom":
+        ep = str(r.get("endpoint") or "").strip()
+        if not _is_safe_rel_path(ep):
+            return None
+        try:
+            payload = _fetch_json_get(opener, root_url + ep, token, extra_hdrs)
+            parsed = _parse_custom_balance(slug, label, payload, r) if payload is not None else None
+            if parsed and parsed.get("windows"):
+                return {
+                    "slug": slug,
+                    "label": label,
+                    "carrier": carrier,
+                    "tag": tag,
+                    "windows": parsed["windows"],
+                    "balance_num": parsed.get("balance_num"),
+                    "unit": parsed.get("unit") or "",
+                }
+        except Exception:
+            return None
+        return None
     probes = {
-        "openrouter": [("/api/v1/credits", lambda p: _parse_credits_balance(slug, label, p, "$"))],
+        "openrouter": [
+            ("/api/v1/credits", lambda p: _parse_credits_balance(slug, label, p, "$")),
+            ("/api/v1/auth/key", lambda p: _parse_openrouter_key_balance(slug, label, p)),
+        ],
         "deepseek": [("/user/balance", lambda p: _parse_deepseek_balance(slug, label, p))],
         "siliconflow": [("/v1/user/info", lambda p: _parse_siliconflow_balance(slug, label, p))],
         "moonshot": [("/v1/users/me/balance", lambda p: _parse_moonshot_balance(slug, label, p))],
@@ -95,7 +198,7 @@ def _fetch_relay_one(opener, r: dict) -> dict | None:
     }
     for path, parser in probes.get(proto, probes["auto"]):
         try:
-            payload = _fetch_json_get(opener, root_url + path, token)
+            payload = _fetch_json_get(opener, root_url + path, token, extra_hdrs)
             if payload is None:
                 continue
             parsed = parser(payload)
@@ -111,6 +214,18 @@ def _fetch_relay_one(opener, r: dict) -> dict | None:
                 }
         except Exception:
             continue
+    if proto in ("oneapi", "newapi", "auto"):
+        compat = _fetch_openai_compat_billing(opener, root_url, token, slug, label)
+        if compat and compat.get("windows"):
+            return {
+                "slug": slug,
+                "label": label,
+                "carrier": carrier,
+                "tag": tag,
+                "windows": compat["windows"],
+                "balance_num": compat.get("balance_num"),
+                "unit": compat.get("unit") or "",
+            }
     return None
 
 
@@ -331,7 +446,84 @@ def _fetch_t3_limits() -> tuple[list[dict], list[str], str]:
     return agy_wins, codex_wins, "ok"
 
 
-def _build_payload(dsh_wins: list[dict] | None, agy_wins: list[dict], codex_wins: list[dict], relays: list[dict] | None = None) -> dict:
+_copilot_token_cache: tuple[float, str] | None = None
+_copilot_neg_until = 0.0
+_copilot_last_plan = ""
+
+
+def _resolve_copilot_token() -> str:
+    global _copilot_token_cache
+    env_tok = _resolve_env_value("GITHUB_COPILOT_TOKEN")
+    if env_tok:
+        return env_tok
+    now = time.time()
+    if _copilot_token_cache and (now - _copilot_token_cache[0]) < 1800:
+        return _copilot_token_cache[1]
+    try:
+        proc = subprocess.run(
+            ["gh", "auth", "token"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=3,
+            creationflags=CREATE_NO_WINDOW,
+        )
+        tok = proc.stdout.strip() if proc.returncode == 0 else ""
+    except Exception:
+        tok = ""
+    _copilot_token_cache = (now, tok)
+    return tok
+
+
+def _fetch_copilot_windows() -> tuple[list[dict] | None, str, str]:
+    """Optional read-only GitHub Copilot quota probe via gh auth token; silent when unavailable."""
+    global _copilot_neg_until, _copilot_last_plan
+    if not _load_collector_config().get("copilotProbe", True):
+        return None, "", "disabled"
+    now = time.time()
+    if now < _copilot_neg_until:
+        return None, "", "none"
+    token = _resolve_copilot_token()
+    if not token:
+        _copilot_neg_until = now + 3600
+        return None, "", "none"
+    opener = urllib.request.build_opener(_NoRedirectHandler())
+    req = urllib.request.Request(
+        "https://api.github.com/copilot_internal/user",
+        headers={
+            "Authorization": f"token {token}",
+            "Accept": "application/json",
+            "User-Agent": "t3code-quota-panel/1.2.0",
+        },
+    )
+    try:
+        with opener.open(req, timeout=3.5) as resp:
+            if resp.status != 200:
+                _copilot_neg_until = now + 3600
+                return None, "", "none"
+            payload = json.loads(resp.read().decode("utf-8", "replace"))
+    except urllib.error.HTTPError as exc:
+        if exc.code in (401, 403, 404):
+            _copilot_neg_until = now + 3600
+        return None, "", "none"
+    except Exception:
+        return None, "", "none"
+    wins, plan = _parse_copilot_user(payload)
+    if not wins:
+        _copilot_neg_until = now + 3600
+        return None, "", "none"
+    _copilot_last_plan = plan
+    return wins, plan, "ok"
+
+
+def _build_payload(
+    dsh_wins: list[dict] | None,
+    agy_wins: list[dict],
+    codex_wins: list[dict],
+    relays: list[dict] | None = None,
+    copilot: tuple[list[dict], str] | None = None,
+) -> dict:
     accounts: list[dict] = []
 
     def clone_windows(wins: list[dict], prefix: str) -> list[dict]:
@@ -395,6 +587,18 @@ def _build_payload(dsh_wins: list[dict] | None, agy_wins: list[dict], codex_wins
             "windows": clone_windows(codex_wins, "dsh"),
         })
 
+    if copilot and copilot[0]:
+        cp_wins, cp_plan = copilot
+        cp_entry = {
+            "id": "copilot-premium",
+            "label": "GitHub Copilot",
+            "providerInstanceId": "githubCopilot",
+            "windows": cp_wins,
+        }
+        if cp_plan:
+            cp_entry["plan"] = cp_plan
+        accounts.append(cp_entry)
+
     for relay in (relays or []):
         slug = str(relay.get("slug") or "").strip()
         label = str(relay.get("label") or slug).strip()
@@ -403,13 +607,30 @@ def _build_payload(dsh_wins: list[dict] | None, agy_wins: list[dict], codex_wins
         tag = _normalize_relay_tag("", str(relay.get("tag") or ""))
         carrier_name = _CARRIER_LABELS.get(carrier, carrier.title())
         if slug and wins:
-            accounts.append({
-                "id": f"dsh-relay-{slug}" if carrier == "dsh" else f"relay-{carrier}-{slug}",
-                "label": f"{carrier_name} · {label}",
-                "plan": tag,
-                "providerInstanceId": "dsh-acp" if carrier == "dsh" else carrier,
-                "windows": wins,
-            })
+            if carrier == "balances":
+                accounts.append({
+                    "id": f"bal-relay-{slug}",
+                    "label": f"余额 · {label}",
+                    "plan": tag,
+                    "providerInstanceId": "balances",
+                    "windows": wins,
+                })
+            elif carrier == "standalone":
+                accounts.append({
+                    "id": f"relay-standalone-{slug}",
+                    "label": label,
+                    "plan": tag,
+                    "providerInstanceId": f"relay-{slug}",
+                    "windows": wins,
+                })
+            else:
+                accounts.append({
+                    "id": f"dsh-relay-{slug}" if carrier == "dsh" else f"relay-{carrier}-{slug}",
+                    "label": f"{carrier_name} · {label}",
+                    "plan": tag,
+                    "providerInstanceId": "dsh-acp" if carrier == "dsh" else carrier,
+                    "windows": wins,
+                })
 
     return {"version": 1, "accounts": accounts}
 
@@ -433,12 +654,16 @@ _cycle_stale_fallback: list[str] = []
 
 def _reset_runtime_state() -> None:
     global _last_signature, _idle, _delay, _last_good_dsh, _last_good_agy, _last_good_codex, _cached_body, _cached_sources, _last_stat, _compat
+    global _copilot_token_cache, _copilot_neg_until, _copilot_last_plan
     _last_signature = None
     _idle = 0
     _delay = REFRESH_OK_SEC
     _last_good_dsh = None
     _last_good_agy = None
     _last_good_codex = None
+    _copilot_token_cache = None
+    _copilot_neg_until = 0.0
+    _copilot_last_plan = ""
     _last_good_relays.clear()
     _cycle_stale_fallback.clear()
     _last_stat = None
@@ -475,7 +700,7 @@ def compatibility():
     return _compat
 
 
-def history(now, dsh):
+def history(now, dsh, copilot=None):
     # Only provider ids, window ids, percentages and sample/reset times. No account data.
     samples = {}
     for driver, (stamp, windows) in _native_samples.items():
@@ -488,6 +713,8 @@ def history(now, dsh):
         samples[driver] = [checked, [[w.get("id") or w.get("kind"), w["usedPercent"], w.get("resetsAt")] for w in windows]]
     if dsh:
         samples["dsh-go"] = [now, [[w["id"], w["usedPercent"], w.get("resetsAt")] for w in dsh]]
+    if copilot:
+        samples["githubCopilot"] = [now, [[w["id"], w["usedPercent"], w.get("resetsAt")] for w in copilot]]
     path = ROOT / "samples.json"
     raw_data = _safe_read_json(path, [])
     data = raw_data if isinstance(raw_data, list) else []
@@ -563,14 +790,15 @@ def _refresh_once(dsh_query):
             _cycle_stale_fallback.append("codex")
 
         relays, rres = _fetch_dsh_relays()
-        sources = [k for k, w in (("dsh-go", dsh), ("antigravity", ag), ("codex", cx)) if w]
+        cp_wins, cp_plan, _cpres = _fetch_copilot_windows()
+        sources = [k for k, w in (("dsh-go", dsh), ("antigravity", ag), ("codex", cx), ("githubCopilot", cp_wins)) if w]
         sources.extend(f"relay:{r['slug']}" for r in relays)
         now_ts = int(time.time())
         try:
             _annotate_relay_burn(now_ts, relays)
         except Exception:
             pass
-        body = json.dumps(_build_payload(dsh, ag, cx, relays), ensure_ascii=False, allow_nan=False).encode("utf-8") if sources else None
+        body = json.dumps(_build_payload(dsh, ag, cx, relays, (cp_wins, cp_plan) if cp_wins else None), ensure_ascii=False, allow_nan=False).encode("utf-8") if sources else None
         with _cache_lock:
             _cached_body = body
             _cached_sources = sources
@@ -585,7 +813,7 @@ def _refresh_once(dsh_query):
         if dres != "ok" or not sources:
             _delay = 30
         try:
-            history(int(time.time()), dsh)
+            history(int(time.time()), dsh, cp_wins)
         except Exception as exc:
             result += "|history_" + type(exc).__name__
         _write_status(result, sources, _last_dsh_detail if dres != "ok" else "", _cycle_stale_fallback)
@@ -671,6 +899,7 @@ def _repair_corrupt_files_on_start() -> list[str]:
     for fname, expected_type, default_val in (
         ("samples.json", list, []),
         ("relay_balances.json", dict, {}),
+        ("config.json", dict, {"copilotProbe": True}),
     ):
         fpath = ROOT / fname
         if not fpath.is_file():
@@ -696,6 +925,8 @@ def _repair_corrupt_files_on_start() -> list[str]:
 if __name__ == "__main__":
     _ensure_private_perms(ROOT / "route")
     _ensure_private_perms(ROOT / "relays.json")
+    _ensure_private_perms(ROOT / "secrets.json")
+    _ensure_private_perms(ROOT / "config.json")
     _repair_corrupt_files_on_start()
     ROUTE = "/quota/" + (ROOT / "route").read_text(encoding="ascii").strip()
     with LocalServer(("127.0.0.1", PORT), Handler) as server:

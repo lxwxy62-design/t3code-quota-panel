@@ -29,6 +29,8 @@ function jadeDisplayName(key, raw) {
   if (k === "junie" || /^junie$/i.test(r)) return "Junie"
   if (k === "openrouter" || /^openrouter$/i.test(r)) return "OpenRouter"
   if (k === "siliconflow" || /^siliconflow$/i.test(r)) return "SiliconFlow"
+  if (k === "balances" || r === "余额" || /^balances?$/i.test(r)) return "余额"
+  if (k === "fx" || /^fx$/i.test(r)) return "fx"
   return r || key || "未知"
 }
 
@@ -64,6 +66,8 @@ function jadeBrandKind(key, driver, name) {
   if (d === "junie" || k === "junie" || n === "junie") return "junie"
   if (d === "openrouter" || k === "openrouter" || n === "openrouter") return "openrouter"
   if (d === "siliconflow" || k === "siliconflow" || n === "siliconflow") return "siliconflow"
+  if (d === "balances" || k === "balances" || n === "余额" || n === "balances") return "balances"
+  if (d === "fx" || k === "fx" || n === "fx") return "fx"
   return "relay"
 }
 
@@ -174,7 +178,12 @@ function jadeSplitAntigravityChannels(items) {
   return out.length > 1 ? out : null
 }
 
+function jadeIsUnlimitedItem(it) {
+  return /^(不限额|unlimited)$/i.test(String(it?.label || "").trim())
+}
+
 function jadeIsBalanceItem(it) {
+  if (jadeIsUnlimitedItem(it)) return true
   const m = /^余额\s+([^·]+?)(?:\s*·\s*今日-.+)?$/.exec(String(it?.label || "").trim())
   return !!(m && (it.value === 0 || it.value === 100) && !Number.isFinite(it.reset))
 }
@@ -264,6 +273,24 @@ function jadeRows(providers=[], sources=[]) {
       if (Number.isFinite(ts) && (!Number.isFinite(carrier.stamp) || ts > carrier.stamp)) carrier.stamp = ts
     }
   }
+  function addBalancesChannel(chId, chBrand, chName, chTag, windows, stamp) {
+    const chItems = (windows || []).filter(w => Number.isFinite(w?.usedPercent) && w.usedPercent >= 0).map(w => jadeWindowToItem(w, true))
+    if (!chItems.length) return
+    let carrier = rows.get("balances")
+    if (!carrier) {
+      carrier = { key: "balances", driver: "balances", name: "余额", plan: "", official: false, channels: [], items: [], incomplete: false, stamp: Date.parse(stamp), value: null }
+      rows.set("balances", carrier)
+    }
+    if (!carrier.channels.some(c => c.id === chId)) {
+      carrier.channels.push({ id: chId, brand: chBrand, name: chName, tag: chTag, items: chItems })
+      carrier.items = carrier.channels.flatMap(c => c.items)
+      const pctItems = carrier.items.filter(it => !jadeIsBalanceItem(it))
+      const valSource = pctItems.length ? pctItems : carrier.items
+      carrier.value = valSource.length ? Math.max(...valSource.map(x => x.value)) : null
+      const ts = Date.parse(stamp)
+      if (Number.isFinite(ts) && (!Number.isFinite(carrier.stamp) || ts > carrier.stamp)) carrier.stamp = ts
+    }
+  }
   for (const p of (Array.isArray(providers) ? providers : [])) {
     if (!p || typeof p !== "object") continue
     if (p.enabled === false || (!p.usageLimits && !["antigravity", "codex"].includes(p.driver))) continue
@@ -290,6 +317,13 @@ function jadeRows(providers=[], sources=[]) {
         if (!s.error) addDshChannel("dsh:" + relayName.toLowerCase(), jadeBrandKind(relayName, relayName, relayName), relayName, tag, a.windows, s.checkedAt)
         continue
       }
+      if (aid.startsWith("bal-relay-")) {
+        const rawLbl = String(a.label || "").replace(/^(余额|balances?)\s*[·|:/\\-]?\s*/i, "").trim()
+        const relayName = rawLbl || aid.slice(10)
+        const tag = a.plan === "订阅" ? "订阅" : "中转"
+        if (!s.error) addBalancesChannel("bal:" + relayName.toLowerCase(), jadeBrandKind(relayName, relayName, relayName), relayName, tag, a.windows, s.checkedAt)
+        continue
+      }
       const mirror = s.id === "dsh-go"
         ? ({"ag-codex":"codex","dsh-codex":"codex","cx-agy":"antigravity","dsh-agy":"antigravity","ag-dsh-go":"dsh-go","cx-dsh-go":"dsh-go","dsh-go":"dsh-go"})[a.id]
         : null
@@ -306,8 +340,8 @@ function jadeRows(providers=[], sources=[]) {
     else if (s.error && !s.quotaAccounts?.length && s.id !== "dsh-go") add(s.id, s.label, [], s.checkedAt, "", s.label, "", "")
   }
   const order = {
-    codex:1, antigravity:2, dsh:3, claude:4, opencode:5, grok:6, cursor:7, pi:8, copilot:9, kiro:10, muse:11, workbuddy:12,
-    deepseek:13, glm:14, minimax:15, kimi:16, qwen:17, codebuddy:18, qoder:19, gemini:20, cline:21, amp:22, auggie:23, goose:24, devin:25, junie:26, openrouter:27, siliconflow:28, relay:29,
+    codex:1, antigravity:2, dsh:3, claude:4, opencode:5, grok:6, cursor:7, pi:8, copilot:9, kiro:10, muse:11, fx:11.5, workbuddy:12,
+    deepseek:13, glm:14, minimax:15, kimi:16, qwen:17, codebuddy:18, qoder:19, gemini:20, cline:21, amp:22, auggie:23, goose:24, devin:25, junie:26, openrouter:27, siliconflow:28, relay:29, balances:30,
   }
   return [...rows].sort(([,ra],[,rb])=>(order[jadeBrandKind(ra.key,ra.driver,ra.name)]||99)-(order[jadeBrandKind(rb.key,rb.driver,rb.name)]||99)).map(([,r])=>r)
 }
