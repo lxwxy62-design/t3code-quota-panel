@@ -2,14 +2,14 @@
   "id": "t3-quota-panel",
   "apiVersion": 11,
   "name": "T3 额度面板",
-  "version": "1.1.0",
-  "description": "v1.1.0 · 模块化零依赖架构与云端 Playwright CI 门禁、流式对话监听短路优化、趋势图键盘滑读无障碍、三端后台一键安装脚本、失败日志自动轮转与 doctor --strict 健康检查。",
+  "version": "1.1.1",
+  "description": "v1.1.1 · 收起态默认回归品牌矢量进度圆环（D1+L1+E1），支持在 ⋯ 菜单与设置页一键切换「圆环 / 横条」并可搭配紧凑胶囊模式；展开态保持极简，零多余工具栏与页脚。",
   "author": "lxwxy62-design",
   "repository": "https://github.com/lxwxy62-design/t3code-quota-panel",
   "locales": {
     "en": {
       "name": "T3 Quota Panel",
-      "description": "v1.1.0 · Modular zero-dep architecture with cloud Playwright CI, streaming DOM observer short-circuit, keyboard trend scrubbing, macOS/Linux/Windows scripts, log rotation & doctor --strict."
+      "description": "v1.1.1 · Vector brand progress rings return as the default collapsed summary (D1+L1+E1), switchable anytime between Rings and Bars in both ⋯ menu and Settings; expanded view stays ultra-clean."
     }
   },
   "permissions": ["ui", "agent", "server"],

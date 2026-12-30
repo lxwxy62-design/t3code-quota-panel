@@ -1,4 +1,4 @@
-# 发布文案（`v1.1.0`）
+# 发布文案（`v1.1.1`）
 
 仓库：<https://github.com/lxwxy62-design/t3code-quota-panel>
 最新版本：<https://github.com/lxwxy62-design/t3code-quota-panel/releases/latest>
@@ -19,11 +19,11 @@
 
 `https://github.com/lxwxy62-design/t3code-quota-panel/releases/latest`
 
-## 二、GitHub Release `v1.1.0` 文案
+## 二、GitHub Release `v1.1.1` 文案
 
 **标题**：
 
-> v1.1.0 — 模块化零依赖合包、云端 Playwright CI、三端一键安装、流式监听短路与键盘滑读趋势
+> v1.1.1 — 矢量品牌进度圆环回归，支持「圆环 / 横条」一键切换（D1 + L1 + E1）
 
 **正文**：
 

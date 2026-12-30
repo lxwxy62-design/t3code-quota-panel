@@ -104,6 +104,7 @@ function jadeMount(host, refresh, usage, opts={}) {
   const hiddenChannelsKey = "t3.jadeQuota.hiddenChannels.v1"
   const hideZeroKey = "t3.jadeQuota.hideZero.v2"
   const showAuxKey = "t3.jadeQuota.showAux.v3"
+  const summaryStyleKey = "t3.jadeQuota.summaryStyle.v1"
   const openKey = "t3.jadeQuota.open.v2"
 
   let hidden = []
@@ -118,6 +119,7 @@ function jadeMount(host, refresh, usage, opts={}) {
   } catch {}
   let hideZero = store.get(hideZeroKey) !== "0"
   let showAux = store.get(showAuxKey) !== "0"
+  let summaryStyle = store.get(summaryStyleKey) === "bar" ? "bar" : "ring"
   let open = typeof opts.open === "boolean" ? opts.open : store.get(openKey) === "1"
   let compactBar = false
   let refreshingNow = false
@@ -484,6 +486,17 @@ function jadeMount(host, refresh, usage, opts={}) {
         usage()
       }
     )
+    addAction(
+      summaryStyle === "ring"
+        ? ["M12 3a9 9 0 1 0 9 9", "M12 3a9 9 0 0 1 9 9"]
+        : ["M4 8h16", "M4 16h11"],
+      summaryStyle === "ring" ? tr("摘要圆环", "Ring summary") : tr("摘要横条", "Bar summary"),
+      summaryStyle === "ring" ? tr("切横条", "→ Bars") : tr("切圆环", "→ Rings"),
+      () => {
+        toggleSummaryStyle()
+        renderMenu()
+      }
+    )
 
     const appendMenuFoot = () => {
       if (!Number.isFinite(lastTs)) return
@@ -622,9 +635,17 @@ function jadeMount(host, refresh, usage, opts={}) {
     doc.addEventListener("pointerdown", onDocPointerDown)
   }
 
+  function toggleSummaryStyle() {
+    summaryStyle = summaryStyle === "ring" ? "bar" : "ring"
+    store.set(summaryStyleKey, summaryStyle)
+    emitPrefs({ summaryStyle })
+    renderBar()
+  }
+
   function syncOpen() {
     shell.dataset.open = String(open)
     shell.dataset.compact = String(compactBar)
+    shell.dataset.summary = summaryStyle
     drawer.hidden = !open
     syncHead()
     Array.from(itemsWrap.querySelectorAll(".item")).forEach(el => {
@@ -997,6 +1018,23 @@ function jadeMount(host, refresh, usage, opts={}) {
         const poolEmpty = !allBalanceChannels && !!poolVal && r.value >= 100
         const top = node(item, "span", "item-top")
         const gauge = node(top, "span", "gauge" + ((!poolVal && r.value >= 90) || poolEmpty ? " alert" : ""))
+        const level = poolVal ? 100 : Math.max(0, Math.min(100, display(r.value) || 0))
+        const tone = poolEmpty ? "var(--tone-hot)" : toneVar(poolVal ? 1 : r.value, r.key, r.driver, r.name)
+        const RING_R = 11.5
+        const RING_C = 2 * Math.PI * RING_R
+        const ringSvg = svgEl("svg", { class: "ring-svg", viewBox: "0 0 28 28", "aria-hidden": "true" })
+        ringSvg.append(svgEl("circle", { class: "ring-track", cx: 14, cy: 14, r: RING_R }))
+        const effLevel = level > 0 ? Math.max(level, 4) : 0
+        const dashOffset = RING_C * (1 - effLevel / 100)
+        const arc = svgEl("circle", {
+          class: "ring-arc", cx: 14, cy: 14, r: RING_R,
+          transform: "rotate(-90 14 14)",
+          "stroke-dasharray": RING_C.toFixed(2),
+          "stroke-dashoffset": dashOffset.toFixed(2),
+        })
+        arc.style.setProperty("--tone", tone)
+        ringSvg.append(arc)
+        gauge.append(ringSvg)
         jadeIcon(gauge, r.key, r.name, r.driver)
         const cls = poolVal ? (poolEmpty ? "hot" : "") : levelClass(r.value)
         const text = poolVal || pct(display(r.value))
@@ -1012,7 +1050,7 @@ function jadeMount(host, refresh, usage, opts={}) {
         const mini=node(item,"span","mini-bar")
         const fill=node(mini,"span","mini-fill"+((poolVal || display(r.value)>0)?" nonzero":""))
         fill.style.setProperty("--level",String(poolVal?100:(display(r.value)||0)))
-        fill.style.setProperty("--tone",poolEmpty?"var(--tone-hot)":toneVar(poolVal?1:r.value,r.key,r.driver,r.name))
+        fill.style.setProperty("--tone",tone)
         item.title = poolVal ? (r.name + (cleanPl ? " · " + cleanPl : "") + (allBalanceChannels ? " · " + poolVal : tr(" · 余额 ", " · Bal ") + poolVal + (poolEmpty ? tr("（已用尽）", " (Empty)") : ""))) : accessible(r)
         item.setAttribute("aria-label",item.title)
         item.onclick = () => {
@@ -1064,6 +1102,10 @@ function jadeMount(host, refresh, usage, opts={}) {
           }
           if (extraData && typeof extraData.compactBar === "boolean") {
             compactBar = extraData.compactBar
+          }
+          if (extraData && (extraData.summaryStyle === "ring" || extraData.summaryStyle === "bar")) {
+            summaryStyle = extraData.summaryStyle
+            store.set(summaryStyleKey, summaryStyle)
           }
           if (extraData && Array.isArray(extraData.hidden)) {
             hidden = extraData.hidden.map(x => jadeDisplayName("", x))

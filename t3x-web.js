@@ -1,4 +1,4 @@
-// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v1.1.0.
+// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v1.1.1.
 // Future migration note: if T3X apiVersion 12+ adds an official thread-details slot or host.agent.refreshLimits(),
 // replace the MutationObserver anchor and loopback-only refresh path with those native APIs.
 // Agent-as-Carrier architecture, single-row header with native popover menu, 2-level carrier/relay visibility filter,
@@ -546,6 +546,24 @@ return (function () {
     }, [key, fallback]);
     return val;
   }
+  function normalizeSummaryStyle(val) {
+    return val === "bar" ? "bar" : "ring";
+  }
+  function useSummaryStylePref() {
+    const [val, setVal] = React.useState(() => normalizeSummaryStyle(readRawPref("summaryStyle", "ring")));
+    React.useEffect(() => {
+      setVal(normalizeSummaryStyle(readRawPref("summaryStyle", "ring")));
+      if (host.storage && typeof host.storage.subscribe === "function") {
+        try {
+          return host.storage.subscribe("summaryStyle", () => {
+            setVal(normalizeSummaryStyle(readRawPref("summaryStyle", "ring")));
+          });
+        } catch {}
+      }
+      return undefined;
+    }, []);
+    return val;
+  }
   function normalizeHiddenNames(val) {
     return Array.isArray(val) ? val.map((x) => String(x || "").trim()).filter(Boolean) : [];
   }
@@ -637,6 +655,7 @@ return (function () {
     const hideZero = useBoolPref("hideZero", true);
     const showAux = useBoolPref("showAuxEnabled", true);
     const compactBar = useBoolPref("compactBar", false);
+    const summaryStyle = useSummaryStylePref();
     const hiddenNames = useHiddenNamesPref();
     const hiddenChannels = useHiddenChannelsPref();
     const [refreshTick, bumpRefresh] = React.useReducer((n) => n + 1, 0);
@@ -667,8 +686,9 @@ return (function () {
         hidden: hiddenNames,
         hiddenChannels,
         compactBar,
+        summaryStyle,
       }),
-      [history, lastSyncAt, hideZero, showAux, hiddenNames, hiddenChannels, compactBar, JSON.stringify(nextData.notices || [])]
+      [history, lastSyncAt, hideZero, showAux, hiddenNames, hiddenChannels, compactBar, summaryStyle, JSON.stringify(nextData.notices || [])]
     );
     const mountsRef = React.useRef(null);
     if (!mountsRef.current) mountsRef.current = new Map();
@@ -751,6 +771,7 @@ return (function () {
                   if (Array.isArray(patch.hidden)) writeRawPref("hiddenNames", patch.hidden);
                   if (Array.isArray(patch.hiddenChannels)) writeRawPref("hiddenChannels", patch.hiddenChannels);
                   if (typeof patch.showAux === "boolean") writeRawPref("showAuxEnabled", patch.showAux);
+                  if (patch.summaryStyle === "ring" || patch.summaryStyle === "bar") writeRawPref("summaryStyle", patch.summaryStyle);
                 },
               });
               entry = { slot, inner, view, lastData: null, lastUsage: null, lastExtra: null };
@@ -910,6 +931,7 @@ return (function () {
     const hideZero = useBoolPref("hideZero", true);
     const showAux = useBoolPref("showAuxEnabled", true);
     const compactBar = useBoolPref("compactBar", false);
+    const summaryStyle = useSummaryStylePref();
     const hiddenNames = useHiddenNamesPref();
     const hiddenChannels = useHiddenChannelsPref();
     const catalog = useKnownCatalog();
@@ -965,6 +987,12 @@ return (function () {
           title: t("紧凑收起模式", "Compact Pill Bar"),
           description: t("收起时仅显示极简图标与数值胶囊条，点击展开完整明细。", "Collapse the summary bar into a slim icon + number pill row."),
           control: makeSwitch(compactBar, (v) => writeRawPref("compactBar", v)),
+        }),
+        h(ui.Row, {
+          key: "summaryRing",
+          title: t("摘要圆环视图", "Ring Summary Gauges"),
+          description: t("收起态使用品牌矢量进度圆环（默认开启），关闭则切换为迷你横条；也可在顶栏 ⋯ 菜单中随时切换。", "Use vector brand progress rings in the collapsed summary card (default on), or switch off for slim bars; also toggleable via the ⋯ menu."),
+          control: makeSwitch(summaryStyle === "ring", (v) => writeRawPref("summaryStyle", v ? "ring" : "bar")),
         }),
         h(ui.Row, {
           key: "hideZero",

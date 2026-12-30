@@ -734,7 +734,7 @@ def run_tests(save_shots: bool) -> int:
             assert pbm["trackShadows"] is True and pbm["fillNoGrad"] is True and pbm["fillNoShadow"] is True, pbm
             assert pbm["fillFullOpacity"] is True and pbm["fullIdleCount"] == 0 and pbm["distinctColors"] >= 3, pbm
             assert len(pbm["altStamps"]) >= 6 and all(a["text"] == a["mainText"] and "剩 " in a["alt"] and "速率" not in a["alt"] and "暂未消耗" not in a["alt"] and "NaN" not in a["alt"] and "undefined" not in a["alt"] for a in pbm["altStamps"]), pbm["altStamps"]
-            assert "health" in res["settingsRowKeys"] and "showAuxEnabled" in res["settingsRowKeys"] and "pace" not in res["settingsRowKeys"] and "showAuxPool" not in res["settingsRowKeys"] and "showAux" not in res["settingsRowKeys"], res["settingsRowKeys"]
+            assert "health" in res["settingsRowKeys"] and "summaryRing" in res["settingsRowKeys"] and "showAuxEnabled" in res["settingsRowKeys"] and "pace" not in res["settingsRowKeys"] and "showAuxPool" not in res["settingsRowKeys"] and "showAux" not in res["settingsRowKeys"], res["settingsRowKeys"]
             assert not any("3p" in k or "antigravity::gemini" in k for k in res["settingsRowKeys"] if k.startswith("showCh:")), res["settingsRowKeys"]
             assert any(k.startswith("showCh:") for k in res["settingsRowKeys"]), res["settingsRowKeys"]
             bc = res["bloatCounts"]
@@ -1149,6 +1149,75 @@ def run_tests(save_shots: bool) -> int:
             assert v110["syncDelta"] == 0, f"MutationObserver did not short-circuit streaming DOM: delta={v110['syncDelta']}"
             assert v110["fuzzErr"] is None, v110["fuzzErr"]
             print("V110_E2E_OK:", json.dumps(v110, ensure_ascii=False))
+            # v1.1.1 E2E: default vector brand rings (D1+L1+E1), Ring/Bar popover toggle, flip offset, narrow 210px zero-overflow, EN zero-CJK
+            v111 = page.evaluate(
+                r"""async () => {
+                  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+                  const now = new Date().toISOString();
+                  const provs = [
+                    { instanceId: "codex", driver: "codex", enabled: true, displayName: "Codex", usageLimits: { checkedAt: now, windows: [{ id: "primary", kind: "weekly", label: "Weekly", usedPercent: 2, resetsAt: new Date(Date.now() + 120 * 3600000).toISOString() }] } },
+                    { instanceId: "antigravity", driver: "antigravity", enabled: true, displayName: "Antigravity", usageLimits: { checkedAt: now, windows: [{ id: "gemini-5h", kind: "session", label: "Session", usedPercent: 30, resetsAt: new Date(Date.now() + 120 * 60000).toISOString() }] } },
+                    { instanceId: "dsh", driver: "dsh", enabled: true, displayName: "DSH", channels: [
+                      { id: "dsh:opencode", brand: "opencode", name: "OpenCode Go", tag: "订阅", windows: [{ id: "go_weekly", kind: "weekly", label: "每周", usedPercent: 0, resetsAt: new Date(Date.now() + 96 * 3600000).toISOString() }] },
+                    ], usageLimits: { checkedAt: now, windows: [] } },
+                  ];
+                  const box = document.createElement('div');
+                  box.style.width = '292px';
+                  document.body.appendChild(box);
+                  const v = jadeMount(box, async () => {}, () => {}, { persist: false, open: false });
+                  v.update(provs, [], null, {});
+                  const sr = box.shadowRoot;
+                  const shell = sr.querySelector('.shell');
+                  const defSummary = shell.dataset.summary;
+                  const ringCount = sr.querySelectorAll('.ring-svg').length;
+                  const dshStroke = getComputedStyle(sr.querySelectorAll('.item')[2].querySelector('.ring-arc')).stroke;
+                  const miniDisplayInRing = getComputedStyle(sr.querySelector('.mini-bar')).display;
+                  const ringOffRem = parseFloat(sr.querySelectorAll('.item')[0].querySelector('.ring-arc').getAttribute('stroke-dashoffset'));
+                  // Flip remaining -> used via popover item 1, verify ring arc shortens (offset increases)
+                  sr.querySelector('.menu-btn').click(); await wait(20);
+                  Array.from(sr.querySelectorAll('.pop-item'))[1].click(); await wait(20);
+                  const ringOffUsed = parseFloat(sr.querySelectorAll('.item')[0].querySelector('.ring-arc').getAttribute('stroke-dashoffset'));
+                  // Flip back to remaining
+                  Array.from(sr.querySelectorAll('.pop-item'))[1].click(); await wait(20);
+                  // Toggle Ring -> Bar via popover item index 4 (menu stays open!)
+                  const item4Before = sr.querySelectorAll('.pop-item')[4]?.textContent || '';
+                  sr.querySelectorAll('.pop-item')[4].click(); await wait(20);
+                  const popStillOpen = sr.querySelector('.more-pop').matches(':popover-open') || sr.querySelector('.more-pop').classList.contains(':popover-open');
+                  const afterBarSummary = shell.dataset.summary;
+                  const ringDisplayInBar = getComputedStyle(sr.querySelector('.ring-svg')).display;
+                  const miniDisplayInBar = getComputedStyle(sr.querySelector('.mini-bar')).display;
+                  const item4Bar = sr.querySelectorAll('.pop-item')[4]?.textContent || '';
+                  // Toggle back Bar -> Ring
+                  sr.querySelectorAll('.pop-item')[4].click(); await wait(20);
+                  const backRingSummary = shell.dataset.summary;
+                  if (sr.querySelector('.more-pop').matches(':popover-open')) sr.querySelector('.more-pop').hidePopover();
+                  // Narrow 210px check with 100% value in Ring mode
+                  box.style.width = '210px'; await wait(20);
+                  const narrowOverflow = sr.querySelector('.bar').scrollWidth > sr.querySelector('.bar').clientWidth + 1;
+                  const narrowItemOverflow = Array.from(sr.querySelectorAll('.item')).some((e) => e.scrollWidth > e.clientWidth + 1);
+                  v.dispose(); box.remove();
+
+                  // EN popover label check
+                  const eb = document.createElement('div'); document.body.appendChild(eb);
+                  const ev = jadeMount(eb, async () => {}, () => {}, { persist: false, open: false, t: (_z, e) => e });
+                  ev.update(provs, [], null, {});
+                  eb.shadowRoot.querySelector('.menu-btn').click(); await wait(20);
+                  const enItem4 = eb.shadowRoot.querySelectorAll('.pop-item')[4]?.textContent || '';
+                  ev.dispose(); eb.remove();
+
+                  return {
+                    defSummary, ringCount, dshStroke, miniDisplayInRing, ringOffRem, ringOffUsed,
+                    item4Before, popStillOpen, afterBarSummary, ringDisplayInBar, miniDisplayInBar, item4Bar,
+                    backRingSummary, narrowOverflow, narrowItemOverflow, enItem4,
+                  };
+                }"""
+            )
+            assert v111["defSummary"] == "ring" and v111["ringCount"] == 3 and v111["dshStroke"] == "rgb(78, 109, 216)", v111
+            assert v111["miniDisplayInRing"] == "none" and v111["ringOffRem"] < v111["ringOffUsed"], v111
+            assert v111["popStillOpen"] is True and v111["afterBarSummary"] == "bar" and v111["ringDisplayInBar"] == "none" and v111["miniDisplayInBar"] != "none", v111
+            assert v111["backRingSummary"] == "ring" and not v111["narrowOverflow"] and not v111["narrowItemOverflow"], v111
+            assert "Ring summary" in v111["enItem4"] and "Bars" in v111["enItem4"] and not cjk_re.search(v111["enItem4"]), v111
+            print("V111_RING_E2E_OK:", json.dumps(v111, ensure_ascii=False))
             assert not console_errors, console_errors
             ctx.close()
 
