@@ -79,6 +79,26 @@
       "divisor": 1,
       "unit": "$",
       "carrier": "balances"
+    },
+    {
+      "id": "qwen-bailian",
+      "label": "Qwen",
+      "baseURL": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+      "protocol": "qwen",
+      "apiKeyEnv": "DASHSCOPE_API_KEY",
+      "carrier": "balances"
+    },
+    {
+      "id": "openai-budget",
+      "label": "OpenAI Budget",
+      "protocol": "budget",
+      "budgetTotal": 50,
+      "budgetStart": "2026-12-01",
+      "budgetProvider": "all",
+      "unit": "$",
+      "carrier": "balances",
+      "warnBelow": 10,
+      "hotBelow": 2
     }
   ]
 }

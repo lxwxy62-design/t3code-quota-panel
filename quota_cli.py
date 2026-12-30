@@ -106,7 +106,7 @@ def _read_t3_limits_doc():
         return {}, mode
 
 
-def _antigravity_pool_stats(account: dict) -> tuple[float | None, float | None, str]:
+def _antigravity_pool_stats(account: dict, lang: str = "zh") -> tuple[float | None, float | None, str]:
     wins = account.get("windows") or []
     gem_vals = [w["used"] for w in wins if w.get("used") is not None and "3p" not in str(w.get("period") or "").lower()]
     tp_vals = [w["used"] for w in wins if w.get("used") is not None and "3p" in str(w.get("period") or "").lower()]
@@ -116,7 +116,10 @@ def _antigravity_pool_stats(account: dict) -> tuple[float | None, float | None, 
     t_peak = max(tp_vals)
     if g_peak >= 80 and t_peak <= 25:
         idle_pct = round(t_peak, 1)
-        hint = f"Antigravity 的 Claude / GPT 附带池当前仅用 {idle_pct:g}%（剩 {100 - idle_pct:g}%），可按需切换。"
+        if lang == "en":
+            hint = f"Antigravity Claude / GPT extra pool is only {idle_pct:g}% used ({100 - idle_pct:g}% left)."
+        else:
+            hint = f"Antigravity 的 Claude / GPT 附带池当前仅用 {idle_pct:g}%（剩 {100 - idle_pct:g}%），可按需切换。"
         return g_peak, t_peak, hint
     return g_peak, t_peak, ""
 
@@ -157,7 +160,41 @@ def doctor():
     )
 
 
-def _format_relay_rows(relay_results: list[dict], relay_stats: dict) -> list[dict]:
+def _tr_tag(tag: str, lang: str) -> str:
+    raw = str(tag or "中转")
+    if lang == "en":
+        if raw in ("订阅", "Sub"):
+            return "Sub"
+        if raw in ("官方", "Official"):
+            return "Official"
+        return "Relay"
+    return raw
+
+
+def _tr_window_label(lbl: str, lang: str) -> str:
+    s = str(lbl or "")
+    if lang != "en":
+        return s
+    return (
+        s.replace("余额 ", "Balance ")
+        .replace("额度 ", "Quota ")
+        .replace("已花 ", "Spent ")
+        .replace("不限额", "Unlimited")
+        .replace("今日-", "Today -")
+        .replace("5 小时", "5h")
+        .replace("每周", "Weekly")
+        .replace("每月", "Monthly")
+        .replace("每日", "Daily")
+    )
+
+
+def _tr_windows(wins: list[dict], lang: str) -> list[dict]:
+    if lang != "en":
+        return wins
+    return [{**w, "label": _tr_window_label(w.get("label", ""), lang)} if isinstance(w, dict) else w for w in wins]
+
+
+def _format_relay_rows(relay_results: list[dict], relay_stats: dict, lang: str = "zh") -> list[dict]:
     rows = []
     for r in relay_results:
         slug = r.get("slug") or ""
@@ -167,8 +204,8 @@ def _format_relay_rows(relay_results: list[dict], relay_stats: dict) -> list[dic
                 slug=slug,
                 label=r.get("label") or slug,
                 carrier=r.get("carrier") or "dsh",
-                tag=r.get("tag") or "中转",
-                windows=r.get("windows") or [],
+                tag=_tr_tag(r.get("tag") or "中转", lang),
+                windows=_tr_windows(r.get("windows") or [], lang),
                 balance=r.get("balance_num"),
                 unit=r.get("unit") or "",
                 todayBurn=st.get("todayBurn", 0.0),
@@ -178,7 +215,7 @@ def _format_relay_rows(relay_results: list[dict], relay_stats: dict) -> list[dic
     return rows
 
 
-def relays_report():
+def relays_report(lang: str = "zh"):
     now = int(time.time())
     relay_stats = _compute_relay_stats(read("relay_balances.json", {}), now)
     configured = _discover_dsh_relays()
@@ -194,13 +231,13 @@ def relays_report():
                 slug=slug,
                 label=cfg.get("label") or slug,
                 carrier=cfg.get("carrier") or "dsh",
-                tag=cfg.get("tag") or "中转",
+                tag=_tr_tag(cfg.get("tag") or "中转", lang),
                 protocol=cfg.get("protocol") or "auto",
                 host=_relay_host_summary(cfg.get("root_url") or ""),
                 ok=bool(live),
                 balance=live.get("balance_num") if live else st.get("latest"),
                 unit=(live.get("unit") or "") if live else "",
-                windows=(live.get("windows") or []) if live else [],
+                windows=_tr_windows((live.get("windows") or []) if live else [], lang),
                 todayBurn=st.get("todayBurn", 0.0),
                 avgDailyBurn=st.get("avgDailyBurn", 0.0),
             )
@@ -208,7 +245,7 @@ def relays_report():
     return dict(count=len(rows), status=status, relays=rows)
 
 
-def report():
+def report(lang: str = "zh"):
     now = int(time.time())
     accounts = []
 
@@ -245,7 +282,7 @@ def report():
 
     relay_results, relay_status = _fetch_dsh_relays()
     relay_stats = _compute_relay_stats(read("relay_balances.json", {}), now)
-    relays = _format_relay_rows(relay_results, relay_stats)
+    relays = _format_relay_rows(relay_results, relay_stats, lang=lang)
 
     scored = []
     dual_pool_hint = ""
@@ -253,7 +290,7 @@ def report():
         if not a["eligible"]:
             continue
         if a["provider"] == "antigravity":
-            g_peak, _t_peak, hint = _antigravity_pool_stats(a)
+            g_peak, _t_peak, hint = _antigravity_pool_stats(a, lang=lang)
             if hint and not dual_pool_hint:
                 dual_pool_hint = hint
             eff = g_peak if g_peak is not None else max(w["used"] for w in a["windows"])
@@ -302,14 +339,15 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("command", choices=["now", "doctor", "relays", "today", "24h", "7d"])
     parser.add_argument("--strict", action="store_true", help="Exit non-zero if doctor reports unhealthy or stale state.")
+    parser.add_argument("--lang", choices=["zh", "en"], default="zh", help="Output language for hints and source tags.")
     args = parser.parse_args()
     cmd = args.command
     if cmd == "doctor":
         data = doctor()
     elif cmd == "relays":
-        data = relays_report()
+        data = relays_report(lang=args.lang)
     elif cmd == "now":
-        data = report()
+        data = report(lang=args.lang)
     else:
         data = summary(cmd)
     print(json.dumps(data, ensure_ascii=False, indent=2))

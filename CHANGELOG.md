@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3.0 - 2026-12-30
+
+全量双语自适应、铁壁防复发、预算账本、安全升级与 `t3x` 全模块化（`L1 + G1 + B1 + C1 + S1 + Q1`）。
+
+- **全量英语版：默认跟随 T3 Code 语言 + 一键秒切（`L1`）**：`langPref` 默认 `"auto"`（实时监听 `<html lang>` 与 `host.t` 跟随 T3 语言热切）；`⋯` 菜单与设置页提供一键手动覆写/恢复跟随；清零全部英文漏网文案（`t3x-server` 中英双语回执与报错、`normalize.js` 全部 tooltip、`en-US` 重置日期、`trends.js` `m/d` 时长、`quota_cli.py --lang en`）。
+- **防复发自愈盾牌（`G1`）**：`self_heal.mjs` 在启动发现过期或回环断联时自动通过系统原生任务（Windows `schtasks` / macOS `launchctl` / Linux `systemd --user`）脱离 T3 进程树拉起采集器（5 分钟防抖）；通用 `_is_inactive_quota_snapshot` 拦死零配额/未订阅误报红色 `0%`；探针错误码严格锁定 `401 > 403 > 429 > 404`；CI 永久封禁 `.bal-meta` / `buildAvgText` / `约可用` / `Avg -`。
+- **官方按量 API 预算账本（`B1`）**：新增 `budget` 本地账本模板，直接联动 T3 原生 `useUsage()` 统计的真实花费（`预算 > 0` 显示 `额度 $37.6/$50` 与进度，`预算 = 0` 显示纯花费 `已花 $12.4` / `Spent $12.4` 绝不显示假 `100%`）。
+- **国产 Coding Plan 周期套餐（`C1`）**：补齐智谱 GLM（`/api/monitor/usage/quota/limit`）、Kimi 与通义 Qwen 滚动周期窗口与余额回退解析。
+- **Windows DPAPI 加密与 `t3x` 全模块化（`S1`）**：Windows 本地 `secrets.json` 自动经系统当前用户 DPAPI 加密封装（走 stdin/stdout 绝不进命令行参数，兼容旧文件；macOS/Linux 继续 `0600`）；将 `t3x-server.mjs` 与 `t3x-web.js` 拆分为 `src/t3x/server/`（5 模块）与 `src/t3x/web/`（3 模块），由 `scripts/build_bundle.py --check` 统一零依赖合包。
+- **设置页表单精修与全 E2E（`Q1`）**：升级设置页「中转与官方余额」字段标签、协议徽章、绿/红状态胶囊与主保存按钮，新增真实 Chromium 表单全流程交互 E2E 与 `screenshots/settings-showcase.png`。
+
 ## 1.2.0 - 2026-12-30
 
 全套精修与中转/余额管理升级版（组合 1：`S0 + V1–V5 + R1 + R2 + R4 + A1 + A3`）。

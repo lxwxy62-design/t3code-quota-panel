@@ -245,6 +245,71 @@ def _load_collector_config() -> dict:
     return cfg
 
 
+def _dpapi_protect(plain: str) -> str:
+    """Protect a secret string with Windows DPAPI (CurrentUser scope); passthrough elsewhere."""
+    if sys.platform != "win32":
+        return str(plain or "")
+    import base64
+    import ctypes
+    from ctypes import wintypes
+
+    class _DATA_BLOB(ctypes.Structure):
+        _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
+
+    crypt32 = ctypes.windll.crypt32
+    kernel32 = ctypes.windll.kernel32
+    crypt32.CryptProtectData.argtypes = [ctypes.POINTER(_DATA_BLOB), wintypes.LPCWSTR, ctypes.POINTER(_DATA_BLOB), ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(_DATA_BLOB)]
+    crypt32.CryptProtectData.restype = wintypes.BOOL
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel32.LocalFree.restype = ctypes.c_void_p
+
+    raw = str(plain or "").encode("utf-8")
+    buf = ctypes.create_string_buffer(raw, len(raw))
+    in_blob = _DATA_BLOB(len(raw), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char)))
+    out_blob = _DATA_BLOB()
+    if not crypt32.CryptProtectData(ctypes.byref(in_blob), None, None, None, None, 0x01, ctypes.byref(out_blob)):
+        raise OSError("CryptProtectData failed")
+    try:
+        enc = ctypes.string_at(out_blob.pbData, out_blob.cbData)
+    finally:
+        kernel32.LocalFree(out_blob.pbData)
+    return "dpapi:" + base64.b64encode(enc).decode("ascii")
+
+
+def _dpapi_unprotect(val: str) -> str:
+    """Decrypt a 'dpapi:<base64>' string using Windows DPAPI (CurrentUser scope)."""
+    s = str(val or "")
+    if not s.startswith("dpapi:"):
+        return s
+    if sys.platform != "win32":
+        return ""
+    import base64
+    import ctypes
+    from ctypes import wintypes
+
+    class _DATA_BLOB(ctypes.Structure):
+        _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
+
+    crypt32 = ctypes.windll.crypt32
+    kernel32 = ctypes.windll.kernel32
+    crypt32.CryptUnprotectData.argtypes = [ctypes.POINTER(_DATA_BLOB), ctypes.POINTER(wintypes.LPWSTR), ctypes.POINTER(_DATA_BLOB), ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(_DATA_BLOB)]
+    crypt32.CryptUnprotectData.restype = wintypes.BOOL
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel32.LocalFree.restype = ctypes.c_void_p
+
+    raw = base64.b64decode(s[6:])
+    buf = ctypes.create_string_buffer(raw, len(raw))
+    in_blob = _DATA_BLOB(len(raw), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char)))
+    out_blob = _DATA_BLOB()
+    if not crypt32.CryptUnprotectData(ctypes.byref(in_blob), None, None, None, None, 0x01, ctypes.byref(out_blob)):
+        return ""
+    try:
+        dec = ctypes.string_at(out_blob.pbData, out_blob.cbData)
+    finally:
+        kernel32.LocalFree(out_blob.pbData)
+    return dec.decode("utf-8", "replace").strip()
+
+
 def _resolve_secret(env_name: str = "", secret_ref: str = "") -> str:
     env_val = _resolve_env_value(env_name) if env_name else ""
     if env_val:
@@ -257,7 +322,13 @@ def _resolve_secret(env_name: str = "", secret_ref: str = "") -> str:
     if isinstance(store, dict):
         val = store.get(ref)
         if isinstance(val, str) and val.strip():
-            return val.strip()
+            raw = val.strip()
+            if raw.startswith("dpapi:"):
+                try:
+                    return _dpapi_unprotect(raw)
+                except Exception:
+                    return ""
+            return raw
     return ""
 
 
@@ -426,11 +497,7 @@ def _parse_copilot_user(payload) -> tuple[list[dict] | None, str]:
     if not isinstance(snaps, dict):
         return None, ""
     prem = snaps.get("premium_interactions")
-    if not isinstance(prem, dict):
-        return None, ""
-    if prem.get("has_quota") is False:
-        return None, ""
-    if prem.get("unlimited") is not True and prem.get("entitlement") is not None and _parse_num(prem.get("entitlement")) == 0:
+    if _is_inactive_quota_snapshot(prem):
         return None, ""
     plan = str(payload.get("copilot_plan") or "").strip()
     if plan:
@@ -526,13 +593,86 @@ def _parse_siliconflow_balance(slug: str, label: str, payload) -> dict | None:
     return {"windows": [_make_window(f"relay_{slug}_bal", "other", f"余额 {unit}{_fmt_num(bal)}", used_pct)], "balance_num": bal, "unit": unit}
 
 
+def _is_inactive_quota_snapshot(obj) -> bool:
+    """Generic guard blocking zero-entitlement / disabled / unsubscribed quota snapshots from false 0%-left alerts."""
+    if not isinstance(obj, dict):
+        return True
+    if obj.get("has_quota") is False or obj.get("active") is False or obj.get("enabled") is False:
+        return True
+    if obj.get("unlimited") is not True and obj.get("entitlement") is not None and _parse_num(obj.get("entitlement")) == 0:
+        return True
+    return False
+
+
+def _parse_coding_plan_windows(slug: str, items, default_kind: str = "session") -> list[dict]:
+    """Parse GLM / Kimi / Qwen Coding Plan rolling windows from list items."""
+    if not isinstance(items, list) or not items:
+        return []
+    wins: list[dict] = []
+    for idx, item in enumerate(items):
+        if not isinstance(item, dict) or _is_inactive_quota_snapshot(item):
+            continue
+        t_raw = str(item.get("type") or item.get("window") or item.get("period") or item.get("unit") or "").lower()
+        used_pct = _parse_num(item.get("percentage"))
+        if used_pct is None:
+            used_pct = _parse_num(item.get("usedPercent"))
+        if used_pct is None:
+            pct_rem = _parse_num(item.get("percent_remaining"))
+            if pct_rem is not None:
+                used_pct = max(0.0, min(100.0, 100.0 - pct_rem))
+        if used_pct is None:
+            total = _parse_num(item.get("usage") if "currentValue" in item else (item.get("total") or item.get("limit")))
+            cur_used = _parse_num(item.get("currentValue") if "currentValue" in item else item.get("used"))
+            rem = _parse_num(item.get("remaining"))
+            if total and total > 0:
+                if cur_used is not None:
+                    used_pct = min(100.0, max(0.0, cur_used / total * 100.0))
+                elif rem is not None:
+                    used_pct = min(100.0, max(0.0, (total - rem) / total * 100.0))
+        if used_pct is None:
+            continue
+        resets_at = None
+        for rkey in ("nextResetTime", "reset_time", "resetsAt", "end_time", "resetAt"):
+            rv = item.get(rkey)
+            if isinstance(rv, str) and rv.strip():
+                resets_at = rv.strip()
+                break
+            rn = _parse_num(rv)
+            if rn and rn > 1_000_000_000_000:
+                resets_at = datetime.fromtimestamp(rn / 1000.0).astimezone().isoformat()
+                break
+            if rn and rn > 1_000_000_000:
+                resets_at = datetime.fromtimestamp(rn).astimezone().isoformat()
+                break
+        if "month" in t_raw or "time_limit" in t_raw:
+            kind, lbl, suf = "monthly", "每月", "monthly"
+        elif "week" in t_raw:
+            kind, lbl, suf = "weekly", "每周", "weekly"
+        elif "day" in t_raw or "daily" in t_raw:
+            kind, lbl, suf = "daily", "每日", "daily"
+        elif "5" in t_raw or "hour" in t_raw or "token" in t_raw or "session" in t_raw or "rolling" in t_raw:
+            kind, lbl, suf = "session", "5 小时", "5h"
+        else:
+            kind = default_kind
+            lbl = "每周" if kind == "weekly" else ("每月" if kind == "monthly" else "5 小时")
+            suf = str(idx)
+        wins.append(_make_window(f"relay_{slug}_{suf}_{idx}", kind, lbl, round(used_pct, 1), resets_at))
+        if len(wins) >= 3:
+            break
+    return wins
+
+
 def _parse_moonshot_balance(slug: str, label: str, payload) -> dict | None:
-    """Parse Moonshot/Kimi /v1/users/me/balance payload."""
-    if not isinstance(payload, dict) or payload.get("code") not in (None, 0, True):
+    """Parse Moonshot/Kimi Coding Plan windows or /v1/users/me/balance payload."""
+    if not isinstance(payload, dict) or payload.get("code") not in (None, 0, 200, True):
         return None
-    data = payload.get("data")
+    data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
     if not isinstance(data, dict):
         return None
+    for wkey in ("windows", "limits", "quotas"):
+        pw = _parse_coding_plan_windows(slug, data.get(wkey))
+        if pw:
+            return {"windows": pw, "balance_num": None, "unit": ""}
     bal = _parse_num(data.get("available_balance"))
     if bal is None:
         bal = _parse_num(data.get("cash_balance"))
@@ -565,12 +705,16 @@ def _parse_openai_billing_grants(slug: str, label: str, payload) -> dict | None:
 
 
 def _parse_glm_balance(slug: str, label: str, payload) -> dict | None:
-    """Parse Zhipu GLM /api/paas/v4/account/balance or compatible credits payload."""
+    """Parse Zhipu GLM Coding Plan (/api/monitor/usage/quota/limit) or account balance payload."""
     if not isinstance(payload, dict) or payload.get("code") not in (None, 0, 200, True):
         return None
     data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
     if not isinstance(data, dict):
         return None
+    for wkey in ("limits", "quotas", "windows"):
+        pw = _parse_coding_plan_windows(slug, data.get(wkey))
+        if pw:
+            return {"windows": pw, "balance_num": None, "unit": ""}
     for key in ("available_balance", "balance", "remaining_credits", "total_balance"):
         bal = _parse_num(data.get(key))
         if bal is not None:
@@ -578,6 +722,26 @@ def _parse_glm_balance(slug: str, label: str, payload) -> dict | None:
             used_pct = 0.0 if bal > 0 else 100.0
             return {"windows": [_make_window(f"relay_{slug}_bal", "other", f"余额 {unit}{_fmt_num(bal)}", used_pct)], "balance_num": bal, "unit": unit}
     return None
+
+
+def _parse_qwen_balance(slug: str, label: str, payload) -> dict | None:
+    """Parse Alibaba Bailian / Qwen Coding Plan windows or credits balance payload."""
+    if not isinstance(payload, dict) or payload.get("code") not in (None, 0, 200, True):
+        return None
+    data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
+    if not isinstance(data, dict):
+        return None
+    for wkey in ("windows", "limits", "quotas"):
+        pw = _parse_coding_plan_windows(slug, data.get(wkey))
+        if pw:
+            return {"windows": pw, "balance_num": None, "unit": ""}
+    for key in ("available_balance", "remaining_credits", "balance", "total_balance"):
+        bal = _parse_num(data.get(key))
+        if bal is not None:
+            unit = _currency_unit(data.get("currency") or "CNY") or "¥"
+            used_pct = 0.0 if bal > 0 else 100.0
+            return {"windows": [_make_window(f"relay_{slug}_bal", "other", f"余额 {unit}{_fmt_num(bal)}", used_pct)], "balance_num": bal, "unit": unit}
+    return _parse_credits_balance(slug, label, payload, "¥")
 
 
 def _parse_minimax_balance(slug: str, label: str, payload) -> dict | None:
@@ -638,11 +802,13 @@ def _relay_host_summary(root_url: str) -> str:
 
 def _infer_relay_protocol(base_url: str, hint: str = "") -> str:
     h = str(hint or "").strip().lower()
-    if h in ("oneapi", "newapi", "newapi-user", "workbuddy", "credits", "openrouter", "deepseek", "siliconflow", "moonshot", "kimi", "glm", "zhipu", "minimax", "openai_billing", "custom", "auto"):
+    if h in ("oneapi", "newapi", "newapi-user", "workbuddy", "credits", "openrouter", "deepseek", "siliconflow", "moonshot", "kimi", "glm", "zhipu", "minimax", "qwen", "dashscope", "openai_billing", "custom", "budget", "auto"):
         if h == "moonshot":
             return "kimi"
         if h == "zhipu":
             return "glm"
+        if h == "dashscope":
+            return "qwen"
         return h
     host = (urllib.parse.urlparse(base_url).hostname or "").lower()
     if "openrouter.ai" in host:
@@ -652,11 +818,13 @@ def _infer_relay_protocol(base_url: str, hint: str = "") -> str:
     if "siliconflow." in host:
         return "siliconflow"
     if "moonshot." in host:
-        return "moonshot"
+        return "kimi"
     if "bigmodel.cn" in host:
         return "glm"
     if "api.minimax." in host or "minimaxi." in host:
         return "minimax"
+    if "dashscope." in host:
+        return "qwen"
     return "auto"
 
 
@@ -845,6 +1013,9 @@ def _load_user_relays() -> list[dict]:
         if not isinstance(item, dict):
             continue
         rid = str(item.get("id") or item.get("slug") or item.get("label") or "").strip()
+        proto_hint = str(item.get("protocol") or "").strip().lower()
+        if proto_hint == "budget":
+            continue
         base_url = str(item.get("baseURL") or item.get("baseUrl") or item.get("url") or "").strip()
         env_name = str(item.get("apiKeyEnv") or "").strip()
         secret_ref = str(item.get("secretRef") or "").strip()
@@ -1019,6 +1190,8 @@ def _fetch_relay_one(opener, r: dict) -> dict | None:
     carrier = str(r.get("carrier") or "dsh").strip().lower() or "dsh"
     tag = _normalize_relay_tag("", str(r.get("tag") or ""))
     proto = r.get("protocol") or _infer_relay_protocol(root_url)
+    if proto == "budget":
+        return None
     extra_hdrs = _sanitize_custom_headers(r.get("headers"))
     if proto == "newapi-user":
         uid = str(r.get("userId") or "").strip()
@@ -1074,12 +1247,22 @@ def _fetch_relay_one(opener, r: dict) -> dict | None:
         "moonshot": [("/v1/users/me/balance", lambda p: _parse_moonshot_balance(slug, label, p))],
         "kimi": [("/v1/users/me/balance", lambda p: _parse_moonshot_balance(slug, label, p))],
         "glm": [
+            ("/api/monitor/usage/quota/limit", lambda p: _parse_glm_balance(slug, label, p)),
             ("/api/paas/v4/account/balance", lambda p: _parse_glm_balance(slug, label, p)),
             ("/v1/credits", lambda p: _parse_credits_balance(slug, label, p, "¥")),
         ],
         "zhipu": [
+            ("/api/monitor/usage/quota/limit", lambda p: _parse_glm_balance(slug, label, p)),
             ("/api/paas/v4/account/balance", lambda p: _parse_glm_balance(slug, label, p)),
             ("/v1/credits", lambda p: _parse_credits_balance(slug, label, p, "¥")),
+        ],
+        "qwen": [
+            ("/v1/credits", lambda p: _parse_qwen_balance(slug, label, p)),
+            ("/api/v1/credits", lambda p: _parse_qwen_balance(slug, label, p)),
+        ],
+        "dashscope": [
+            ("/v1/credits", lambda p: _parse_qwen_balance(slug, label, p)),
+            ("/api/v1/credits", lambda p: _parse_qwen_balance(slug, label, p)),
         ],
         "minimax": [
             ("/v1/api/openplatform/coding_plan/remains", lambda p: _parse_minimax_balance(slug, label, p)),

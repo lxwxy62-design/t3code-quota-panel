@@ -2,7 +2,7 @@
 
 English | [简体中文](README.md)
 
-An ultra-clean cross-platform **Agent-as-Carrier** quota card (**`v1.2.0`**) locked to the bottom of the right-side [T3 Code](https://t3.codes) thread details card: collapsed summary defaults to **slim bars** (one-click switch to refined `26px` vector **rings** via `⋯` or Settings; auto `2×2` grid for 4 sources), **dedicated Balances group** (short amounts, `Unlimited` support, low-balance alerts, zero fake `100%`, zero daily-avg clutter), **two-button header** (`额度  ⋯  ⌃`) with native anchored popover, subtle hairline dividers & healthy-state micro-gradients, **borderless `Claude / GPT` extra pool**, **clickable suggestion card** & end-dot trend charts, **Settings Relay Manager** (New-API account mode, custom JSON paths, live test & local scan), and optional read-only **GitHub Copilot** probe + `fx` glyph.
+An ultra-clean cross-platform **Agent-as-Carrier** quota card (**`v1.3.0`**) locked to the bottom of the right-side [T3 Code](https://t3.codes) thread details card: **full English edition auto-following T3 Code language** (live override & reset in `⋯` and Settings), slim bars by default (switchable to `26px` vector **rings**; auto `2×2` for 4 sources), **dedicated Balances group** with **Budget Ledger** linked to `useUsage()`, **GLM / Kimi / Qwen Coding Plan** rolling windows, **Windows DPAPI** encrypted secrets (`0600` on POSIX), **collector self-healing** across Windows/macOS/Linux, empty-quota guard, and zero-dep modular bundling across `src/ui/`, `src/collector/`, and `src/t3x/`.
 
 ![Collapsed and expanded card (light)](screenshots/card-light.png)
 ![Collapsed and expanded card (dark)](screenshots/card-dark.png)

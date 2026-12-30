@@ -5,6 +5,7 @@ function jadeCreateTrendsModule(ctx) {
     body, agUid,
     visibleRows, stale, isPoolRow, balanceAmount, peak, countdown, pct, lineColor, bjDate, flip, details, readSamples,
   } = ctx
+  const rowDisp = r => (r && r.key === "balances") ? tr("余额", "Balances") : String((r && r.name) || "")
   function fmtUsd(v) {
     const n = Number(v || 0)
     if (!Number.isFinite(n) || n <= 0) return "$0.00"
@@ -95,10 +96,10 @@ function jadeCreateTrendsModule(ctx) {
     if(s.includes("daily")||w?.label==="每日")return "daily"
     return s
   }
-  function fmtHoursCompact(h){
+  const fmtHoursCompact = h => {
     if(!Number.isFinite(h)||h<=0)return ""
-    if(h<1)return Math.max(1,Math.round(h*60))+"分"
-    if(h>=48)return (h/24).toFixed(1)+"天"
+    if(h<1)return Math.max(1,Math.round(h*60))+tr("分","m")
+    if(h>=48)return (h/24).toFixed(1)+tr("天","d")
     return h.toFixed(1)+"h"
   }
   function fmtSimpleNum(v){
@@ -215,7 +216,7 @@ function jadeCreateTrendsModule(ctx) {
     if(!allFresh.length)return {tone:"",title:tr("暂无新鲜数据","No fresh data"),text:tr("数据缺失、过期或正在刷新，请稍后再查看调度建议。","Data is missing, stale, or refreshing. Check back shortly.")}
     if(!pctFresh.length){
       const first=allFresh.sort((a,b)=>a.value-b.value)[0]
-      return {tone:"",targetKey:first.key,title:tr("积分池可用","Credits available"),text:first.name+(first.plan?" "+stripOfficial(trPlan(first.plan)):"")+tr(" 当前可用余额 "," balance ")+balanceAmount(first.items[0])+"。"}
+      return {tone:"",targetKey:first.key,title:tr("积分池可用","Credits available"),text:rowDisp(first)+(first.plan?" "+stripOfficial(trPlan(first.plan)):"")+tr(" 当前可用余额 "," balance ")+balanceAmount(first.items[0])+"。"}
     }
     // Dual-pool awareness for Antigravity (primary Gemini vs auxiliary Claude / GPT)
     let dualPoolHint=""
@@ -464,7 +465,7 @@ function jadeCreateTrendsModule(ctx) {
       })
     }
     for(const r of vRows){
-      if(isPoolRow(r))continue
+      if(isPoolRow(r) || r.key === "balances" || (Array.isArray(r.items) && r.items.length > 0 && r.items.every(jadeIsBalanceItem)))continue
       const keys=(r.key==="dsh"||r.key==="dsh-go"||r.key==="dsh:opencode")?["dsh","dsh:opencode","dsh-go"]:[r.key]
       const points=[]
       for(const [t,vals] of samples){
@@ -474,15 +475,15 @@ function jadeCreateTrendsModule(ctx) {
       const div=node(body,"div","series")
       const title=node(div,"div","series-head")
       const name=node(title,"strong","")
-      jadeIcon(name,r.key,r.name,r.driver,13)
-      const trendTitle = r.key === "dsh" ? "DSH · OpenCode Go" : r.name
+      jadeIcon(name,r.key,rowDisp(r),r.driver,13)
+      const trendTitle = r.key === "dsh" ? "DSH · OpenCode Go" : rowDisp(r)
       node(name,"span","",trendTitle)
       const readBadge = node(title,"small","","")
       if(points.length<2){
         node(div,"div","note",points.length?tr("等待更多采样","Waiting for samples"):tr("暂无采样","No samples yet"))
         continue
       }
-      const svg=svgEl("svg",{class:"plot",viewBox:"0 0 240 40",preserveAspectRatio:"none",role:"img","aria-label":r.name+" "+modeTag+" "+tr("趋势","trend")})
+      const svg=svgEl("svg",{class:"plot",viewBox:"0 0 240 40",preserveAspectRatio:"none",role:"img","aria-label":rowDisp(r)+" "+modeTag+" "+tr("趋势","trend")})
       div.append(svg)
       const color=lineColor(r)
       for(const y of [4,20,36]){

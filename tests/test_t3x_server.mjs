@@ -10,6 +10,9 @@ import {
   buildHealthSummary,
   computeRelaySeries,
   downsample,
+  dpapiProtect,
+  dpapiUnprotect,
+  ensureCollectorAlive,
   isAuxiliaryWindow,
   isSafeRelPath,
   isSafeRelayUrl,
@@ -262,7 +265,11 @@ test("v1.2.0 security guards and relay CRUD/test/scan RPCs never leak secrets", 
     const relaysDisk = await fs.readFile(path.join(tmpHome, ".t3", "dsh-go-quota", "relays.json"), "utf8");
     const secretsDisk = await fs.readFile(path.join(tmpHome, ".t3", "dsh-go-quota", "secrets.json"), "utf8");
     assert.ok(!relaysDisk.includes(secret), "relays.json must never store plaintext secret");
-    assert.ok(secretsDisk.includes(secret), "secrets.json stores secret locally");
+    if (process.platform === "win32") {
+      assert.ok(!secretsDisk.includes(secret) && secretsDisk.includes("dpapi:"), "secrets.json must DPAPI-encrypt secrets on Windows");
+    } else {
+      assert.ok(secretsDisk.includes(secret), "secrets.json stores secret locally with 0600 on POSIX");
+    }
 
     const listed = await handlers.get("relaysList")();
     assert.equal(listed.relays.length, 1);
@@ -285,6 +292,87 @@ test("v1.2.0 security guards and relay CRUD/test/scan RPCs never leak secrets", 
     assert.equal(del.relays.length, 0);
     const secretsAfter = JSON.parse(await fs.readFile(path.join(tmpHome, ".t3", "dsh-go-quota", "secrets.json"), "utf8"));
     assert.deepEqual(secretsAfter, {});
+  } finally {
+    srv.close();
+    if (oldHome === undefined) delete process.env.HOME;
+    else process.env.HOME = oldHome;
+    if (oldUserProfile === undefined) delete process.env.USERPROFILE;
+    else process.env.USERPROFILE = oldUserProfile;
+    await fs.rm(tmpHome, { recursive: true, force: true });
+  }
+});
+
+test("v1.3.0 bilingual probes, error priority, self-heal, budget ledger, GLM Coding Plan, and DPAPI", async () => {
+  const cjkRe = /[\u4e00-\u9fff]/;
+  // G1: ensureCollectorAlive platform specs + cooldown guard
+  const calls = [];
+  const execFn = (cmd, args) => calls.push([cmd, args]);
+  const rWin = ensureCollectorAlive({ routeExists: true, platform: "win32", nowMs: 1_000_000, force: true, execFn });
+  assert.equal(rWin.attempted, true);
+  assert.equal(rWin.cmd, "schtasks.exe");
+  const rCool = ensureCollectorAlive({ routeExists: true, platform: "win32", nowMs: 1_060_000, execFn });
+  assert.equal(rCool.attempted, false);
+  assert.equal(rCool.reason, "cooldown");
+  const rMac = ensureCollectorAlive({ routeExists: true, platform: "darwin", uid: 501, nowMs: 1_500_000, execFn });
+  assert.equal(rMac.cmd, "launchctl");
+  assert.ok(rMac.args.includes("gui/501/com.t3code.quota-source"));
+  const rLin = ensureCollectorAlive({ routeExists: true, platform: "linux", nowMs: 2_000_000, execFn });
+  assert.equal(rLin.cmd, "systemctl");
+  assert.equal(calls.length, 3);
+
+  // S1: DPAPI round-trip (Windows only)
+  if (process.platform === "win32") {
+    const rawSec = "sk-node-dpapi-test-130";
+    const enc = dpapiProtect(rawSec);
+    assert.ok(enc.startsWith("dpapi:") && !enc.includes(rawSec));
+    assert.equal(dpapiUnprotect(enc), rawSec);
+  }
+
+  // C1 + G1 + L1: mock GLM Coding Plan + 401>403>429>404 priority + zero CJK in messageEn/labelEn
+  const srv = http.createServer((req, res) => {
+    res.setHeader("Content-Type", "application/json");
+    if (req.url === "/api/monitor/usage/quota/limit") {
+      return res.end(JSON.stringify({ code: 200, data: { limits: [{ type: "TOKENS_LIMIT", percentage: 35 }] } }));
+    }
+    if (req.url === "/api/usage/token/") {
+      res.statusCode = 401;
+      return res.end("{}");
+    }
+    if (req.url === "/dashboard/billing/credit_grants") {
+      res.statusCode = 404;
+      return res.end("{}");
+    }
+    res.statusCode = 404;
+    res.end("{}");
+  });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const mockUrl = `http://127.0.0.1:${srv.address().port}`;
+  const tmpHome = await fs.mkdtemp(path.join(os.tmpdir(), "t3qp-v130-"));
+  const oldHome = process.env.HOME;
+  const oldUserProfile = process.env.USERPROFILE;
+  try {
+    process.env.HOME = tmpHome;
+    process.env.USERPROFILE = tmpHome;
+    const pGlm = await probeRelayLive({ baseURL: mockUrl, protocol: "glm" }, "ANY_GLM");
+    assert.equal(pGlm.ok, true);
+    assert.ok(pGlm.messageEn && !cjkRe.test(pGlm.messageEn), pGlm.messageEn);
+    assert.ok(pGlm.labelEn && !cjkRe.test(pGlm.labelEn), pGlm.labelEn);
+    const pPrio = await probeRelayLive({ baseURL: mockUrl, protocol: "auto" }, "BAD_KEY");
+    assert.equal(pPrio.ok, false);
+    assert.ok(pPrio.message.includes("401") && pPrio.messageEn.includes("401") && !cjkRe.test(pPrio.messageEn), JSON.stringify(pPrio));
+
+    // B1: budget ledger save/test/history without any HTTP call or secret
+    const handlers = new Map();
+    await activate({ handle: (name, fn) => handlers.set(name, fn) });
+    const bTest = await handlers.get("relayTest")({ protocol: "budget", budgetTotal: 50 });
+    assert.equal(bTest.ok, true);
+    assert.ok(bTest.messageEn && !cjkRe.test(bTest.messageEn), bTest.messageEn);
+    const bSave = await handlers.get("relaySave")({ label: "OpenAI Budget", protocol: "budget", carrier: "balances", budgetTotal: 50, budgetProvider: "openai", unit: "$" });
+    assert.equal(bSave.ok, true);
+    const hist = await handlers.get("history")({ hours: 24 });
+    assert.equal(hist.budgets.length, 1);
+    assert.equal(hist.budgets[0].budgetTotal, 50);
+    assert.equal(hist.budgets[0].budgetProvider, "openai");
   } finally {
     srv.close();
     if (oldHome === undefined) delete process.env.HOME;

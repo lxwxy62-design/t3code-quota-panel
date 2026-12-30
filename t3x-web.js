@@ -1,20 +1,9 @@
-// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v1.2.0.
-// Future migration note: if T3X apiVersion 12+ adds an official thread-details slot or host.agent.refreshLimits(),
-// replace the MutationObserver anchor and loopback-only refresh path with those native APIs.
-// Agent-as-Carrier architecture, single-row header with native popover menu, 2-level carrier/relay visibility filter,
-// bilingual i18n, quiet auxiliary pool folding & permanent bottom lock inside the right thread details card.
+// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v1.3.0.
+// Generated deterministically by scripts/build_bundle.py from src/t3x/web/{identity,settings,host}.js.
 return (function () {
-  if (typeof host === "undefined" || !host || !host.agent || typeof host.register !== "function") return;
-  const React = host.React;
-  const h = host.h;
-  const SLOT_ATTR = "data-t3x-quota-slot";
-  const ITEMS_SELECTOR = ".group\\/details-items";
-  const HISTORY_POLL_MS = 120000;
-
   function normalizeRelayToken(raw) {
     const t = String(raw || "").trim();
     if (!t) return "";
-    // Only normalize exact bare brand/default slugs — never strip user suffixes like "OpenRouter 备用" or "星火 DeepSeek 中转".
     if (/^opencode(\s+go)?$/i.test(t)) return "OpenCode Go";
     if (/^workbuddy([-\s_]+local)?$/i.test(t)) return "WorkBuddy";
     if (/^codebuddy([-\s_]+local)?$/i.test(t)) return "CodeBuddy";
@@ -115,10 +104,7 @@ return (function () {
     if (parts.some((p) => /^dsh\b/i.test(p))) {
       let lastDshIdx = -1;
       for (let i = parts.length - 1; i >= 0; i--) {
-        if (/^dsh\b/i.test(parts[i])) {
-          lastDshIdx = i;
-          break;
-        }
+        if (/^dsh\b/i.test(parts[i])) { lastDshIdx = i; break; }
       }
       const extractRelays = (list) => {
         const seenRelay = new Set();
@@ -316,7 +302,6 @@ return (function () {
       });
       const checkedAt = new Date().toISOString();
 
-      // Track native opencode Go window signature to avoid duplicating DSH OpenCode Go if identical
       let nativeOpencodeSig = "";
       for (const group of sortedGroups) {
         const identity = groupIdentity(group);
@@ -331,21 +316,16 @@ return (function () {
 
         let instanceKey = identity.key;
         if (seen.has(instanceKey)) {
-          const isMirror =
-            !hasDriver && (identity.key === "codex" || identity.key === "antigravity" || nativeKeys.has(identity.key));
+          const isMirror = !hasDriver && (identity.key === "codex" || identity.key === "antigravity" || nativeKeys.has(identity.key));
           if (isMirror) continue;
           const prevList = seenMeta.get(identity.key) || [];
-          if (!hasDriver && prevList.some((m) => (rawNameLow && m.rawNameLow === rawNameLow) || (sig && m.sig === sig))) {
-            continue;
-          }
+          if (!hasDriver && prevList.some((m) => (rawNameLow && m.rawNameLow === rawNameLow) || (sig && m.sig === sig))) continue;
           const gid = String((group && group.id) || "").trim();
           const candidateKey = gid ? identity.key + "#" + gid : identity.key + "#" + seen.size;
           if (seen.has(candidateKey)) continue;
           instanceKey = candidateKey;
         }
-        if (!hasDriver && identity.key === "dsh:opencode" && nativeOpencodeSig && sig && sig === nativeOpencodeSig) {
-          continue;
-        }
+        if (!hasDriver && identity.key === "dsh:opencode" && nativeOpencodeSig && sig && sig === nativeOpencodeSig) continue;
 
         seen.add(instanceKey);
         const metaList = seenMeta.get(identity.key) || [];
@@ -354,76 +334,35 @@ return (function () {
 
         const windows = normalizeWindows(group && group.windows, identity.key);
 
-        // Agent-as-Carrier merging: DSH hosts OpenCode Go + WorkBuddy + any other DSH relays under ONE carrier card
         if (identity.driver === "dsh") {
           let dshCarrier = carriers.get("dsh");
           if (!dshCarrier) {
-            dshCarrier = {
-              instanceId: "dsh",
-              driver: "dsh",
-              enabled: true,
-              displayName: "DSH",
-              plan: "",
-              official: false,
-              channels: [],
-              usageLimits: { checkedAt, windows: [] },
-            };
+            dshCarrier = { instanceId: "dsh", driver: "dsh", enabled: true, displayName: "DSH", plan: "", official: false, channels: [], usageLimits: { checkedAt, windows: [] } };
             carriers.set("dsh", dshCarrier);
           }
           const chName = identity.relay || "OpenCode Go";
-          const chBrand = brandFromRelayName(chName);
-          const chTag = channelTagFor(chName, group && group.name, extractAccountTag(group));
-          dshCarrier.channels.push({
-            id: instanceKey,
-            brand: chBrand,
-            name: chName,
-            tag: chTag,
-            windows,
-          });
+          dshCarrier.channels.push({ id: instanceKey, brand: brandFromRelayName(chName), name: chName, tag: channelTagFor(chName, group && group.name, extractAccountTag(group)), windows });
           dshCarrier.usageLimits.windows.push(...windows);
           continue;
         }
 
-        // Balance-group merging: generic API balances/relays gather cleanly under one "余额" carrier card
         if (identity.driver === "balances") {
           let balCarrier = carriers.get("balances");
           if (!balCarrier) {
-            balCarrier = {
-              instanceId: "balances",
-              driver: "balances",
-              enabled: true,
-              displayName: "余额",
-              plan: "",
-              official: false,
-              channels: [],
-              usageLimits: { checkedAt, windows: [] },
-            };
+            balCarrier = { instanceId: "balances", driver: "balances", enabled: true, displayName: "余额", plan: "", official: false, channels: [], usageLimits: { checkedAt, windows: [] } };
             carriers.set("balances", balCarrier);
           }
           const chName = identity.relay || "API";
-          balCarrier.channels.push({
-            id: instanceKey,
-            brand: brandFromRelayName(chName),
-            name: chName,
-            tag: channelTagFor(chName, group && group.name, extractAccountTag(group)),
-            windows,
-          });
+          balCarrier.channels.push({ id: instanceKey, brand: brandFromRelayName(chName), name: chName, tag: channelTagFor(chName, group && group.name, extractAccountTag(group)), windows });
           balCarrier.usageLimits.windows.push(...windows);
           continue;
         }
 
-        // HTTP relay explicitly attached to an existing native carrier (e.g. "Claude · OpenRouter")
         if (!hasDriver && identity.relay && carriers.has(identity.carrier)) {
           const hostCarrier = carriers.get(identity.carrier);
           hostCarrier.channels = hostCarrier.channels || [];
           const chName = identity.relay;
-          hostCarrier.channels.push({
-            id: instanceKey,
-            brand: brandFromRelayName(chName),
-            name: chName,
-            tag: channelTagFor(chName, group && group.name, extractAccountTag(group)),
-            windows,
-          });
+          hostCarrier.channels.push({ id: instanceKey, brand: brandFromRelayName(chName), name: chName, tag: channelTagFor(chName, group && group.name, extractAccountTag(group)), windows });
           hostCarrier.usageLimits.windows.push(...windows);
           continue;
         }
@@ -431,232 +370,87 @@ return (function () {
         const rawPlan = quotaPlan(identity, group);
         const isOfficial = hasDriver;
         const plan = isOfficial ? (rawPlan ? "官方 · " + rawPlan : "官方") : rawPlan;
-        carriers.set(instanceKey, {
-          instanceId: instanceKey,
-          driver: identity.driver,
-          enabled: true,
-          displayName: identity.name,
-          plan,
-          official: isOfficial,
-          auth: plan ? { label: plan } : undefined,
-          channels: null,
-          usageLimits: { checkedAt, windows },
-        });
+        carriers.set(instanceKey, { instanceId: instanceKey, driver: identity.driver, enabled: true, displayName: identity.name, plan, official: isOfficial, auth: plan ? { label: plan } : undefined, channels: null, usageLimits: { checkedAt, windows } });
       }
 
-      return {
-        providers: [...carriers.values()],
-        sources: [],
-        notices: Array.isArray(state && state.notices) ? state.notices.filter((x) => typeof x === "string" && x.trim()) : [],
-      };
+      return { providers: [...carriers.values()], sources: [], notices: Array.isArray(state && state.notices) ? state.notices.filter((x) => typeof x === "string" && x.trim()) : [] };
     } catch {
       return { providers: [], sources: [], notices: [] };
     }
   }
 
-  let knownNames = [];
-  let knownCatalog = [];
-  const knownNamesListeners = new Set();
-  function setKnownCatalog(nextProviders) {
-    const uniq = [];
-    const seen = new Set();
-    const cat = [];
-    for (const p of nextProviders || []) {
-      const name = String((p && p.displayName) || "").trim();
-      const key = String((p && p.instanceId) || name).trim();
-      if (!name || seen.has(name)) continue;
-      seen.add(name);
-      uniq.push(name);
-      let chs = [];
-      if (Array.isArray(p && p.channels) && p.channels.length) {
-        chs = p.channels.map((ch) => ({
-          id: String(ch.id || ch.name),
-          filterKey: key + "::" + String(ch.id || ch.name),
-          name: String(ch.name || ch.id),
-          aux: false,
-        }));
-      }
-      cat.push({ key, name, channels: chs });
-    }
-    if (JSON.stringify(knownCatalog) === JSON.stringify(cat)) return;
-    knownNames = uniq;
-    knownCatalog = cat;
-    for (const fn of knownNamesListeners) {
-      try { fn(knownCatalog); } catch {}
-    }
-  }
-  function useKnownCatalog() {
-    const [list, setList] = React.useState(knownCatalog);
-    React.useEffect(() => {
-      knownNamesListeners.add(setList);
-      setList(knownCatalog);
-      return () => { knownNamesListeners.delete(setList); };
-    }, []);
-    return list;
-  }
+  function applyBudgetLedgers(providers, budgets, usageBundle) {
+    if (!Array.isArray(budgets) || !budgets.length) return providers;
+    const uEntry = (usageBundle && (usageBundle["30d"] || usageBundle["7d"] || usageBundle["24h"])) || null;
+    const buckets = uEntry && uEntry.status === "ready" && uEntry.summary && Array.isArray(uEntry.summary.buckets) ? uEntry.summary.buckets : [];
+    const out = Array.isArray(providers) ? providers.map((p) => ({ ...p, channels: Array.isArray(p.channels) ? [...p.channels] : p.channels, usageLimits: p.usageLimits ? { ...p.usageLimits, windows: [...(p.usageLimits.windows || [])] } : p.usageLimits })) : [];
+    const fmt = (v) => {
+      const n = Number(v || 0);
+      if (!Number.isFinite(n) || n <= 0) return "0";
+      return Math.abs(n - Math.round(n)) < 0.05 ? String(Math.round(n)) : n.toFixed(1);
+    };
+    const nowIso = new Date().toISOString();
 
-  let sharedHistory = null;
-  const historyListeners = new Set();
-  const canServerCall = () => !!(host.server && typeof host.server.call === "function");
-  function setSharedHistory(next) {
-    sharedHistory = next || null;
-    for (const fn of historyListeners) {
-      try { fn(sharedHistory); } catch {}
-    }
-  }
-  async function fetchSharedHistory() {
-    if (!canServerCall()) return null;
-    try {
-      const hData = await host.server.call("history", { hours: 168 });
-      if (hData && typeof hData === "object") setSharedHistory(hData);
-      return hData;
-    } catch {
-      return null;
-    }
-  }
-  let refreshInFlight = null;
-  let lastManualRefreshAt = 0;
-  async function performSharedRefresh() {
-    if (!canServerCall()) return;
-    if (refreshInFlight) return refreshInFlight;
-    refreshInFlight = (async () => {
-      const res = await host.server.call("refresh");
-      lastManualRefreshAt = Date.now();
-      if (res && res.history && typeof res.history === "object") {
-        setSharedHistory(res.history);
-      } else {
-        await fetchSharedHistory();
+    for (const b of budgets) {
+      if (!b || typeof b !== "object") continue;
+      const provFilter = String(b.budgetProvider || "all").toLowerCase();
+      const startDay = String(b.budgetStart || "").trim();
+      let spent = 0;
+      for (const bk of buckets) {
+        if (!bk || typeof bk !== "object") continue;
+        const dayStr = String(bk.day || (bk.hourStart || "").slice(0, 10));
+        if (startDay && dayStr && dayStr < startDay) continue;
+        if (provFilter && provFilter !== "all") {
+          const bkProv = String(bk.provider || bk.driver || bk.providerInstanceId || bk.model || "").toLowerCase();
+          if (!bkProv.includes(provFilter)) continue;
+        }
+        spent += Number(bk.costUsd) || 0;
       }
-    })();
-    try {
-      await refreshInFlight;
-    } finally {
-      refreshInFlight = null;
-    }
-  }
-  function useSharedHistory() {
-    const [hist, setHist] = React.useState(sharedHistory);
-    React.useEffect(() => {
-      historyListeners.add(setHist);
-      setHist(sharedHistory);
-      if (canServerCall()) fetchSharedHistory();
-      const id = setInterval(() => {
-        if (canServerCall()) fetchSharedHistory();
-      }, HISTORY_POLL_MS);
-      return () => {
-        historyListeners.delete(setHist);
-        clearInterval(id);
+      spent = Math.max(0, Math.round(spent * 100) / 100);
+      const total = Number(b.budgetTotal) || 0;
+      const unit = String(b.unit || "$");
+      const win = total > 0
+        ? {
+            id: "budget_" + b.id,
+            kind: "other",
+            label: "额度 " + unit + fmt(Math.max(0, total - spent)) + "/" + unit + fmt(total),
+            usedPercent: Math.min(100, Math.max(0, Math.round((spent / total) * 1000) / 10)),
+            resetsAt: null,
+          }
+        : {
+            id: "spent_" + b.id,
+            kind: "other",
+            label: "已花 " + unit + fmt(spent),
+            usedPercent: 0,
+            resetsAt: null,
+          };
+      const chObj = {
+        id: "budget:" + b.id,
+        brand: brandFromRelayName(b.label || b.id),
+        name: b.label || b.id,
+        tag: "中转",
+        windows: [win],
       };
-    }, []);
-    return hist;
-  }
-
-  function readRawPref(key, fallback) {
-    if (host.storage && typeof host.storage.get === "function") {
-      try {
-        const v = host.storage.get(key, fallback);
-        return v === undefined ? fallback : v;
-      } catch {}
+      const targetCarrier = b.carrier === "standalone" ? "budget-" + b.id : (b.carrier || "balances");
+      if (targetCarrier === "balances") {
+        let bc = out.find((p) => p.instanceId === "balances" || p.driver === "balances");
+        if (!bc) {
+          bc = { instanceId: "balances", driver: "balances", enabled: true, displayName: "余额", plan: "", official: false, channels: [], usageLimits: { checkedAt: nowIso, windows: [] } };
+          out.push(bc);
+        }
+        bc.channels = [...(bc.channels || []).filter((c) => c.id !== chObj.id), chObj];
+        bc.usageLimits.windows.push(win);
+      } else if (b.carrier === "standalone") {
+        out.push({ instanceId: targetCarrier, driver: brandFromRelayName(b.label || b.id), enabled: true, displayName: b.label || b.id, plan: "", official: false, channels: null, usageLimits: { checkedAt: nowIso, windows: [win] } });
+      } else {
+        let hostC = out.find((p) => p.instanceId === targetCarrier || p.driver === targetCarrier);
+        if (hostC) {
+          hostC.channels = [...(hostC.channels || []).filter((c) => c.id !== chObj.id), chObj];
+          hostC.usageLimits.windows.push(win);
+        }
+      }
     }
-    return fallback;
-  }
-  function writeRawPref(key, val) {
-    if (host.storage && typeof host.storage.set === "function") {
-      try { host.storage.set(key, val); } catch {}
-    }
-  }
-  function readBoolPref(key, fallback) {
-    const v = readRawPref(key, fallback);
-    return typeof v === "boolean" ? v : Boolean(fallback);
-  }
-  function useBoolPref(key, fallback) {
-    const [val, setVal] = React.useState(() => readBoolPref(key, fallback));
-    React.useEffect(() => {
-      setVal(readBoolPref(key, fallback));
-      if (host.storage && typeof host.storage.subscribe === "function") {
-        try {
-          return host.storage.subscribe(key, () => {
-            setVal(readBoolPref(key, fallback));
-          });
-        } catch {}
-      }
-      return undefined;
-    }, [key, fallback]);
-    return val;
-  }
-  function normalizeSummaryStyle(val) {
-    return val === "ring" ? "ring" : "bar";
-  }
-  function useSummaryStylePref() {
-    const [val, setVal] = React.useState(() => normalizeSummaryStyle(readRawPref("summaryStyle", "bar")));
-    React.useEffect(() => {
-      setVal(normalizeSummaryStyle(readRawPref("summaryStyle", "bar")));
-      if (host.storage && typeof host.storage.subscribe === "function") {
-        try {
-          return host.storage.subscribe("summaryStyle", () => {
-            setVal(normalizeSummaryStyle(readRawPref("summaryStyle", "bar")));
-          });
-        } catch {}
-      }
-      return undefined;
-    }, []);
-    return val;
-  }
-  function normalizeHiddenNames(val) {
-    return Array.isArray(val) ? val.map((x) => String(x || "").trim()).filter(Boolean) : [];
-  }
-  function useHiddenNamesPref() {
-    const [val, setVal] = React.useState(() => normalizeHiddenNames(readRawPref("hiddenNames", [])));
-    React.useEffect(() => {
-      setVal(normalizeHiddenNames(readRawPref("hiddenNames", [])));
-      if (host.storage && typeof host.storage.subscribe === "function") {
-        try {
-          return host.storage.subscribe("hiddenNames", () => {
-            setVal(normalizeHiddenNames(readRawPref("hiddenNames", [])));
-          });
-        } catch {}
-      }
-      return undefined;
-    }, []);
-    return val;
-  }
-  function useHiddenChannelsPref() {
-    const [val, setVal] = React.useState(() => normalizeHiddenNames(readRawPref("hiddenChannels", [])));
-    React.useEffect(() => {
-      setVal(normalizeHiddenNames(readRawPref("hiddenChannels", [])));
-      if (host.storage && typeof host.storage.subscribe === "function") {
-        try {
-          return host.storage.subscribe("hiddenChannels", () => {
-            setVal(normalizeHiddenNames(readRawPref("hiddenChannels", [])));
-          });
-        } catch {}
-      }
-      return undefined;
-    }, []);
-    return val;
-  }
-
-  function openNativeUsagePage() {
-    try {
-      if (typeof location !== "undefined" && location.hash !== "#/usage") {
-        location.hash = "#/usage";
-      }
-    } catch {}
-  }
-
-  function removeAllDetailsSlots() {
-    if (typeof document === "undefined") return;
-    const nodes = document.querySelectorAll("[" + SLOT_ATTR + '="details"]');
-    for (const node of nodes) {
-      try { node.remove(); } catch {}
-    }
-  }
-
-  function useSafeUsage(range) {
-    if (host.agent && typeof host.agent.useUsage === "function") {
-      try { return host.agent.useUsage(range); } catch { return null; }
-    }
-    return null;
+    return out;
   }
 
   function buildCarrierPulse(providers) {
@@ -668,7 +462,7 @@ return (function () {
         if (!w || !Number.isFinite(w.usedPercent)) return false;
         const wid = String(w.id || "");
         const lbl = String(w.label || wid);
-        if (w.kind === "balance" || /余额|不限额|balance|credit|unlimited/i.test(lbl)) return false;
+        if (w.kind === "balance" || /余额|不限额|已花|balance|credit|unlimited|spent/i.test(lbl)) return false;
         if (p.driver === "antigravity" && (/3p[-_]|agy_3p_/i.test(wid) || /claude|gpt/i.test(lbl))) return false;
         return true;
       });
@@ -679,299 +473,21 @@ return (function () {
       const normId = id.includes("antigravity") ? "antigravity" : id.includes("codex") ? "codex" : id.includes("claude") ? "claude" : id.includes("dsh") ? "dsh" : id;
       const label = String(p.displayName || normId);
       carriers[normId] = { remPct: minRem, label };
-      if (!bestAlternative || minRem > bestAlternative.remPct) {
-        bestAlternative = { id: normId, label, remPct: minRem };
-      }
+      if (!bestAlternative || minRem > bestAlternative.remPct) bestAlternative = { id: normId, label, remPct: minRem };
     }
     return { updatedAt: Date.now(), carriers, bestAlternative };
-  }
-
-  function DetailsCardHost() {
-    const state = host.agent.useLimits();
-    const u24 = useSafeUsage("24h");
-    const u7d = useSafeUsage("7d");
-    const history = useSharedHistory();
-    const hideZero = useBoolPref("hideZero", true);
-    const showAux = useBoolPref("showAuxEnabled", true);
-    const compactBar = useBoolPref("compactBar", false);
-    const summaryStyle = useSummaryStylePref();
-    const hiddenNames = useHiddenNamesPref();
-    const hiddenChannels = useHiddenChannelsPref();
-    const [refreshTick, bumpRefresh] = React.useReducer((n) => n + 1, 0);
-    const usageBundle = React.useMemo(() => (u24 || u7d ? { "24h": u24, "7d": u7d } : null), [u24, u7d]);
-    const nextData = quotaDataFromHost(state);
-    const groupsSig = React.useMemo(() => {
-      const rawGroups = Array.isArray(state && state.groups) ? state.groups : [];
-      return rawGroups
-        .map((g) => String((g && (g.id || g.name || g.driver)) || "") + ":" + windowSignature(g && g.windows))
-        .sort()
-        .join("|||");
-    }, [state]);
-    const lastSigRef = React.useRef("");
-    const lastSyncAtRef = React.useRef(0);
-    if (groupsSig !== lastSigRef.current || !lastSyncAtRef.current) {
-      lastSigRef.current = groupsSig;
-      lastSyncAtRef.current = Date.now();
-    }
-    const lastSyncAt = Math.max(lastSyncAtRef.current || 0, lastManualRefreshAt);
-    const extraBundle = React.useMemo(
-      () => ({
-        history,
-        health: (history && history.health) || null,
-        lastSyncAt,
-        notices: nextData.notices || [],
-        hideZero,
-        showAux,
-        hidden: hiddenNames,
-        hiddenChannels,
-        compactBar,
-        summaryStyle,
-      }),
-      [history, lastSyncAt, hideZero, showAux, hiddenNames, hiddenChannels, compactBar, summaryStyle, JSON.stringify(nextData.notices || [])]
-    );
-    const mountsRef = React.useRef(null);
-    if (!mountsRef.current) mountsRef.current = new Map();
-    const dataRef = React.useRef(null);
-    const usageRef = React.useRef(null);
-    const extraRef = React.useRef(null);
-    dataRef.current = nextData;
-    usageRef.current = usageBundle;
-    extraRef.current = extraBundle;
-
-    React.useEffect(() => {
-      setKnownCatalog(nextData.providers);
-      try {
-        const pulse = buildCarrierPulse(nextData.providers);
-        if (typeof window !== "undefined") {
-          window.__t3xCarrierPulse = pulse;
-          window.dispatchEvent(new CustomEvent("t3x:carrier-pulse", { detail: pulse }));
-        }
-      } catch {}
-    }, [state]);
-
-    React.useEffect(() => {
-      const mounts = mountsRef.current;
-      function disposeEntry(card, entry) {
-        try { if (entry && entry.view && typeof entry.view.dispose === "function") entry.view.dispose(); } catch {}
-        try { if (entry && entry.slot) entry.slot.remove(); } catch {}
-        mounts.delete(card);
-      }
-      function disposeAll() {
-        for (const [card, entry] of Array.from(mounts.entries())) disposeEntry(card, entry);
-        removeAllDetailsSlots();
-      }
-      if (typeof document === "undefined" || !document.body) {
-        disposeAll();
-        return;
-      }
-
-      const doRefresh = async () => {
-        await performSharedRefresh();
-        bumpRefresh();
-      };
-
-      function sync() {
-        try {
-          if (typeof window !== "undefined") {
-            window.__t3xQuotaSyncCount = (window.__t3xQuotaSyncCount || 0) + 1;
-          }
-          const data = dataRef.current || { providers: [], sources: [] };
-          for (const [card, entry] of Array.from(mounts.entries())) {
-            if (!card.isConnected || !entry.slot || !entry.slot.isConnected) {
-              disposeEntry(card, entry);
-            }
-          }
-          const cards = document.querySelectorAll("[data-thread-details-card]");
-          for (const card of cards) {
-            const itemsEl = card.querySelector(ITEMS_SELECTOR);
-            const targetParent = (itemsEl && itemsEl.parentNode) || card;
-            let entry = mounts.get(card);
-            if (!entry || !entry.slot || !entry.slot.isConnected) {
-              if (entry) disposeEntry(card, entry);
-              const existingSlots = card.querySelectorAll("[" + SLOT_ATTR + '="details"]');
-              for (const stale of existingSlots) {
-                try { stale.remove(); } catch {}
-              }
-              const slot = document.createElement("div");
-              slot.setAttribute(SLOT_ATTR, "details");
-              slot.style.cssText = "min-width:0;width:100%;box-sizing:border-box;padding:0 10px 8px;";
-              const inner = document.createElement("div");
-              inner.style.cssText = "min-width:0;width:100%;";
-              slot.appendChild(inner);
-              targetParent.appendChild(slot);
-
-              const view = jadeMount(inner, doRefresh, openNativeUsagePage, {
-                persist: true,
-                scope: "t3x-details",
-                hideSettingsBtn: true,
-                t: typeof host.t === "function" ? host.t : null,
-                onPrefsChange: (patch) => {
-                  if (!patch || typeof patch !== "object") return;
-                  if (Array.isArray(patch.hidden)) writeRawPref("hiddenNames", patch.hidden);
-                  if (Array.isArray(patch.hiddenChannels)) writeRawPref("hiddenChannels", patch.hiddenChannels);
-                  if (typeof patch.showAux === "boolean") writeRawPref("showAuxEnabled", patch.showAux);
-                  if (patch.summaryStyle === "ring" || patch.summaryStyle === "bar") writeRawPref("summaryStyle", patch.summaryStyle);
-                },
-              });
-              entry = { slot, inner, view, lastData: null, lastUsage: null, lastExtra: null };
-              mounts.set(card, entry);
-            } else if (entry.slot.parentNode !== targetParent || targetParent.lastElementChild !== entry.slot) {
-              targetParent.appendChild(entry.slot);
-            }
-            if (entry.lastData !== data || entry.lastUsage !== usageRef.current || entry.lastExtra !== extraRef.current) {
-              entry.view.update(data.providers, data.sources, usageRef.current, extraRef.current);
-              entry.lastData = data;
-              entry.lastUsage = usageRef.current;
-              entry.lastExtra = extraRef.current;
-            }
-          }
-        } catch {}
-      }
-
-      let rafId = 0;
-      const schedule = () => {
-        if (rafId) return;
-        const run = () => { rafId = 0; sync(); };
-        if (typeof requestAnimationFrame === "function") rafId = requestAnimationFrame(run);
-        else rafId = setTimeout(run, 16);
-      };
-      function mayAffectCards(records) {
-        if (!Array.isArray(records) || !records.length) return true;
-        if (!mounts.size) {
-          for (const rec of records) {
-            const added = rec && rec.addedNodes;
-            if (!added) continue;
-            for (const n of added) {
-              if (!n || n.nodeType !== 1) continue;
-              if (n.matches && n.matches("[data-thread-details-card]")) return true;
-              if (n.childElementCount > 0 && n.querySelector && n.querySelector("[data-thread-details-card]")) return true;
-            }
-          }
-          return false;
-        }
-        for (const [card, entry] of mounts.entries()) {
-          if (!card.isConnected || !entry || !entry.slot || !entry.slot.isConnected) return true;
-          const itemsEl = card.querySelector(ITEMS_SELECTOR);
-          const targetParent = (itemsEl && itemsEl.parentNode) || card;
-          if (entry.slot.parentNode !== targetParent || targetParent.lastElementChild !== entry.slot) return true;
-        }
-        for (const rec of records) {
-          const tgt = rec && rec.target;
-          if (tgt && tgt.nodeType === 1) {
-            for (const card of mounts.keys()) {
-              if (tgt === card || card.contains(tgt)) return true;
-            }
-          }
-          const added = rec && rec.addedNodes;
-          if (added && added.length) {
-            for (const n of added) {
-              if (!n || n.nodeType !== 1) continue;
-              if (n.matches && n.matches("[data-thread-details-card]")) return true;
-              if (n.childElementCount > 0 && n.querySelector && n.querySelector("[data-thread-details-card]")) return true;
-            }
-          }
-          const removed = rec && rec.removedNodes;
-          if (removed && removed.length) {
-            for (const n of removed) {
-              if (!n || n.nodeType !== 1) continue;
-              for (const [card, entry] of mounts.entries()) {
-                if (n === card || n === entry.slot || (n.childElementCount > 0 && n.contains && (n.contains(card) || n.contains(entry.slot)))) return true;
-              }
-            }
-          }
-        }
-        return false;
-      }
-
-      sync();
-      const observer = typeof MutationObserver === "function"
-        ? new MutationObserver((records) => {
-            if (mayAffectCards(records)) schedule();
-          })
-        : null;
-      if (observer) observer.observe(document.body, { childList: true, subtree: true });
-
-      const onFocusPanel = () => {
-        const slot = document.querySelector("[" + SLOT_ATTR + '="details"]');
-        if (!slot) return;
-        try { slot.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch {}
-        const prevShadow = slot.style.boxShadow;
-        const prevRadius = slot.style.borderRadius;
-        slot.style.borderRadius = "10px";
-        slot.style.boxShadow = "0 0 0 2px rgba(56,189,248,0.68)";
-        setTimeout(() => {
-          slot.style.boxShadow = prevShadow;
-          slot.style.borderRadius = prevRadius;
-        }, 1100);
-      };
-      window.addEventListener("t3x:focus-carrier-panel", onFocusPanel);
-
-      return () => {
-        window.removeEventListener("t3x:focus-carrier-panel", onFocusPanel);
-        if (rafId) {
-          if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(rafId);
-          else clearTimeout(rafId);
-          rafId = 0;
-        }
-        if (observer) observer.disconnect();
-        disposeAll();
-      };
-    }, []);
-
-    React.useEffect(() => {
-      try {
-        const data = dataRef.current || { providers: [], sources: [] };
-        const usage = usageRef.current;
-        const extra = extraRef.current;
-        for (const entry of mountsRef.current.values()) {
-          if (entry && entry.view && typeof entry.view.update === "function") {
-            entry.view.update(data.providers, data.sources, usage, extra);
-            entry.lastData = data;
-            entry.lastUsage = usage;
-            entry.lastExtra = extra;
-          }
-        }
-      } catch {}
-    }, [state, usageBundle, extraBundle, refreshTick]);
-
-    return null;
-  }
-
-  function formatHealthSummary(health, t) {
-    if (!health || typeof health !== "object") {
-      return { text: t("暂未连接本地采集服务", "Local collector unavailable"), color: "var(--muted-foreground, #8a8792)" };
-    }
-    const timeStr = health.statusAt
-      ? new Date(health.statusAt + 8 * 3600000).toISOString().slice(11, 16)
-      : "";
-    const srcCount = Array.isArray(health.sources) ? health.sources.length : 0;
-    const relayCount = Number.isFinite(health.relayCount) ? health.relayCount : 0;
-    if (health.staleFallback && health.staleFallback.length) {
-      return {
-        text: t(`降级缓存 · ${health.staleFallback.length} 源瞬断` + (timeStr ? ` · ${timeStr}` : ""), `Fallback · ${health.staleFallback.length} transient` + (timeStr ? ` · ${timeStr}` : "")),
-        color: "#d8890e",
-      };
-    }
-    if (health.stale || !health.ok) {
-      return {
-        text: t(`数据偏旧` + (timeStr ? ` · 上次 ${timeStr}` : ""), `Stale` + (timeStr ? ` · last ${timeStr}` : "")),
-        color: "#d8890e",
-      };
-    }
-    return {
-      text: t(`在线 · ${srcCount} 源` + (relayCount ? ` · ${relayCount} 中转` : "") + (timeStr ? ` · ${timeStr}` : ""), `Online · ${srcCount} src` + (relayCount ? ` · ${relayCount} relay` : "") + (timeStr ? ` · ${timeStr}` : "")),
-      color: "#22a06b",
-    };
   }
 
   const RELAY_PRESETS = [
     { id: "newapi", label: "New-API 令牌", en: "New-API Token", baseURL: "", unit: "$", carrier: "balances" },
     { id: "newapi-user", label: "New-API 账户", en: "New-API Account", baseURL: "", unit: "$", quotaPerUnit: 500000, carrier: "balances" },
+    { id: "budget", label: "预算账本", en: "Budget Ledger", baseURL: "", unit: "$", carrier: "balances", budgetTotal: "50" },
     { id: "openrouter", label: "OpenRouter", en: "OpenRouter", baseURL: "https://openrouter.ai/api/v1", apiKeyEnv: "OPENROUTER_API_KEY", unit: "$", carrier: "balances" },
     { id: "deepseek", label: "DeepSeek", en: "DeepSeek", baseURL: "https://api.deepseek.com", apiKeyEnv: "DEEPSEEK_API_KEY", unit: "¥", carrier: "balances" },
     { id: "siliconflow", label: "硅基流动", en: "SiliconFlow", baseURL: "https://api.siliconflow.cn", apiKeyEnv: "SILICONFLOW_API_KEY", unit: "¥", carrier: "balances" },
     { id: "kimi", label: "Kimi", en: "Kimi", baseURL: "https://api.moonshot.cn", apiKeyEnv: "MOONSHOT_API_KEY", unit: "¥", carrier: "balances" },
     { id: "glm", label: "GLM", en: "GLM", baseURL: "https://open.bigmodel.cn/api/paas/v4", apiKeyEnv: "GLM_API_KEY", unit: "¥", carrier: "balances" },
+    { id: "qwen", label: "Qwen", en: "Qwen", baseURL: "https://dashscope.aliyuncs.com/compatible-mode/v1", apiKeyEnv: "DASHSCOPE_API_KEY", unit: "¥", carrier: "balances" },
     { id: "minimax", label: "MiniMax", en: "MiniMax", baseURL: "https://api.minimax.chat", apiKeyEnv: "MINIMAX_API_KEY", unit: "¥", carrier: "balances" },
     { id: "custom", label: "自定义 JSON", en: "Custom JSON", baseURL: "", unit: "$", carrier: "balances", endpoint: "/api/balance", balancePath: "data.balance", divisor: 1 },
   ];
@@ -997,12 +513,34 @@ return (function () {
       divisor: "1",
       warnBelow: "",
       hotBelow: "",
+      budgetTotal: "50",
+      budgetStart: "",
+      budgetProvider: "all",
     };
+  }
+
+  function formatHealthSummary(health, t) {
+    if (!health || typeof health !== "object") {
+      return { text: t("暂未连接本地采集服务", "Local collector unavailable"), color: "var(--muted-foreground, #8a8792)" };
+    }
+    const timeStr = health.statusAt ? new Date(health.statusAt + 8 * 3600000).toISOString().slice(11, 16) : "";
+    const srcCount = Array.isArray(health.sources) ? health.sources.length : 0;
+    const relayCount = Number.isFinite(health.relayCount) ? health.relayCount : 0;
+    if (health.staleFallback && health.staleFallback.length) {
+      return { text: t(`降级缓存 · ${health.staleFallback.length} 源瞬断` + (timeStr ? ` · ${timeStr}` : ""), `Fallback · ${health.staleFallback.length} transient` + (timeStr ? ` · ${timeStr}` : "")), color: "#d8890e" };
+    }
+    if (health.stale || !health.ok) {
+      return { text: t(`数据偏旧` + (timeStr ? ` · 上次 ${timeStr}` : ""), `Stale` + (timeStr ? ` · last ${timeStr}` : "")), color: "#d8890e" };
+    }
+    return { text: t(`在线 · ${srcCount} 源` + (relayCount ? ` · ${relayCount} 中转` : "") + (timeStr ? ` · ${timeStr}` : ""), `Online · ${srcCount} src` + (relayCount ? ` · ${relayCount} relay` : "") + (timeStr ? ` · ${timeStr}` : "")), color: "#22a06b" };
   }
 
   function QuotaSettings(props) {
     const ui = (props && props.ui) || {};
-    const t = (zh, en) => (typeof host.t === "function" ? host.t(zh, en) : zh);
+    const langPref = useLangPref();
+    const hostLang = useHostLang();
+    const isEn = langPref === "en" ? true : (langPref === "zh" ? false : hostLang === "en");
+    const t = (zh, en) => (isEn ? en : zh);
     const hideZero = useBoolPref("hideZero", true);
     const showAux = useBoolPref("showAuxEnabled", true);
     const compactBar = useBoolPref("compactBar", false);
@@ -1042,59 +580,41 @@ return (function () {
 
     const healthInfo = (sharedHist && sharedHist.health) || directHealth;
     const healthView = formatHealthSummary(healthInfo, t);
-
-    const statusText = h(
-      "span",
-      { style: { fontSize: "12px", opacity: 0.85, whiteSpace: "nowrap" } },
-      t("右侧底部（已锁定）", "Right bottom (locked)")
-    );
-    const description = t(
-      "以接入的 Agent 为载体固定在右侧会话详情卡最底部；点击顶栏 ⋯ 可切换剩余/已用、查看趋势分析或勾选显示项目。",
-      "Anchored to the bottom of the right thread details card by carrier Agent; use ⋯ to toggle left/used, open trends, or filter visible items."
-    );
     const makeSwitch = (checked, onToggle) =>
       ui.Switch
         ? h(ui.Switch, { checked, onCheckedChange: (val) => onToggle(!!val) })
-        : h("input", {
-            type: "checkbox",
-            checked,
-            onChange: (ev) => onToggle(!!(ev && ev.target && ev.target.checked)),
-          });
+        : h("input", { type: "checkbox", checked, onChange: (ev) => onToggle(!!(ev && ev.target && ev.target.checked)) });
+
     const btnStyle = {
-      height: "24px",
-      padding: "0 9px",
-      borderRadius: "6px",
-      fontSize: "11.5px",
-      border: "1px solid var(--border, rgba(128,128,128,0.28))",
-      background: "transparent",
-      color: "inherit",
-      cursor: "pointer",
-      whiteSpace: "nowrap",
+      height: "26px", padding: "0 10px", borderRadius: "7px", fontSize: "11.5px", fontWeight: 500,
+      border: "1px solid var(--border, rgba(128,128,128,0.28))", background: "transparent",
+      color: "inherit", cursor: "pointer", whiteSpace: "nowrap",
     };
+    const primaryBtnStyle = { ...btnStyle, background: "#4e6dd8", borderColor: "#4e6dd8", color: "#ffffff" };
+    const dangerBtnStyle = { ...btnStyle, color: "#cf4b58", borderColor: "rgba(207,75,88,0.35)" };
     const inputStyle = {
-      width: "100%",
-      height: "28px",
-      padding: "0 8px",
-      borderRadius: "6px",
-      fontSize: "12px",
-      border: "1px solid var(--border, rgba(128,128,128,0.28))",
-      background: "transparent",
-      color: "inherit",
-      boxSizing: "border-box",
+      width: "100%", height: "30px", padding: "0 9px", borderRadius: "7px", fontSize: "12px",
+      border: "1px solid var(--border, rgba(128,128,128,0.28))", background: "transparent",
+      color: "inherit", boxSizing: "border-box",
     };
+    const fieldLbl = { fontSize: "11px", opacity: 0.72, marginBottom: "2px", display: "block" };
+    const badgeStyle = {
+      display: "inline-block", padding: "1px 6px", borderRadius: "99px", fontSize: "10px", fontWeight: 600,
+      background: "rgba(78,109,216,0.12)", color: "#4e6dd8", marginRight: "6px",
+    };
+    const field = (label, ctrl) => h("label", { style: { display: "flex", flexDirection: "column", minWidth: 0 } }, h("span", { style: fieldLbl }, label), ctrl);
 
     const runTest = async (target, labelPrefix) => {
       if (!canServerCall()) return;
       setRelayBusy(true);
-      setRelayMsg({ ok: null, text: t("测试中…", "Testing…") });
+      setRelayMsg({ ok: null, text: t("测试中…", "Testing…"), textEn: "Testing…" });
       try {
         const res = await host.server.call("relayTest", target);
-        setRelayMsg({
-          ok: !!(res && res.ok),
-          text: (labelPrefix ? labelPrefix + " · " : "") + ((res && res.message) || t("测试失败", "Test failed")),
-        });
+        const zhTxt = (labelPrefix ? labelPrefix + " · " : "") + ((res && res.message) || "测试失败");
+        const enTxt = (labelPrefix ? labelPrefix + " · " : "") + ((res && (res.messageEn || res.message)) || "Test failed");
+        setRelayMsg({ ok: !!(res && res.ok), text: zhTxt, textEn: enTxt });
       } catch {
-        setRelayMsg({ ok: false, text: t("测试失败，请检查采集服务", "Test failed") });
+        setRelayMsg({ ok: false, text: "测试失败，请检查采集服务", textEn: "Test failed — check collector service" });
       } finally {
         setRelayBusy(false);
       }
@@ -1105,35 +625,32 @@ return (function () {
       setRelayBusy(true);
       try {
         const payload = {
-          id: draft.id,
-          label: draft.label,
-          baseURL: draft.baseURL,
-          protocol: draft.protocol,
-          carrier: draft.carrier,
+          id: draft.id, label: draft.label, baseURL: draft.baseURL, protocol: draft.protocol, carrier: draft.carrier,
           apiKeyEnv: draft.authMode === "env" ? draft.apiKeyEnv : "",
           secretRef: draft.authMode === "secret" ? draft.secretRef : "",
           secretValue: draft.authMode === "secret" ? draft.secretValue : "",
           userId: draft.userId,
           quotaPerUnit: draft.quotaPerUnit ? Number(draft.quotaPerUnit) : undefined,
-          unit: draft.unit,
-          endpoint: draft.endpoint,
-          balancePath: draft.balancePath,
-          totalPath: draft.totalPath,
-          usedPath: draft.usedPath,
+          unit: draft.unit, endpoint: draft.endpoint, balancePath: draft.balancePath,
+          totalPath: draft.totalPath, usedPath: draft.usedPath,
           divisor: draft.divisor ? Number(draft.divisor) : undefined,
           warnBelow: draft.warnBelow !== "" ? Number(draft.warnBelow) : undefined,
           hotBelow: draft.hotBelow !== "" ? Number(draft.hotBelow) : undefined,
+          budgetTotal: draft.budgetTotal !== "" ? Number(draft.budgetTotal) : undefined,
+          budgetStart: draft.budgetStart || "",
+          budgetProvider: draft.budgetProvider || "all",
         };
         const res = await host.server.call("relaySave", payload);
         if (res && res.ok) {
           if (Array.isArray(res.relays)) setRelayItems(res.relays);
           setDraft(null);
-          setRelayMsg({ ok: true, text: t("已保存", "Saved") });
+          setRelayMsg({ ok: true, text: "已保存", textEn: "Saved" });
+          fetchSharedHistory();
         } else {
-          setRelayMsg({ ok: false, text: (res && res.error) || t("保存失败", "Save failed") });
+          setRelayMsg({ ok: false, text: (res && res.error) || "保存失败", textEn: (res && (res.errorEn || res.error)) || "Save failed" });
         }
       } catch {
-        setRelayMsg({ ok: false, text: t("保存失败", "Save failed") });
+        setRelayMsg({ ok: false, text: "保存失败", textEn: "Save failed" });
       } finally {
         setRelayBusy(false);
       }
@@ -1146,7 +663,8 @@ return (function () {
         const res = await host.server.call("relayDelete", { slug });
         if (res && res.ok && Array.isArray(res.relays)) {
           setRelayItems(res.relays);
-          setRelayMsg({ ok: true, text: t("已删除", "Deleted") });
+          setRelayMsg({ ok: true, text: "已删除", textEn: "Deleted" });
+          fetchSharedHistory();
         }
       } catch {} finally {
         setRelayBusy(false);
@@ -1167,15 +685,28 @@ return (function () {
     };
 
     const patchDraft = (patch) => setDraft((prev) => ({ ...(prev || emptyRelayDraft()), ...patch }));
-
     const rows = [];
     if (ui.Row) {
       rows.push(
         h(ui.Row, {
+          key: "langPref",
+          title: t("界面语言", "Interface Language"),
+          description: t("默认自动跟随 T3 Code 语言实时切换；也可手动锁定中文或 English，或在顶栏 ⋯ 菜单一键秒切。", "Automatically follows T3 Code language by default; override here or toggle anytime via the ⋯ menu."),
+          control: h("select", {
+            "aria-label": t("界面语言", "Interface Language"),
+            style: { ...inputStyle, width: "136px", height: "28px" },
+            value: langPref,
+            onChange: (ev) => writeRawPref("langPref", ev.target.value),
+          },
+          h("option", { value: "auto" }, t("跟随 T3 Code", "Follow T3 Code")),
+          h("option", { value: "zh" }, "简体中文"),
+          h("option", { value: "en" }, "English")),
+        }),
+        h(ui.Row, {
           key: "pos",
           title: t("额度面板位置", "Panel Position"),
-          description,
-          control: statusText,
+          description: t("以接入的 Agent 为载体固定在右侧会话详情卡最底部；点击顶栏 ⋯ 可切换剩余/已用、语言、趋势或勾选显示项目。", "Anchored to the bottom of the right thread details card by carrier Agent; use ⋯ to toggle left/used, language, trends, or visible items."),
+          control: h("span", { style: { fontSize: "12px", opacity: 0.85, whiteSpace: "nowrap" } }, t("右侧底部（已锁定）", "Right bottom (locked)")),
         }),
         h(ui.Row, {
           key: "health",
@@ -1204,19 +735,20 @@ return (function () {
         h(ui.Row, {
           key: "showAuxEnabled",
           title: t("显示附带额度池", "Show Extra Pools"),
-          description: t("默认开启并收起在 Antigravity 右侧箭头中（不占行、不显红字）；点击箭头可展开查看 Claude / GPT 附带池，关闭则隐藏箭头。", "Enabled and folded behind a quiet chevron on Antigravity by default; click the arrow to inspect Claude / GPT, or disable to hide the arrow."),
+          description: t("默认开启并收起在 Antigravity 右侧箭头中；点击箭头展开查看 Claude / GPT 附带池，关闭则隐藏箭头。", "Enabled and folded behind a quiet chevron on Antigravity; click to inspect Claude / GPT, or disable to hide."),
           control: makeSwitch(showAux, (v) => writeRawPref("showAuxEnabled", v)),
         }),
         h(ui.Row, {
           key: "copilotProbe",
           title: t("探测 GitHub Copilot", "GitHub Copilot Probe"),
-          description: t("自动只读检测 gh CLI 登录的 Copilot 月度 Premium Requests 额度；无订阅时静默跳过。", "Read-only check via gh CLI for Copilot monthly Premium Requests; silently skipped when absent."),
+          description: t("自动只读检测 gh CLI 登录的 Copilot 月度 Premium Requests 额度；无配额时静默跳过。", "Read-only check via gh CLI for Copilot monthly Premium Requests; silently skipped when absent or unquoted."),
           control: makeSwitch(copilotProbe, (v) => {
             setCopilotProbe(v);
             if (canServerCall()) host.server.call("configSet", { copilotProbe: v }).catch(() => {});
           }),
         })
       );
+
       for (const entry of catalog) {
         const visible = !hiddenNames.includes(entry.name) && !hiddenNames.includes(entry.key);
         const dispName = entry.key === "balances" ? t("余额", "Balances") : entry.name;
@@ -1226,9 +758,7 @@ return (function () {
             title: t("显示 " + dispName, "Show " + dispName),
             description: t("控制摘要栏、展开明细与趋势分析是否显示 " + dispName + "。", "Toggle " + dispName + " across summary bar, details, and trends."),
             control: makeSwitch(visible, (nextVisible) => {
-              const next = nextVisible
-                ? hiddenNames.filter((x) => x !== entry.name && x !== entry.key)
-                : [...new Set([...hiddenNames, entry.name])];
+              const next = nextVisible ? hiddenNames.filter((x) => x !== entry.name && x !== entry.key) : [...new Set([...hiddenNames, entry.name])];
               writeRawPref("hiddenNames", next);
             }),
           })
@@ -1258,67 +788,45 @@ return (function () {
         h(ui.Row, {
           key: "relayActions",
           title: t("管理余额与中转来源", "Manage Balances & Relays"),
-          description: t("明文密钥仅保存在本机 0600 secrets.json，绝不写入 relays.json 或日志。", "Secrets are stored only in local 0600 secrets.json; never written to relays.json or logs."),
-          control: h(
-            "div",
-            { style: { display: "flex", gap: "6px", flexWrap: "wrap" } },
-            h("button", { type: "button", style: btnStyle, disabled: relayBusy, onClick: () => { setRelayMsg(null); setDraft(emptyRelayDraft()); } }, t("添加", "Add")),
+          description: t("Windows 下密钥由系统 DPAPI 加密存入 secrets.json，macOS/Linux 使用 0600 权限，绝不进 relays.json。", "Encrypted with Windows DPAPI (or chmod 0600 on macOS/Linux) inside secrets.json; never written to relays.json."),
+          control: h("div", { style: { display: "flex", gap: "6px", flexWrap: "wrap" } },
+            h("button", { type: "button", style: primaryBtnStyle, disabled: relayBusy, onClick: () => { setRelayMsg(null); setDraft(emptyRelayDraft()); } }, t("添加", "Add")),
             h("button", { type: "button", style: btnStyle, disabled: relayBusy, onClick: runScan }, t("扫描", "Scan"))
           ),
         }),
       ];
-      if (relayMsg && relayMsg.text) {
-        relayRows.push(
-          h("div", {
-            key: "relayMsg",
-            style: {
-              fontSize: "11.5px",
-              padding: "4px 2px",
-              color: relayMsg.ok === true ? "#22a06b" : (relayMsg.ok === false ? "#cf4b58" : "var(--muted-foreground, #8a8792)"),
-            },
-          }, relayMsg.text)
-        );
+      if (relayMsg && (relayMsg.text || relayMsg.textEn)) {
+        const bg = relayMsg.ok === true ? "rgba(34,160,107,0.12)" : (relayMsg.ok === false ? "rgba(207,75,88,0.12)" : "rgba(128,128,128,0.10)");
+        const fg = relayMsg.ok === true ? "#22a06b" : (relayMsg.ok === false ? "#cf4b58" : "inherit");
+        relayRows.push(h("div", { key: "relayMsg", role: "status", style: { fontSize: "11.5px", padding: "6px 10px", margin: "4px 0", borderRadius: "7px", background: bg, color: fg, fontWeight: 500 } }, isEn ? (relayMsg.textEn || relayMsg.text) : relayMsg.text));
       }
       for (const item of relayItems) {
+        const carrierTxt = item.carrier === "balances" ? t("余额分组", "Balances") : (item.carrier === "standalone" ? t("独立卡片", "Standalone") : item.carrier);
         relayRows.push(
           h(ui.Row, {
             key: "relay:" + item.slug,
-            title: item.label,
-            description: [item.protocol, item.host, item.carrier === "balances" ? t("余额分组", "Balances") : item.carrier].filter(Boolean).join(" · "),
-            control: h(
-              "div",
-              { style: { display: "flex", gap: "4px", flexWrap: "wrap" } },
+            title: h("span", { style: { display: "inline-flex", alignItems: "center" } }, h("span", { style: badgeStyle }, item.protocol), item.label),
+            description: [item.host === "local" ? t("本地预算账本", "Local budget ledger") : item.host, carrierTxt].filter(Boolean).join(" · "),
+            control: h("div", { style: { display: "flex", gap: "5px", flexWrap: "wrap" } },
               h("button", { type: "button", style: btnStyle, disabled: relayBusy, onClick: () => runTest(item, item.label) }, t("测试", "Test")),
-              h("button", {
-                type: "button",
-                style: btnStyle,
-                disabled: relayBusy,
-                onClick: () => {
-                  setRelayMsg(null);
-                  setDraft({
-                    id: item.slug,
-                    label: item.label,
-                    baseURL: item.baseURL,
-                    protocol: item.protocol || "auto",
-                    carrier: item.carrier || "balances",
-                    authMode: item.secretRef && !item.apiKeyEnv ? "secret" : "env",
-                    apiKeyEnv: item.apiKeyEnv || "",
-                    secretValue: "",
-                    secretRef: item.secretRef || "",
-                    userId: item.userId || "",
-                    quotaPerUnit: String(item.quotaPerUnit || 500000),
-                    unit: item.unit || "",
-                    endpoint: item.endpoint || "/api/balance",
-                    balancePath: item.balancePath || "data.balance",
-                    totalPath: item.totalPath || "",
-                    usedPath: item.usedPath || "",
-                    divisor: String(item.divisor || 1),
-                    warnBelow: item.warnBelow != null ? String(item.warnBelow) : "",
-                    hotBelow: item.hotBelow != null ? String(item.hotBelow) : "",
-                  });
-                },
-              }, t("编辑", "Edit")),
-              h("button", { type: "button", style: btnStyle, disabled: relayBusy, onClick: () => runDelete(item.slug) }, t("删除", "Delete"))
+              h("button", { type: "button", style: btnStyle, disabled: relayBusy, onClick: () => {
+                setRelayMsg(null);
+                setDraft({
+                  id: item.slug, label: item.label, baseURL: item.baseURL, protocol: item.protocol || "auto",
+                  carrier: item.carrier || "balances", authMode: item.secretRef && !item.apiKeyEnv ? "secret" : "env",
+                  apiKeyEnv: item.apiKeyEnv || "", secretValue: "", secretRef: item.secretRef || "",
+                  userId: item.userId || "", quotaPerUnit: String(item.quotaPerUnit || 500000),
+                  unit: item.unit || "", endpoint: item.endpoint || "/api/balance",
+                  balancePath: item.balancePath || "data.balance", totalPath: item.totalPath || "",
+                  usedPath: item.usedPath || "", divisor: String(item.divisor || 1),
+                  warnBelow: item.warnBelow != null ? String(item.warnBelow) : "",
+                  hotBelow: item.hotBelow != null ? String(item.hotBelow) : "",
+                  budgetTotal: item.budgetTotal != null ? String(item.budgetTotal) : "50",
+                  budgetStart: item.budgetStart || "",
+                  budgetProvider: item.budgetProvider || "all",
+                });
+              } }, t("编辑", "Edit")),
+              h("button", { type: "button", style: dangerBtnStyle, disabled: relayBusy, onClick: () => runDelete(item.slug) }, t("删除", "Delete"))
             ),
           })
         );
@@ -1333,48 +841,31 @@ return (function () {
                 key: "scan:" + cand.source + ":" + cand.host + ":" + cand.apiKeyEnv,
                 title: cand.label + (cand.alreadyAdded ? t("（已接入）", " (added)") : ""),
                 description: [cand.source, cand.host, cand.apiKeyEnv || t("需补密钥", "needs key")].filter(Boolean).join(" · "),
-                control: h("button", {
-                  type: "button",
-                  style: btnStyle,
-                  onClick: () => {
-                    setRelayMsg(null);
-                    setDraft({
-                      ...emptyRelayDraft(),
-                      id: cand.id,
-                      label: cand.label,
-                      baseURL: cand.baseURL,
-                      protocol: cand.protocol || "auto",
-                      authMode: cand.apiKeyEnv ? "env" : "secret",
-                      apiKeyEnv: cand.apiKeyEnv || "",
-                    });
-                  },
-                }, t("导入", "Import")),
+                control: h("button", { type: "button", style: btnStyle, onClick: () => {
+                  setRelayMsg(null);
+                  setDraft({ ...emptyRelayDraft(), id: cand.id, label: cand.label, baseURL: cand.baseURL, protocol: cand.protocol || "auto", authMode: cand.apiKeyEnv ? "env" : "secret", apiKeyEnv: cand.apiKeyEnv || "" });
+                } }, t("导入", "Import")),
               })
             );
           }
         }
       }
       if (draft) {
+        const isBudget = draft.protocol === "budget";
         const isNewapiUser = draft.protocol === "newapi-user";
         const isCustom = draft.protocol === "custom";
         relayRows.push(
-          h(
-            "div",
-            {
-              key: "relayDraftForm",
-              style: {
-                display: "flex",
-                flexDirection: "column",
-                gap: "6px",
-                padding: "10px",
-                marginTop: "6px",
-                borderRadius: "8px",
-                border: "1px solid var(--border, rgba(128,128,128,0.24))",
-              },
+          h("div", {
+            key: "relayDraftForm",
+            style: {
+              display: "flex", flexDirection: "column", gap: "8px", padding: "12px", marginTop: "6px",
+              borderRadius: "10px", border: "1px solid var(--border, rgba(128,128,128,0.26))",
+              background: "rgba(128,128,128,0.04)",
             },
-            h("select", {
-              style: inputStyle,
-              value: draft.protocol,
+          },
+          h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" } },
+            field(t("协议模板", "Protocol"), h("select", {
+              style: inputStyle, value: draft.protocol,
               onChange: (ev) => {
                 const pid = ev.target.value;
                 const preset = RELAY_PRESETS.find((x) => x.id === pid);
@@ -1384,56 +875,64 @@ return (function () {
                   ...(preset && preset.apiKeyEnv && !draft.apiKeyEnv ? { apiKeyEnv: preset.apiKeyEnv, authMode: "env" } : {}),
                   ...(preset && preset.unit != null ? { unit: preset.unit } : {}),
                   ...(preset && preset.endpoint ? { endpoint: preset.endpoint, balancePath: preset.balancePath } : {}),
+                  ...(preset && preset.budgetTotal ? { budgetTotal: preset.budgetTotal } : {}),
                 });
               },
-            }, ...RELAY_PRESETS.map((p) => h("option", { key: p.id, value: p.id }, t(p.label, p.en)))),
-            h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px" } },
-              h("input", { style: inputStyle, placeholder: t("名称（如 OpenRouter）", "Label"), value: draft.label, onChange: (ev) => patchDraft({ label: ev.target.value }) }),
-              h("select", { style: inputStyle, value: draft.carrier, onChange: (ev) => patchDraft({ carrier: ev.target.value }) },
-                h("option", { value: "balances" }, t("余额独立分组", "Balances group")),
-                h("option", { value: "dsh" }, t("DSH 子渠道", "Under DSH")),
-                h("option", { value: "standalone" }, t("独立卡片", "Standalone card")),
-                h("option", { value: "claude" }, t("Claude 子渠道", "Under Claude")),
-                h("option", { value: "codex" }, t("Codex 子渠道", "Under Codex"))
+            }, ...RELAY_PRESETS.map((p) => h("option", { key: p.id, value: p.id }, t(p.label, p.en))))),
+            field(t("归属分组", "Group"), h("select", { style: inputStyle, value: draft.carrier, onChange: (ev) => patchDraft({ carrier: ev.target.value }) },
+              h("option", { value: "balances" }, t("余额独立分组", "Balances group")),
+              h("option", { value: "dsh" }, t("DSH 子渠道", "Under DSH")),
+              h("option", { value: "standalone" }, t("独立卡片", "Standalone card")),
+              h("option", { value: "claude" }, t("Claude 子渠道", "Under Claude")),
+              h("option", { value: "codex" }, t("Codex 子渠道", "Under Codex"))
+            ))
+          ),
+          h("div", { style: { display: "grid", gridTemplateColumns: isBudget ? "1fr 1fr" : "1fr", gap: "8px" } },
+            field(t("显示名称", "Label"), h("input", { style: inputStyle, placeholder: t("如 OpenAI 预算", "e.g. OpenRouter"), value: draft.label, onChange: (ev) => patchDraft({ label: ev.target.value }) })),
+            isBudget ? field(t("月预算（0=纯花费）", "Budget (0=spend only)"), h("input", { style: inputStyle, placeholder: "50", value: draft.budgetTotal, onChange: (ev) => patchDraft({ budgetTotal: ev.target.value }) })) : null
+          ),
+          isBudget
+            ? h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" } },
+                field(t("统计来源（all/codex/claude）", "Provider filter"), h("input", { style: inputStyle, placeholder: "all", value: draft.budgetProvider, onChange: (ev) => patchDraft({ budgetProvider: ev.target.value }) })),
+                field(t("起始日期（可选 YYYY-MM-DD）", "Start date (optional)"), h("input", { style: inputStyle, placeholder: "2026-12-01", value: draft.budgetStart, onChange: (ev) => patchDraft({ budgetStart: ev.target.value }) }))
               )
-            ),
-            h("input", { style: inputStyle, placeholder: "https://api.example.com/v1", value: draft.baseURL, onChange: (ev) => patchDraft({ baseURL: ev.target.value }) }),
-            h("div", { style: { display: "grid", gridTemplateColumns: "130px 1fr", gap: "6px" } },
-              h("select", { style: inputStyle, value: draft.authMode, onChange: (ev) => patchDraft({ authMode: ev.target.value }) },
-                h("option", { value: "env" }, t("环境变量名", "Env var")),
-                h("option", { value: "secret" }, t("本机私密槽", "Local secret"))
-              ),
-              draft.authMode === "env"
-                ? h("input", { style: inputStyle, placeholder: "API_KEY_ENV", value: draft.apiKeyEnv, onChange: (ev) => patchDraft({ apiKeyEnv: ev.target.value }) })
-                : h("input", { style: inputStyle, type: "password", placeholder: draft.secretRef ? t("留空保留原密钥", "Leave blank to keep") : t("输入密钥（仅存 0600 文件）", "Key (stored in 0600 file)"), value: draft.secretValue, onChange: (ev) => patchDraft({ secretValue: ev.target.value }) })
-            ),
-            isNewapiUser
-              ? h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr 64px", gap: "6px" } },
-                  h("input", { style: inputStyle, placeholder: "New-Api-User ID", value: draft.userId, onChange: (ev) => patchDraft({ userId: ev.target.value }) }),
-                  h("input", { style: inputStyle, placeholder: "500000", value: draft.quotaPerUnit, onChange: (ev) => patchDraft({ quotaPerUnit: ev.target.value }) }),
-                  h("input", { style: inputStyle, placeholder: "$", value: draft.unit, onChange: (ev) => patchDraft({ unit: ev.target.value }) })
-                )
-              : null,
-            isCustom
-              ? h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px" } },
-                  h("input", { style: inputStyle, placeholder: "/api/balance", value: draft.endpoint, onChange: (ev) => patchDraft({ endpoint: ev.target.value }) }),
-                  h("input", { style: inputStyle, placeholder: "data.balance", value: draft.balancePath, onChange: (ev) => patchDraft({ balancePath: ev.target.value }) }),
-                  h("input", { style: inputStyle, placeholder: t("总额路径（可选）", "totalPath (opt)"), value: draft.totalPath, onChange: (ev) => patchDraft({ totalPath: ev.target.value }) }),
-                  h("input", { style: inputStyle, placeholder: t("换算除数（默认 1）", "divisor (1)"), value: draft.divisor, onChange: (ev) => patchDraft({ divisor: ev.target.value }) })
-                )
-              : null,
-            h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr 64px", gap: "6px" } },
-              h("input", { style: inputStyle, placeholder: t("预警线（可选）", "Warn below"), value: draft.warnBelow, onChange: (ev) => patchDraft({ warnBelow: ev.target.value }) }),
-              h("input", { style: inputStyle, placeholder: t("告急线（可选）", "Hot below"), value: draft.hotBelow, onChange: (ev) => patchDraft({ hotBelow: ev.target.value }) }),
-              h("input", { style: inputStyle, placeholder: "$ / ¥", value: draft.unit, onChange: (ev) => patchDraft({ unit: ev.target.value }) })
-            ),
-            h("div", { style: { display: "flex", gap: "6px", justifyContent: "flex-end", marginTop: "2px" } },
-              h("button", { type: "button", style: btnStyle, disabled: relayBusy, onClick: () => runTest({ ...draft, apiKeyEnv: draft.authMode === "env" ? draft.apiKeyEnv : "", secretRef: draft.authMode === "secret" ? draft.secretRef : "", secretValue: draft.authMode === "secret" ? draft.secretValue : "" }) }, t("测试", "Test")),
-              h("button", { type: "button", style: btnStyle, disabled: relayBusy, onClick: runSave }, t("保存", "Save")),
-              h("button", { type: "button", style: btnStyle, onClick: () => setDraft(null) }, t("取消", "Cancel"))
-            )
+            : field(t("接口地址", "Base URL"), h("input", { style: inputStyle, placeholder: "https://api.example.com/v1", value: draft.baseURL, onChange: (ev) => patchDraft({ baseURL: ev.target.value }) })),
+          !isBudget
+            ? h("div", { style: { display: "grid", gridTemplateColumns: "136px 1fr", gap: "8px" } },
+                field(t("认证方式", "Auth mode"), h("select", { style: inputStyle, value: draft.authMode, onChange: (ev) => patchDraft({ authMode: ev.target.value }) },
+                  h("option", { value: "env" }, t("环境变量名", "Env var")),
+                  h("option", { value: "secret" }, t("本机加密槽", "Local secret"))
+                )),
+                draft.authMode === "env"
+                  ? field(t("环境变量名", "Env var name"), h("input", { style: inputStyle, placeholder: "API_KEY_ENV", value: draft.apiKeyEnv, onChange: (ev) => patchDraft({ apiKeyEnv: ev.target.value }) }))
+                  : field(t("密钥（DPAPI/0600）", "API Key"), h("input", { style: inputStyle, type: "password", placeholder: draft.secretRef ? t("留空保留原密钥", "Leave blank to keep") : t("输入密钥", "Enter key"), value: draft.secretValue, onChange: (ev) => patchDraft({ secretValue: ev.target.value }) }))
+              )
+            : null,
+          isNewapiUser
+            ? h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" } },
+                field("New-Api-User ID", h("input", { style: inputStyle, placeholder: "1", value: draft.userId, onChange: (ev) => patchDraft({ userId: ev.target.value }) })),
+                field(t("换算倍率", "Quota per unit"), h("input", { style: inputStyle, placeholder: "500000", value: draft.quotaPerUnit, onChange: (ev) => patchDraft({ quotaPerUnit: ev.target.value }) }))
+              )
+            : null,
+          isCustom
+            ? h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" } },
+                field(t("相对路径", "Endpoint"), h("input", { style: inputStyle, placeholder: "/api/balance", value: draft.endpoint, onChange: (ev) => patchDraft({ endpoint: ev.target.value }) })),
+                field(t("余额 JSON 路径", "balancePath"), h("input", { style: inputStyle, placeholder: "data.balance", value: draft.balancePath, onChange: (ev) => patchDraft({ balancePath: ev.target.value }) })),
+                field(t("总额路径（可选）", "totalPath (opt)"), h("input", { style: inputStyle, placeholder: "data.total", value: draft.totalPath, onChange: (ev) => patchDraft({ totalPath: ev.target.value }) })),
+                field(t("换算除数", "Divisor"), h("input", { style: inputStyle, placeholder: "1", value: draft.divisor, onChange: (ev) => patchDraft({ divisor: ev.target.value }) }))
+              )
+            : null,
+          h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr 72px", gap: "8px" } },
+            field(t("预警线（可选）", "Warn below"), h("input", { style: inputStyle, placeholder: "5", value: draft.warnBelow, onChange: (ev) => patchDraft({ warnBelow: ev.target.value }) })),
+            field(t("告急线（可选）", "Hot below"), h("input", { style: inputStyle, placeholder: "1", value: draft.hotBelow, onChange: (ev) => patchDraft({ hotBelow: ev.target.value }) })),
+            field(t("币种", "Unit"), h("input", { style: inputStyle, placeholder: "$", value: draft.unit, onChange: (ev) => patchDraft({ unit: ev.target.value }) }))
+          ),
+          h("div", { style: { display: "flex", gap: "6px", justifyContent: "flex-end", marginTop: "4px" } },
+            h("button", { type: "button", style: btnStyle, disabled: relayBusy, onClick: () => runTest({ ...draft, apiKeyEnv: draft.authMode === "env" ? draft.apiKeyEnv : "", secretRef: draft.authMode === "secret" ? draft.secretRef : "", secretValue: draft.authMode === "secret" ? draft.secretValue : "" }) }, t("测试", "Test")),
+            h("button", { type: "button", style: primaryBtnStyle, disabled: relayBusy, onClick: runSave }, t("保存", "Save")),
+            h("button", { type: "button", style: btnStyle, onClick: () => setDraft(null) }, t("取消", "Cancel"))
           )
-        );
+        ));
       }
 
       if (ui.Section) {
@@ -1444,12 +943,426 @@ return (function () {
       }
       return h("div", { style: { display: "flex", flexDirection: "column", gap: "8px" } }, ...rows, ...relayRows);
     }
-    return h(
-      "div",
-      { style: { display: "flex", flexDirection: "column", gap: "6px" } },
-      h("div", null, t("额度面板位置：右侧底部（已锁定）", "Panel position: right bottom (locked)")),
-      h("div", { style: { fontSize: "12px", opacity: 0.75 } }, description)
+    return h("div", { style: { display: "flex", flexDirection: "column", gap: "6px" } },
+      h("div", null, t("额度面板位置：右侧底部（已锁定）", "Panel position: right bottom (locked)"))
     );
+  }
+
+  if (typeof host === "undefined" || !host || !host.agent || typeof host.register !== "function") return;
+  const React = host.React;
+  const h = host.h;
+  const SLOT_ATTR = "data-t3x-quota-slot";
+  const ITEMS_SELECTOR = ".group\\/details-items";
+  const HISTORY_POLL_MS = 120000;
+
+  let knownNames = [];
+  let knownCatalog = [];
+  const knownNamesListeners = new Set();
+  function setKnownCatalog(nextProviders) {
+    const uniq = [];
+    const seen = new Set();
+    const cat = [];
+    for (const p of nextProviders || []) {
+      const name = String((p && p.displayName) || "").trim();
+      const key = String((p && p.instanceId) || name).trim();
+      if (!name || seen.has(name)) continue;
+      seen.add(name);
+      uniq.push(name);
+      const chs = Array.isArray(p && p.channels) && p.channels.length
+        ? p.channels.map((ch) => ({ id: String(ch.id || ch.name), filterKey: key + "::" + String(ch.id || ch.name), name: String(ch.name || ch.id), aux: false }))
+        : [];
+      cat.push({ key, name, channels: chs });
+    }
+    if (JSON.stringify(knownCatalog) === JSON.stringify(cat)) return;
+    knownNames = uniq;
+    knownCatalog = cat;
+    for (const fn of knownNamesListeners) { try { fn(knownCatalog); } catch {} }
+  }
+  function useKnownCatalog() {
+    const [list, setList] = React.useState(knownCatalog);
+    React.useEffect(() => {
+      knownNamesListeners.add(setList);
+      setList(knownCatalog);
+      return () => { knownNamesListeners.delete(setList); };
+    }, []);
+    return list;
+  }
+
+  let sharedHistory = null;
+  const historyListeners = new Set();
+  const canServerCall = () => !!(host.server && typeof host.server.call === "function");
+  function setSharedHistory(next) {
+    sharedHistory = next || null;
+    for (const fn of historyListeners) { try { fn(sharedHistory); } catch {} }
+  }
+  async function fetchSharedHistory() {
+    if (!canServerCall()) return null;
+    try {
+      const hData = await host.server.call("history", { hours: 168 });
+      if (hData && typeof hData === "object") setSharedHistory(hData);
+      return hData;
+    } catch { return null; }
+  }
+  let refreshInFlight = null;
+  let lastManualRefreshAt = 0;
+  async function performSharedRefresh() {
+    if (!canServerCall()) return;
+    if (refreshInFlight) return refreshInFlight;
+    refreshInFlight = (async () => {
+      const res = await host.server.call("refresh");
+      lastManualRefreshAt = Date.now();
+      if (res && res.history && typeof res.history === "object") setSharedHistory(res.history);
+      else await fetchSharedHistory();
+    })();
+    try { await refreshInFlight; } finally { refreshInFlight = null; }
+  }
+  function useSharedHistory() {
+    const [hist, setHist] = React.useState(sharedHistory);
+    React.useEffect(() => {
+      historyListeners.add(setHist);
+      setHist(sharedHistory);
+      if (canServerCall()) fetchSharedHistory();
+      const id = setInterval(() => { if (canServerCall()) fetchSharedHistory(); }, HISTORY_POLL_MS);
+      return () => { historyListeners.delete(setHist); clearInterval(id); };
+    }, []);
+    return hist;
+  }
+
+  function readRawPref(key, fallback) {
+    if (host.storage && typeof host.storage.get === "function") {
+      try {
+        const v = host.storage.get(key, fallback);
+        return v === undefined ? fallback : v;
+      } catch {}
+    }
+    return fallback;
+  }
+  function writeRawPref(key, val) {
+    if (host.storage && typeof host.storage.set === "function") {
+      try { host.storage.set(key, val); } catch {}
+    }
+  }
+  function readBoolPref(key, fallback) {
+    const v = readRawPref(key, fallback);
+    return typeof v === "boolean" ? v : Boolean(fallback);
+  }
+  function useBoolPref(key, fallback) {
+    const [val, setVal] = React.useState(() => readBoolPref(key, fallback));
+    React.useEffect(() => {
+      setVal(readBoolPref(key, fallback));
+      if (host.storage && typeof host.storage.subscribe === "function") {
+        try { return host.storage.subscribe(key, () => setVal(readBoolPref(key, fallback))); } catch {}
+      }
+      return undefined;
+    }, [key, fallback]);
+    return val;
+  }
+  function normalizeSummaryStyle(val) {
+    return val === "ring" ? "ring" : "bar";
+  }
+  function useSummaryStylePref() {
+    const [val, setVal] = React.useState(() => normalizeSummaryStyle(readRawPref("summaryStyle", "bar")));
+    React.useEffect(() => {
+      setVal(normalizeSummaryStyle(readRawPref("summaryStyle", "bar")));
+      if (host.storage && typeof host.storage.subscribe === "function") {
+        try { return host.storage.subscribe("summaryStyle", () => setVal(normalizeSummaryStyle(readRawPref("summaryStyle", "bar")))); } catch {}
+      }
+      return undefined;
+    }, []);
+    return val;
+  }
+  function normalizeLangPref(val) {
+    return val === "en" || val === "zh" ? val : "auto";
+  }
+  function useLangPref() {
+    const [val, setVal] = React.useState(() => normalizeLangPref(readRawPref("langPref", "auto")));
+    React.useEffect(() => {
+      setVal(normalizeLangPref(readRawPref("langPref", "auto")));
+      if (host.storage && typeof host.storage.subscribe === "function") {
+        try { return host.storage.subscribe("langPref", () => setVal(normalizeLangPref(readRawPref("langPref", "auto")))); } catch {}
+      }
+      return undefined;
+    }, []);
+    return val;
+  }
+  function detectHostLangCode() {
+    try {
+      if (typeof host.t === "function") return host.t("中", "E") === "E" ? "en" : "zh";
+    } catch {}
+    try {
+      const docLang = String((typeof document !== "undefined" && document.documentElement.lang) || (typeof navigator !== "undefined" && navigator.language) || "zh").toLowerCase();
+      return docLang.startsWith("en") ? "en" : "zh";
+    } catch {
+      return "zh";
+    }
+  }
+  function useHostLang() {
+    const [code, setCode] = React.useState(detectHostLangCode);
+    React.useEffect(() => {
+      setCode(detectHostLangCode());
+      if (typeof MutationObserver !== "function" || typeof document === "undefined" || !document.documentElement) return undefined;
+      const obs = new MutationObserver(() => setCode(detectHostLangCode()));
+      obs.observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
+      return () => obs.disconnect();
+    }, []);
+    return code;
+  }
+  function normalizeHiddenNames(val) {
+    return Array.isArray(val) ? val.map((x) => String(x || "").trim()).filter(Boolean) : [];
+  }
+  function useHiddenNamesPref() {
+    const [val, setVal] = React.useState(() => normalizeHiddenNames(readRawPref("hiddenNames", [])));
+    React.useEffect(() => {
+      setVal(normalizeHiddenNames(readRawPref("hiddenNames", [])));
+      if (host.storage && typeof host.storage.subscribe === "function") {
+        try { return host.storage.subscribe("hiddenNames", () => setVal(normalizeHiddenNames(readRawPref("hiddenNames", [])))); } catch {}
+      }
+      return undefined;
+    }, []);
+    return val;
+  }
+  function useHiddenChannelsPref() {
+    const [val, setVal] = React.useState(() => normalizeHiddenNames(readRawPref("hiddenChannels", [])));
+    React.useEffect(() => {
+      setVal(normalizeHiddenNames(readRawPref("hiddenChannels", [])));
+      if (host.storage && typeof host.storage.subscribe === "function") {
+        try { return host.storage.subscribe("hiddenChannels", () => setVal(normalizeHiddenNames(readRawPref("hiddenChannels", [])))); } catch {}
+      }
+      return undefined;
+    }, []);
+    return val;
+  }
+  function openNativeUsagePage() {
+    try {
+      if (typeof location !== "undefined" && location.hash !== "#/usage") location.hash = "#/usage";
+    } catch {}
+  }
+  function removeAllDetailsSlots() {
+    if (typeof document === "undefined") return;
+    for (const node of document.querySelectorAll("[" + SLOT_ATTR + '="details"]')) {
+      try { node.remove(); } catch {}
+    }
+  }
+  function useSafeUsage(range) {
+    if (host.agent && typeof host.agent.useUsage === "function") {
+      try { return host.agent.useUsage(range); } catch { return null; }
+    }
+    return null;
+  }
+
+  function DetailsCardHost() {
+    const state = host.agent.useLimits();
+    const u24 = useSafeUsage("24h");
+    const u7d = useSafeUsage("7d");
+    const u30d = useSafeUsage("30d");
+    const history = useSharedHistory();
+    const hideZero = useBoolPref("hideZero", true);
+    const showAux = useBoolPref("showAuxEnabled", true);
+    const compactBar = useBoolPref("compactBar", false);
+    const summaryStyle = useSummaryStylePref();
+    const langPref = useLangPref();
+    const hiddenNames = useHiddenNamesPref();
+    const hiddenChannels = useHiddenChannelsPref();
+    const [refreshTick, bumpRefresh] = React.useReducer((n) => n + 1, 0);
+    const usageBundle = React.useMemo(() => (u24 || u7d || u30d ? { "24h": u24, "7d": u7d, "30d": u30d } : null), [u24, u7d, u30d]);
+    const rawData = quotaDataFromHost(state);
+    const budgets = (history && Array.isArray(history.budgets)) ? history.budgets : [];
+    const nextData = React.useMemo(() => ({
+      ...rawData,
+      providers: applyBudgetLedgers(rawData.providers, budgets, usageBundle),
+    }), [state, budgets, usageBundle]);
+    const groupsSig = React.useMemo(() => {
+      const rawGroups = Array.isArray(state && state.groups) ? state.groups : [];
+      return rawGroups.map((g) => String((g && (g.id || g.name || g.driver)) || "") + ":" + windowSignature(g && g.windows)).sort().join("|||");
+    }, [state]);
+    const lastSigRef = React.useRef("");
+    const lastSyncAtRef = React.useRef(0);
+    if (groupsSig !== lastSigRef.current || !lastSyncAtRef.current) {
+      lastSigRef.current = groupsSig;
+      lastSyncAtRef.current = Date.now();
+    }
+    const lastSyncAt = Math.max(lastSyncAtRef.current || 0, lastManualRefreshAt);
+    const extraBundle = React.useMemo(
+      () => ({ history, health: (history && history.health) || null, lastSyncAt, notices: nextData.notices || [], hideZero, showAux, hidden: hiddenNames, hiddenChannels, compactBar, summaryStyle, langPref }),
+      [history, lastSyncAt, hideZero, showAux, hiddenNames, hiddenChannels, compactBar, summaryStyle, langPref, JSON.stringify(nextData.notices || [])]
+    );
+    const mountsRef = React.useRef(null);
+    if (!mountsRef.current) mountsRef.current = new Map();
+    const dataRef = React.useRef(null);
+    const usageRef = React.useRef(null);
+    const extraRef = React.useRef(null);
+    dataRef.current = nextData;
+    usageRef.current = usageBundle;
+    extraRef.current = extraBundle;
+
+    React.useEffect(() => {
+      setKnownCatalog(nextData.providers);
+      try {
+        const pulse = buildCarrierPulse(nextData.providers);
+        if (typeof window !== "undefined") {
+          window.__t3xCarrierPulse = pulse;
+          window.dispatchEvent(new CustomEvent("t3x:carrier-pulse", { detail: pulse }));
+        }
+      } catch {}
+    }, [nextData]);
+
+    React.useEffect(() => {
+      const mounts = mountsRef.current;
+      function disposeEntry(card, entry) {
+        try { if (entry && entry.view && typeof entry.view.dispose === "function") entry.view.dispose(); } catch {}
+        try { if (entry && entry.slot) entry.slot.remove(); } catch {}
+        mounts.delete(card);
+      }
+      function disposeAll() {
+        for (const [card, entry] of Array.from(mounts.entries())) disposeEntry(card, entry);
+        removeAllDetailsSlots();
+      }
+      if (typeof document === "undefined" || !document.body) { disposeAll(); return; }
+      const doRefresh = async () => { await performSharedRefresh(); bumpRefresh(); };
+      function sync() {
+        try {
+          if (typeof window !== "undefined") window.__t3xQuotaSyncCount = (window.__t3xQuotaSyncCount || 0) + 1;
+          const data = dataRef.current || { providers: [], sources: [] };
+          for (const [card, entry] of Array.from(mounts.entries())) {
+            if (!card.isConnected || !entry.slot || !entry.slot.isConnected) disposeEntry(card, entry);
+          }
+          for (const card of document.querySelectorAll("[data-thread-details-card]")) {
+            const itemsEl = card.querySelector(ITEMS_SELECTOR);
+            const targetParent = (itemsEl && itemsEl.parentNode) || card;
+            let entry = mounts.get(card);
+            if (!entry || !entry.slot || !entry.slot.isConnected) {
+              if (entry) disposeEntry(card, entry);
+              for (const stale of card.querySelectorAll("[" + SLOT_ATTR + '="details"]')) { try { stale.remove(); } catch {} }
+              const slot = document.createElement("div");
+              slot.setAttribute(SLOT_ATTR, "details");
+              slot.style.cssText = "min-width:0;width:100%;box-sizing:border-box;padding:0 10px 8px;";
+              const inner = document.createElement("div");
+              inner.style.cssText = "min-width:0;width:100%;";
+              slot.appendChild(inner);
+              targetParent.appendChild(slot);
+              const view = jadeMount(inner, doRefresh, openNativeUsagePage, {
+                persist: true,
+                scope: "t3x-details",
+                hideSettingsBtn: true,
+                t: typeof host.t === "function" ? host.t : null,
+                onPrefsChange: (patch) => {
+                  if (!patch || typeof patch !== "object") return;
+                  if (Array.isArray(patch.hidden)) writeRawPref("hiddenNames", patch.hidden);
+                  if (Array.isArray(patch.hiddenChannels)) writeRawPref("hiddenChannels", patch.hiddenChannels);
+                  if (typeof patch.showAux === "boolean") writeRawPref("showAuxEnabled", patch.showAux);
+                  if (patch.summaryStyle === "ring" || patch.summaryStyle === "bar") writeRawPref("summaryStyle", patch.summaryStyle);
+                  if (patch.langPref === "auto" || patch.langPref === "zh" || patch.langPref === "en") writeRawPref("langPref", patch.langPref);
+                },
+              });
+              entry = { slot, inner, view, lastData: null, lastUsage: null, lastExtra: null };
+              mounts.set(card, entry);
+            } else if (entry.slot.parentNode !== targetParent || targetParent.lastElementChild !== entry.slot) {
+              targetParent.appendChild(entry.slot);
+            }
+            if (entry.lastData !== data || entry.lastUsage !== usageRef.current || entry.lastExtra !== extraRef.current) {
+              entry.view.update(data.providers, data.sources, usageRef.current, extraRef.current);
+              entry.lastData = data;
+              entry.lastUsage = usageRef.current;
+              entry.lastExtra = extraRef.current;
+            }
+          }
+        } catch {}
+      }
+      let rafId = 0;
+      const schedule = () => {
+        if (rafId) return;
+        const run = () => { rafId = 0; sync(); };
+        if (typeof requestAnimationFrame === "function") rafId = requestAnimationFrame(run);
+        else rafId = setTimeout(run, 16);
+      };
+      function mayAffectCards(records) {
+        if (!Array.isArray(records) || !records.length) return true;
+        if (!mounts.size) {
+          for (const rec of records) {
+            const added = rec && rec.addedNodes;
+            if (!added) continue;
+            for (const n of added) {
+              if (!n || n.nodeType !== 1) continue;
+              if (n.matches && n.matches("[data-thread-details-card]")) return true;
+              if (n.childElementCount > 0 && n.querySelector && n.querySelector("[data-thread-details-card]")) return true;
+            }
+          }
+          return false;
+        }
+        for (const [card, entry] of mounts.entries()) {
+          if (!card.isConnected || !entry || !entry.slot || !entry.slot.isConnected) return true;
+          const itemsEl = card.querySelector(ITEMS_SELECTOR);
+          const targetParent = (itemsEl && itemsEl.parentNode) || card;
+          if (entry.slot.parentNode !== targetParent || targetParent.lastElementChild !== entry.slot) return true;
+        }
+        for (const rec of records) {
+          const tgt = rec && rec.target;
+          if (tgt && tgt.nodeType === 1) {
+            for (const card of mounts.keys()) { if (tgt === card || card.contains(tgt)) return true; }
+          }
+          const added = rec && rec.addedNodes;
+          if (added && added.length) {
+            for (const n of added) {
+              if (!n || n.nodeType !== 1) continue;
+              if (n.matches && n.matches("[data-thread-details-card]")) return true;
+              if (n.childElementCount > 0 && n.querySelector && n.querySelector("[data-thread-details-card]")) return true;
+            }
+          }
+          const removed = rec && rec.removedNodes;
+          if (removed && removed.length) {
+            for (const n of removed) {
+              if (!n || n.nodeType !== 1) continue;
+              for (const [card, entry] of mounts.entries()) {
+                if (n === card || n === entry.slot || (n.childElementCount > 0 && n.contains && (n.contains(card) || n.contains(entry.slot)))) return true;
+              }
+            }
+          }
+        }
+        return false;
+      }
+      sync();
+      const observer = typeof MutationObserver === "function" ? new MutationObserver((records) => { if (mayAffectCards(records)) schedule(); }) : null;
+      if (observer) observer.observe(document.body, { childList: true, subtree: true });
+      const onFocusPanel = () => {
+        const slot = document.querySelector("[" + SLOT_ATTR + '="details"]');
+        if (!slot) return;
+        try { slot.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch {}
+        const prevShadow = slot.style.boxShadow;
+        const prevRadius = slot.style.borderRadius;
+        slot.style.borderRadius = "10px";
+        slot.style.boxShadow = "0 0 0 2px rgba(56,189,248,0.68)";
+        setTimeout(() => { slot.style.boxShadow = prevShadow; slot.style.borderRadius = prevRadius; }, 1100);
+      };
+      window.addEventListener("t3x:focus-carrier-panel", onFocusPanel);
+      return () => {
+        window.removeEventListener("t3x:focus-carrier-panel", onFocusPanel);
+        if (rafId) {
+          if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(rafId);
+          else clearTimeout(rafId);
+          rafId = 0;
+        }
+        if (observer) observer.disconnect();
+        disposeAll();
+      };
+    }, []);
+
+    React.useEffect(() => {
+      try {
+        const data = dataRef.current || { providers: [], sources: [] };
+        const usage = usageRef.current;
+        const extra = extraRef.current;
+        for (const entry of mountsRef.current.values()) {
+          if (entry && entry.view && typeof entry.view.update === "function") {
+            entry.view.update(data.providers, data.sources, usage, extra);
+            entry.lastData = data;
+            entry.lastUsage = usage;
+            entry.lastExtra = extra;
+          }
+        }
+      } catch {}
+    }, [nextData, usageBundle, extraBundle, refreshTick]);
+
+    return null;
   }
 
   const offApp = host.register("app", () => h(DetailsCardHost, null));

@@ -169,11 +169,7 @@ def _parse_copilot_user(payload) -> tuple[list[dict] | None, str]:
     if not isinstance(snaps, dict):
         return None, ""
     prem = snaps.get("premium_interactions")
-    if not isinstance(prem, dict):
-        return None, ""
-    if prem.get("has_quota") is False:
-        return None, ""
-    if prem.get("unlimited") is not True and prem.get("entitlement") is not None and _parse_num(prem.get("entitlement")) == 0:
+    if _is_inactive_quota_snapshot(prem):
         return None, ""
     plan = str(payload.get("copilot_plan") or "").strip()
     if plan:
@@ -269,13 +265,86 @@ def _parse_siliconflow_balance(slug: str, label: str, payload) -> dict | None:
     return {"windows": [_make_window(f"relay_{slug}_bal", "other", f"余额 {unit}{_fmt_num(bal)}", used_pct)], "balance_num": bal, "unit": unit}
 
 
+def _is_inactive_quota_snapshot(obj) -> bool:
+    """Generic guard blocking zero-entitlement / disabled / unsubscribed quota snapshots from false 0%-left alerts."""
+    if not isinstance(obj, dict):
+        return True
+    if obj.get("has_quota") is False or obj.get("active") is False or obj.get("enabled") is False:
+        return True
+    if obj.get("unlimited") is not True and obj.get("entitlement") is not None and _parse_num(obj.get("entitlement")) == 0:
+        return True
+    return False
+
+
+def _parse_coding_plan_windows(slug: str, items, default_kind: str = "session") -> list[dict]:
+    """Parse GLM / Kimi / Qwen Coding Plan rolling windows from list items."""
+    if not isinstance(items, list) or not items:
+        return []
+    wins: list[dict] = []
+    for idx, item in enumerate(items):
+        if not isinstance(item, dict) or _is_inactive_quota_snapshot(item):
+            continue
+        t_raw = str(item.get("type") or item.get("window") or item.get("period") or item.get("unit") or "").lower()
+        used_pct = _parse_num(item.get("percentage"))
+        if used_pct is None:
+            used_pct = _parse_num(item.get("usedPercent"))
+        if used_pct is None:
+            pct_rem = _parse_num(item.get("percent_remaining"))
+            if pct_rem is not None:
+                used_pct = max(0.0, min(100.0, 100.0 - pct_rem))
+        if used_pct is None:
+            total = _parse_num(item.get("usage") if "currentValue" in item else (item.get("total") or item.get("limit")))
+            cur_used = _parse_num(item.get("currentValue") if "currentValue" in item else item.get("used"))
+            rem = _parse_num(item.get("remaining"))
+            if total and total > 0:
+                if cur_used is not None:
+                    used_pct = min(100.0, max(0.0, cur_used / total * 100.0))
+                elif rem is not None:
+                    used_pct = min(100.0, max(0.0, (total - rem) / total * 100.0))
+        if used_pct is None:
+            continue
+        resets_at = None
+        for rkey in ("nextResetTime", "reset_time", "resetsAt", "end_time", "resetAt"):
+            rv = item.get(rkey)
+            if isinstance(rv, str) and rv.strip():
+                resets_at = rv.strip()
+                break
+            rn = _parse_num(rv)
+            if rn and rn > 1_000_000_000_000:
+                resets_at = datetime.fromtimestamp(rn / 1000.0).astimezone().isoformat()
+                break
+            if rn and rn > 1_000_000_000:
+                resets_at = datetime.fromtimestamp(rn).astimezone().isoformat()
+                break
+        if "month" in t_raw or "time_limit" in t_raw:
+            kind, lbl, suf = "monthly", "每月", "monthly"
+        elif "week" in t_raw:
+            kind, lbl, suf = "weekly", "每周", "weekly"
+        elif "day" in t_raw or "daily" in t_raw:
+            kind, lbl, suf = "daily", "每日", "daily"
+        elif "5" in t_raw or "hour" in t_raw or "token" in t_raw or "session" in t_raw or "rolling" in t_raw:
+            kind, lbl, suf = "session", "5 小时", "5h"
+        else:
+            kind = default_kind
+            lbl = "每周" if kind == "weekly" else ("每月" if kind == "monthly" else "5 小时")
+            suf = str(idx)
+        wins.append(_make_window(f"relay_{slug}_{suf}_{idx}", kind, lbl, round(used_pct, 1), resets_at))
+        if len(wins) >= 3:
+            break
+    return wins
+
+
 def _parse_moonshot_balance(slug: str, label: str, payload) -> dict | None:
-    """Parse Moonshot/Kimi /v1/users/me/balance payload."""
-    if not isinstance(payload, dict) or payload.get("code") not in (None, 0, True):
+    """Parse Moonshot/Kimi Coding Plan windows or /v1/users/me/balance payload."""
+    if not isinstance(payload, dict) or payload.get("code") not in (None, 0, 200, True):
         return None
-    data = payload.get("data")
+    data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
     if not isinstance(data, dict):
         return None
+    for wkey in ("windows", "limits", "quotas"):
+        pw = _parse_coding_plan_windows(slug, data.get(wkey))
+        if pw:
+            return {"windows": pw, "balance_num": None, "unit": ""}
     bal = _parse_num(data.get("available_balance"))
     if bal is None:
         bal = _parse_num(data.get("cash_balance"))
@@ -308,12 +377,16 @@ def _parse_openai_billing_grants(slug: str, label: str, payload) -> dict | None:
 
 
 def _parse_glm_balance(slug: str, label: str, payload) -> dict | None:
-    """Parse Zhipu GLM /api/paas/v4/account/balance or compatible credits payload."""
+    """Parse Zhipu GLM Coding Plan (/api/monitor/usage/quota/limit) or account balance payload."""
     if not isinstance(payload, dict) or payload.get("code") not in (None, 0, 200, True):
         return None
     data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
     if not isinstance(data, dict):
         return None
+    for wkey in ("limits", "quotas", "windows"):
+        pw = _parse_coding_plan_windows(slug, data.get(wkey))
+        if pw:
+            return {"windows": pw, "balance_num": None, "unit": ""}
     for key in ("available_balance", "balance", "remaining_credits", "total_balance"):
         bal = _parse_num(data.get(key))
         if bal is not None:
@@ -321,6 +394,26 @@ def _parse_glm_balance(slug: str, label: str, payload) -> dict | None:
             used_pct = 0.0 if bal > 0 else 100.0
             return {"windows": [_make_window(f"relay_{slug}_bal", "other", f"余额 {unit}{_fmt_num(bal)}", used_pct)], "balance_num": bal, "unit": unit}
     return None
+
+
+def _parse_qwen_balance(slug: str, label: str, payload) -> dict | None:
+    """Parse Alibaba Bailian / Qwen Coding Plan windows or credits balance payload."""
+    if not isinstance(payload, dict) or payload.get("code") not in (None, 0, 200, True):
+        return None
+    data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
+    if not isinstance(data, dict):
+        return None
+    for wkey in ("windows", "limits", "quotas"):
+        pw = _parse_coding_plan_windows(slug, data.get(wkey))
+        if pw:
+            return {"windows": pw, "balance_num": None, "unit": ""}
+    for key in ("available_balance", "remaining_credits", "balance", "total_balance"):
+        bal = _parse_num(data.get(key))
+        if bal is not None:
+            unit = _currency_unit(data.get("currency") or "CNY") or "¥"
+            used_pct = 0.0 if bal > 0 else 100.0
+            return {"windows": [_make_window(f"relay_{slug}_bal", "other", f"余额 {unit}{_fmt_num(bal)}", used_pct)], "balance_num": bal, "unit": unit}
+    return _parse_credits_balance(slug, label, payload, "¥")
 
 
 def _parse_minimax_balance(slug: str, label: str, payload) -> dict | None:
@@ -381,11 +474,13 @@ def _relay_host_summary(root_url: str) -> str:
 
 def _infer_relay_protocol(base_url: str, hint: str = "") -> str:
     h = str(hint or "").strip().lower()
-    if h in ("oneapi", "newapi", "newapi-user", "workbuddy", "credits", "openrouter", "deepseek", "siliconflow", "moonshot", "kimi", "glm", "zhipu", "minimax", "openai_billing", "custom", "auto"):
+    if h in ("oneapi", "newapi", "newapi-user", "workbuddy", "credits", "openrouter", "deepseek", "siliconflow", "moonshot", "kimi", "glm", "zhipu", "minimax", "qwen", "dashscope", "openai_billing", "custom", "budget", "auto"):
         if h == "moonshot":
             return "kimi"
         if h == "zhipu":
             return "glm"
+        if h == "dashscope":
+            return "qwen"
         return h
     host = (urllib.parse.urlparse(base_url).hostname or "").lower()
     if "openrouter.ai" in host:
@@ -395,9 +490,11 @@ def _infer_relay_protocol(base_url: str, hint: str = "") -> str:
     if "siliconflow." in host:
         return "siliconflow"
     if "moonshot." in host:
-        return "moonshot"
+        return "kimi"
     if "bigmodel.cn" in host:
         return "glm"
     if "api.minimax." in host or "minimaxi." in host:
         return "minimax"
+    if "dashscope." in host:
+        return "qwen"
     return "auto"

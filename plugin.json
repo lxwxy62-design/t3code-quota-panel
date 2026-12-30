@@ -2,14 +2,14 @@
   "id": "t3-quota-panel",
   "apiVersion": 11,
   "name": "T3 额度面板",
-  "version": "1.2.0",
-  "description": "v1.2.0 · 收起态默认迷你横条（支持 ⋯ 与设置页一键切圆环）、四源自动 2×2 排版、微分割与微渐变精修、余额与百分比彻底分治（含不限额与低余额预警）、中转站全协议（含 New-API 账户级/自定义 JSON）+ 设置页可视化管理与一键测试、GitHub Copilot 只读探测、彻底移除日均/约可用预测文案。",
+  "version": "1.3.0",
+  "description": "v1.3.0 · 全量双语（默认跟随 T3 语言实时切换，⋯ 与设置页一键秒切）、采集器自愈守护与通用空配额防误报、官方 API 预算账本（联动 useUsage）、GLM/Kimi/Qwen Coding Plan 周期解析、Windows DPAPI 密钥加密、t3x 全模块化合包与设置页表单精修。",
   "author": "lxwxy62-design",
   "repository": "https://github.com/lxwxy62-design/t3code-quota-panel",
   "locales": {
     "en": {
       "name": "T3 Quota Panel",
-      "description": "v1.2.0 · Slim bars by default (switchable to refined rings), 2x2 quad layout, subtle dividers & gradients, dedicated Balances group with low-balance alerts & unlimited quota, New-API account/custom JSON protocols, Settings relay manager + test/scan, read-only Copilot probe, no daily-avg clutter."
+      "description": "v1.3.0 · Full English edition (auto-follows T3 language + instant toggle), collector self-healing & empty-quota guard, Budget Ledger linked to useUsage, GLM/Kimi/Qwen Coding Plan windows, Windows DPAPI secret storage, modular src/t3x bundles, and polished Settings UI."
     }
   },
   "permissions": ["ui", "agent", "server"],

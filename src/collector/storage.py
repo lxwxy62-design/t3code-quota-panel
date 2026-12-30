@@ -245,6 +245,71 @@ def _load_collector_config() -> dict:
     return cfg
 
 
+def _dpapi_protect(plain: str) -> str:
+    """Protect a secret string with Windows DPAPI (CurrentUser scope); passthrough elsewhere."""
+    if sys.platform != "win32":
+        return str(plain or "")
+    import base64
+    import ctypes
+    from ctypes import wintypes
+
+    class _DATA_BLOB(ctypes.Structure):
+        _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
+
+    crypt32 = ctypes.windll.crypt32
+    kernel32 = ctypes.windll.kernel32
+    crypt32.CryptProtectData.argtypes = [ctypes.POINTER(_DATA_BLOB), wintypes.LPCWSTR, ctypes.POINTER(_DATA_BLOB), ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(_DATA_BLOB)]
+    crypt32.CryptProtectData.restype = wintypes.BOOL
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel32.LocalFree.restype = ctypes.c_void_p
+
+    raw = str(plain or "").encode("utf-8")
+    buf = ctypes.create_string_buffer(raw, len(raw))
+    in_blob = _DATA_BLOB(len(raw), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char)))
+    out_blob = _DATA_BLOB()
+    if not crypt32.CryptProtectData(ctypes.byref(in_blob), None, None, None, None, 0x01, ctypes.byref(out_blob)):
+        raise OSError("CryptProtectData failed")
+    try:
+        enc = ctypes.string_at(out_blob.pbData, out_blob.cbData)
+    finally:
+        kernel32.LocalFree(out_blob.pbData)
+    return "dpapi:" + base64.b64encode(enc).decode("ascii")
+
+
+def _dpapi_unprotect(val: str) -> str:
+    """Decrypt a 'dpapi:<base64>' string using Windows DPAPI (CurrentUser scope)."""
+    s = str(val or "")
+    if not s.startswith("dpapi:"):
+        return s
+    if sys.platform != "win32":
+        return ""
+    import base64
+    import ctypes
+    from ctypes import wintypes
+
+    class _DATA_BLOB(ctypes.Structure):
+        _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
+
+    crypt32 = ctypes.windll.crypt32
+    kernel32 = ctypes.windll.kernel32
+    crypt32.CryptUnprotectData.argtypes = [ctypes.POINTER(_DATA_BLOB), ctypes.POINTER(wintypes.LPWSTR), ctypes.POINTER(_DATA_BLOB), ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(_DATA_BLOB)]
+    crypt32.CryptUnprotectData.restype = wintypes.BOOL
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel32.LocalFree.restype = ctypes.c_void_p
+
+    raw = base64.b64decode(s[6:])
+    buf = ctypes.create_string_buffer(raw, len(raw))
+    in_blob = _DATA_BLOB(len(raw), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char)))
+    out_blob = _DATA_BLOB()
+    if not crypt32.CryptUnprotectData(ctypes.byref(in_blob), None, None, None, None, 0x01, ctypes.byref(out_blob)):
+        return ""
+    try:
+        dec = ctypes.string_at(out_blob.pbData, out_blob.cbData)
+    finally:
+        kernel32.LocalFree(out_blob.pbData)
+    return dec.decode("utf-8", "replace").strip()
+
+
 def _resolve_secret(env_name: str = "", secret_ref: str = "") -> str:
     env_val = _resolve_env_value(env_name) if env_name else ""
     if env_val:
@@ -257,7 +322,13 @@ def _resolve_secret(env_name: str = "", secret_ref: str = "") -> str:
     if isinstance(store, dict):
         val = store.get(ref)
         if isinstance(val, str) and val.strip():
-            return val.strip()
+            raw = val.strip()
+            if raw.startswith("dpapi:"):
+                try:
+                    return _dpapi_unprotect(raw)
+                except Exception:
+                    return ""
+            return raw
     return ""
 
 

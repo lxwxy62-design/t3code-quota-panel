@@ -540,6 +540,93 @@ class Service(unittest.TestCase):
         self.assertIn("copilot-premium", ids)
         self.assertEqual(ids["copilot-premium"]["providerInstanceId"], "githubCopilot")
 
+    def test_v130_coding_plans_guards_dpapi_and_cli_en(self):
+        import subprocess
+        # C1: GLM Coding Plan (/api/monitor/usage/quota/limit)
+        glm_plan = q._parse_glm_balance("glm", "GLM", {
+            "code": 200,
+            "data": {"limits": [
+                {"type": "TOKENS_LIMIT", "percentage": 22.5, "nextResetTime": 1800000000000},
+                {"type": "TIME_LIMIT", "currentValue": 30, "usage": 100, "nextResetTime": 1801000000},
+            ]},
+        })
+        self.assertEqual(len(glm_plan["windows"]), 2)
+        self.assertEqual(glm_plan["windows"][0]["label"], "5 小时")
+        self.assertEqual(glm_plan["windows"][0]["usedPercent"], 22.5)
+        self.assertEqual(glm_plan["windows"][1]["label"], "每月")
+        self.assertEqual(glm_plan["windows"][1]["usedPercent"], 30.0)
+        # C1: Kimi Coding Plan windows + balance fallback
+        kimi_plan = q._parse_moonshot_balance("kimi", "Kimi", {
+            "code": 0,
+            "data": {"windows": [{"window": "5h", "usedPercent": 40}, {"window": "weekly", "percent_remaining": 75}]},
+        })
+        self.assertEqual([w["usedPercent"] for w in kimi_plan["windows"]], [40.0, 25.0])
+        kimi_bal = q._parse_moonshot_balance("kimi", "Kimi", {"code": 0, "data": {"cash_balance": 19.5}})
+        self.assertEqual(kimi_bal["balance_num"], 19.5)
+        # C1: Qwen Coding Plan + credits/balance fallback & protocol inference
+        self.assertEqual(q._infer_relay_protocol("https://dashscope.aliyuncs.com/compatible-mode/v1"), "qwen")
+        self.assertEqual(q._infer_relay_protocol("", "budget"), "budget")
+        qwen_plan = q._parse_qwen_balance("qwen", "Qwen", {
+            "data": {"quotas": [{"period": "daily", "used": 10, "total": 50}]},
+        })
+        self.assertEqual(qwen_plan["windows"][0]["label"], "每日")
+        self.assertEqual(qwen_plan["windows"][0]["usedPercent"], 20.0)
+        qwen_bal = q._parse_qwen_balance("qwen", "Qwen", {"data": {"remaining_credits": 88.2}})
+        self.assertEqual(qwen_bal["balance_num"], 88.2)
+        # B1: budget protocol skipped by collector relay loader
+        (q.ROOT / "relays.json").write_text(json.dumps([
+            {"id": "openai-budget", "label": "OpenAI Budget", "protocol": "budget", "budgetTotal": 50},
+        ]), encoding="utf8")
+        self.assertEqual(q._load_user_relays(), [])
+        # G1: _is_inactive_quota_snapshot negative matrix
+        for bad in (
+            None,
+            "nope",
+            {"has_quota": False, "entitlement": 100},
+            {"active": False, "entitlement": 100},
+            {"enabled": False, "entitlement": 100},
+            {"entitlement": 0, "remaining": 0, "unlimited": False},
+        ):
+            self.assertTrue(q._is_inactive_quota_snapshot(bad), bad)
+        self.assertFalse(q._is_inactive_quota_snapshot({"unlimited": True, "entitlement": 0}))
+        self.assertFalse(q._is_inactive_quota_snapshot({"has_quota": True, "entitlement": 100, "remaining": 50}))
+        # S1: Windows DPAPI round-trip via _resolve_secret
+        if sys.platform == "win32":
+            enc = q._dpapi_protect("sk-v130-dpapi-roundtrip")
+            self.assertTrue(enc.startswith("dpapi:"))
+            self.assertNotIn("sk-v130-dpapi-roundtrip", enc)
+            self.assertEqual(q._dpapi_unprotect(enc), "sk-v130-dpapi-roundtrip")
+            (q.ROOT / "secrets.json").write_text(json.dumps({"relay:dpapi": enc}), encoding="utf-8")
+            self.assertEqual(q._resolve_secret("", "relay:dpapi"), "sk-v130-dpapi-roundtrip")
+        # L1: quota_cli.py --lang en zero CJK
+        fake_limits = {
+            "accounts": [
+                {"driver": "codex", "limits": {"checkedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "windows": [{"id": "primary", "kind": "weekly", "usedPercent": 12}]}},
+                {"driver": "antigravity", "limits": {"checkedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "windows": [
+                    {"id": "gemini-5h", "kind": "session", "usedPercent": 82},
+                    {"id": "gemini-weekly", "kind": "weekly", "usedPercent": 18},
+                    {"id": "3p-5h", "kind": "session", "usedPercent": 0},
+                    {"id": "3p-weekly", "kind": "weekly", "usedPercent": 0},
+                ]}},
+            ],
+            "quotaSources": [],
+        }
+        fake_relay = [{
+            "slug": "wb", "label": "WorkBuddy", "carrier": "dsh", "tag": "中转",
+            "windows": [q._make_window("w", "other", "余额 5553", 0)], "balance_num": 5553.0, "unit": "",
+        }]
+        with patch.object(cli, "_read_t3_limits_doc", return_value=(fake_limits, "t3x")), \
+             patch.object(cli, "_load_dsh_query", return_value=lambda: {"usage": {"weekly": {"used": 5}}}), \
+             patch.object(cli, "_fetch_dsh_relays", return_value=(fake_relay, "ok")), \
+             patch.object(cli, "_discover_dsh_relays", return_value=[]):
+            en_rep = cli.report(lang="en")
+        import re
+        self.assertEqual(en_rep["relays"][0]["tag"], "Relay")
+        self.assertIn("Claude / GPT", en_rep.get("dualPoolHint", ""))
+        self.assertIsNone(re.search(r"[\u4e00-\u9fff]", json.dumps(en_rep, ensure_ascii=False)), en_rep)
+        help_proc = subprocess.run([sys.executable, "-B", "-X", "utf8", str(Path(__file__).resolve().parent / "quota_cli.py"), "--help"], capture_output=True, text=True, check=False)
+        self.assertIn("--lang", help_proc.stdout)
+
     @unittest.skipUnless(install.target.is_file(), "Requires local stock T3 Code server.asar")
     def test_version(self):
         with self.assertRaises(RuntimeError):

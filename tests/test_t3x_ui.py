@@ -736,7 +736,7 @@ def run_tests(save_shots: bool) -> int:
             assert pbm["trackShadows"] is True and pbm["fillHasBrandGrad"] is True and pbm["fillNoShadow"] is True, pbm
             assert pbm["fillFullOpacity"] is True and pbm["fullIdleCount"] == 0 and pbm["distinctColors"] >= 3, pbm
             assert len(pbm["altStamps"]) >= 6 and all(a["text"] == a["mainText"] and "剩 " in a["alt"] and "速率" not in a["alt"] and "暂未消耗" not in a["alt"] and "NaN" not in a["alt"] and "undefined" not in a["alt"] for a in pbm["altStamps"]), pbm["altStamps"]
-            assert "health" in res["settingsRowKeys"] and "summaryRing" in res["settingsRowKeys"] and "copilotProbe" in res["settingsRowKeys"] and "relayActions" in res["settingsRowKeys"] and "showAuxEnabled" in res["settingsRowKeys"] and "pace" not in res["settingsRowKeys"] and "showAuxPool" not in res["settingsRowKeys"] and "showAux" not in res["settingsRowKeys"], res["settingsRowKeys"]
+            assert "langPref" in res["settingsRowKeys"] and "health" in res["settingsRowKeys"] and "summaryRing" in res["settingsRowKeys"] and "copilotProbe" in res["settingsRowKeys"] and "relayActions" in res["settingsRowKeys"] and "showAuxEnabled" in res["settingsRowKeys"] and "pace" not in res["settingsRowKeys"] and "showAuxPool" not in res["settingsRowKeys"] and "showAux" not in res["settingsRowKeys"], res["settingsRowKeys"]
             assert not any("3p" in k or "antigravity::gemini" in k for k in res["settingsRowKeys"] if k.startswith("showCh:")), res["settingsRowKeys"]
             assert any(k.startswith("showCh:") for k in res["settingsRowKeys"]), res["settingsRowKeys"]
             bc = res["bloatCounts"]
@@ -1319,6 +1319,256 @@ def run_tests(save_shots: bool) -> int:
             assert "Codex" in v120["advTitle"] and v120["jumpedSelected"] == "Codex", v120
             assert v120["hasUnlim"] is True and v120["hasBalWarn"] is True and v120["balDrawerHas100"] is False, v120
             print("V120_COMBO1_E2E_OK:", json.dumps(v120, ensure_ascii=False))
+            # v1.3.0 E2E: L1 auto-language & manual toggle (zero CJK in EN), B1 budget ledger & spend-only, Q1 interactive Settings CRUD
+            v130 = page.evaluate(
+                r"""async ([t3xWebSrc]) => {
+                  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+                  const now = new Date().toISOString();
+                  const h = (hrs) => new Date(Date.now() + hrs * 3600000).toISOString();
+                  const cjkRe = /[\u4e00-\u9fff]/;
+
+                  // L1: Auto-follow <html lang> live + manual override via ⋯ index 5 + zero CJK across card/tooltips/popover/trends/errors
+                  const prevLang = document.documentElement.lang;
+                  document.documentElement.lang = 'en';
+                  const langBox = document.createElement('div');
+                  langBox.style.width = '292px';
+                  document.body.appendChild(langBox);
+                  const lv = jadeMount(langBox, async () => { throw new Error('boom'); }, () => {}, { persist: false, open: true });
+                  const sampleProvs = [
+                    { instanceId: "codex", driver: "codex", enabled: true, displayName: "Codex", plan: "官方 · Pro 200", official: true, usageLimits: { checkedAt: now, windows: [{ id: "primary", kind: "weekly", label: "Weekly", usedPercent: 12, resetsAt: h(90) }] } },
+                    { instanceId: "antigravity", driver: "antigravity", enabled: true, displayName: "Antigravity", plan: "官方", official: true, usageLimits: { checkedAt: now, windows: [
+                      { id: "gemini-5h", kind: "session", label: "Session", usedPercent: 38, windowDurationMins: 300, resetsAt: h(2) },
+                      { id: "3p-5h", kind: "session", label: "Claude and GPT session", usedPercent: 10, windowDurationMins: 300, resetsAt: h(3) },
+                    ] } },
+                    { instanceId: "balances", driver: "balances", enabled: true, displayName: "余额", channels: [
+                      { id: "budget:oa", brand: "relay", name: "OpenAI", tag: "中转", windows: [{ id: "budget_oa", kind: "other", label: "额度 $37.6/$50", usedPercent: 24.8, resetsAt: null }] },
+                      { id: "budget:sp", brand: "relay", name: "Anthropic", tag: "中转", windows: [{ id: "spent_sp", kind: "other", label: "已花 $12.4", usedPercent: 0, resetsAt: null }] },
+                    ], usageLimits: { checkedAt: now, windows: [] } },
+                  ];
+                  lv.update(sampleProvs, [], null, { history: window.__MOCK_HISTORY, showPace: true });
+                  await wait(40);
+                  const lSr = langBox.shadowRoot;
+                  const autoEnTitle = lSr.querySelector('.bar-title')?.textContent || '';
+                  const autoEnSpent = lSr.body?.textContent || lSr.querySelector('.body')?.textContent || '';
+                  // Switch <html lang="zh-CN"> -> auto mode switches live to Chinese
+                  document.documentElement.lang = 'zh-CN';
+                  await wait(50);
+                  const autoZhTitle = lSr.querySelector('.bar-title')?.textContent || '';
+                  // Manual override via ⋯ menu index 5 -> switches to English even while <html lang="zh-CN">
+                  lSr.querySelector('.menu-btn').click(); await wait(30);
+                  const popItems = Array.from(lSr.querySelectorAll('.pop-item'));
+                  const menuCount = popItems.length;
+                  popItems[5].click(); await wait(50);
+                  const forcedEnTitle = lSr.querySelector('.bar-title')?.textContent || '';
+                  const allCardTitles = Array.from(lSr.querySelectorAll('[title]')).map((e) => e.title).join(' | ');
+                  const allCardAria = Array.from(lSr.querySelectorAll('[aria-label]')).map((e) => e.getAttribute('aria-label') || '').join(' | ');
+                  const forcedEnCardText = lSr.querySelector('.shell')?.textContent || '';
+                  // Check EN popover text (menu stays open!)
+                  const forcedEnMenuText = lSr.querySelector('.more-pop')?.textContent || '';
+                  // Trigger refresh failure in EN mode to verify error bar has zero CJK
+                  Array.from(lSr.querySelectorAll('.pop-item'))[2].click(); await wait(40);
+                  const forcedEnErrText = lSr.querySelector('button.note.health-err')?.textContent || '';
+                  // Open Trends in EN mode and check text + aria-label
+                  if (!lSr.querySelector('.more-pop').matches(':popover-open')) lSr.querySelector('.menu-btn').click();
+                  await wait(20);
+                  Array.from(lSr.querySelectorAll('.pop-item'))[0].click(); await wait(40);
+                  const forcedEnTrendsText = lSr.querySelector('.body')?.textContent || '';
+                  const forcedEnTrendsAria = Array.from(lSr.querySelectorAll('[aria-label]')).map((e) => e.getAttribute('aria-label') || '').join(' | ');
+                  // Restore auto via index 5 again (cycles EN -> ZH -> auto or EN -> auto)
+                  if (!lSr.querySelector('.more-pop').matches(':popover-open')) lSr.querySelector('.menu-btn').click();
+                  await wait(20);
+                  Array.from(lSr.querySelectorAll('.pop-item'))[5].click(); await wait(30);
+                  const afterToggle1 = lSr.querySelector('.bar-title')?.textContent || '';
+                  lv.dispose(); langBox.remove();
+                  document.documentElement.lang = prevLang || 'zh-CN';
+
+                  // B1: Real host integration of applyBudgetLedgers with useUsage("30d") buckets ($50 - $12.4 = $37.6 + spend-only)
+                  const bStorage = new Map();
+                  let bSettingsComp = null, bAppComp = null;
+                  const bStates = []; let bIdx = 0; let bRender = null; let bEffects = [];
+                  const bReact = {
+                    useState(init) { const i = bIdx++; if (!(i in bStates)) bStates[i] = typeof init === 'function' ? init() : init; return [bStates[i], (v) => { const nx = typeof v === 'function' ? v(bStates[i]) : v; if (nx !== bStates[i]) { bStates[i] = nx; queueMicrotask(() => bRender && bRender()); } }]; },
+                    useReducer(r, init) { const i = bIdx++; if (!(i in bStates)) bStates[i] = init; return [bStates[i], (a) => { bStates[i] = r(bStates[i], a); queueMicrotask(() => bRender && bRender()); }]; },
+                    useRef(init) { const i = bIdx++; if (!(i in bStates)) bStates[i] = { current: init }; return bStates[i]; },
+                    useMemo(fn, deps) { const i = bIdx++; const prev = bStates[i]; if (!prev || !deps || !prev.deps || deps.length !== prev.deps.length || deps.some((d, k) => !Object.is(d, prev.deps[k]))) bStates[i] = { val: fn(), deps }; return bStates[i].val; },
+                    useCallback(fn, deps) { return bReact.useMemo(() => fn, deps); },
+                    useEffect(fn, deps) { const i = bIdx++; const prev = bStates[i]; if (!prev || !deps || !prev.deps || deps.length !== prev.deps.length || deps.some((d, k) => !Object.is(d, prev.deps[k]))) { bStates[i] = { deps, cleanup: prev && prev.cleanup }; bEffects.push(() => { if (typeof bStates[i].cleanup === 'function') try { bStates[i].cleanup(); } catch {} bStates[i].cleanup = fn(); }); } },
+                  };
+                  const budgetHist = {
+                    ...window.__MOCK_HISTORY,
+                    budgets: [
+                      { id: "oa-b", label: "OpenAI", carrier: "balances", budgetTotal: 50, budgetProvider: "openai", unit: "$" },
+                      { id: "sp-b", label: "SpendOnly", carrier: "standalone", budgetTotal: 0, budgetProvider: "all", unit: "$" },
+                    ],
+                  };
+                  const bHost = {
+                    React: bReact, h: (tag, props, ...c) => ({ tag, props: props || {}, children: c.flat() }),
+                    t: (z) => z,
+                    agent: {
+                      useLimits: () => ({ groups: [{ id: "codex", driver: "codex", name: "Codex", windows: [{ id: "weekly:primary", kind: "weekly", label: "每周", usedPercent: 10, remainingPercent: 90, accounts: [{ id: "a1", name: "Codex", usedPercent: 10, remainingPercent: 90, resetsAt: h(90) }] }] }], notices: [] }),
+                      useUsage: (rng) => rng === "30d" ? { status: "ready", summary: { buckets: [{ day: "2026-12-29", provider: "openai", costUsd: 12.4 }] } } : null,
+                    },
+                    server: { call: async (n) => n === "history" ? budgetHist : (n === "health" ? budgetHist.health : null) },
+                    storage: { get: (k, fb) => bStorage.has(k) ? bStorage.get(k) : fb, set: (k, v) => bStorage.set(k, v), subscribe: () => () => {} },
+                    register: (s, comp) => { if (s === "app") bAppComp = comp; return () => {}; },
+                    settings: (comp) => { bSettingsComp = comp; },
+                  };
+                  const bDispose = new Function("host", '"use strict";\n' + t3xWebSrc)(bHost);
+                  bRender = () => { bIdx = 0; bEffects = []; if (bAppComp) { const v = bAppComp(); if (v && typeof v.tag === "function") v.tag(v.props); } for (const ef of bEffects) ef(); };
+                  bRender();
+                  await wait(120);
+                  const bOpenSR = document.querySelector('[data-thread-details-card="open"] [data-t3x-quota-slot="details"]').firstElementChild.shadowRoot;
+                  if (bOpenSR.querySelector('.shell').dataset.open !== "true") {
+                    bOpenSR.querySelector('.chev-btn').click();
+                    await wait(40);
+                  }
+                  const bCardTxt = bOpenSR.querySelector('.body')?.textContent || '';
+                  const bTileSpendTxt = Array.from(bOpenSR.querySelectorAll('.item')).find((el) => el.textContent.includes('SpendOnly'))?.querySelector('.pct')?.textContent || '';
+                  const bTileSpendHot = !!Array.from(bOpenSR.querySelectorAll('.item')).find((el) => el.textContent.includes('SpendOnly'))?.querySelector('.pct.warn, .pct.hot');
+                  bDispose();
+                  for (const s of bStates) if (s && typeof s.cleanup === 'function') try { s.cleanup(); } catch {}
+
+                  // Q1: Interactive real DOM mount of QuotaSettings -> click 添加 -> select budget -> fill -> 测试 -> 保存 -> 扫描 -> 导入 -> 删除
+                  const sHostRoot = document.createElement('div');
+                  sHostRoot.id = 'q1-settings-root';
+                  document.body.appendChild(sHostRoot);
+                  const sStore = new Map(), sSubs = new Map(), sRelays = [];
+                  const sStates = []; let sIdx = 0; let sFx = []; let sRender = null; let sComp = null;
+                  const sReact = {
+                    useState(init) { const i = sIdx++; if (!(i in sStates)) sStates[i] = typeof init === 'function' ? init() : init; return [sStates[i], (v) => { const nx = typeof v === 'function' ? v(sStates[i]) : v; if (nx !== sStates[i]) { sStates[i] = nx; queueMicrotask(() => sRender && sRender()); } }]; },
+                    useReducer(r, init) { const i = sIdx++; if (!(i in sStates)) sStates[i] = init; return [sStates[i], (a) => { sStates[i] = r(sStates[i], a); queueMicrotask(() => sRender && sRender()); }]; },
+                    useRef(init) { const i = sIdx++; if (!(i in sStates)) sStates[i] = { current: init }; return sStates[i]; },
+                    useMemo(fn, deps) { const i = sIdx++; const prev = sStates[i]; if (!prev || !deps || !prev.deps || deps.length !== prev.deps.length || deps.some((d, k) => !Object.is(d, prev.deps[k]))) sStates[i] = { val: fn(), deps }; return sStates[i].val; },
+                    useCallback(fn, deps) { return sReact.useMemo(() => fn, deps); },
+                    useEffect(fn, deps) { const i = sIdx++; const prev = sStates[i]; if (!prev || !deps || !prev.deps || deps.length !== prev.deps.length || deps.some((d, k) => !Object.is(d, prev.deps[k]))) { sStates[i] = { deps, cleanup: prev && prev.cleanup }; sFx.push(() => { if (typeof sStates[i].cleanup === 'function') try { sStates[i].cleanup(); } catch {} sStates[i].cleanup = fn(); }); } },
+                  };
+                  const sRpcCalls = [];
+                  const sHost = {
+                    React: sReact, h: (tag, props, ...c) => ({ tag, props: props || {}, children: c.flat(Infinity).filter((x) => x !== null && x !== undefined && x !== false && x !== true) }),
+                    t: (z, e) => document.documentElement.lang === 'en' ? e : z,
+                    agent: { useLimits: () => ({ groups: [], notices: [] }), useUsage: () => null },
+                    server: {
+                      call: async (name, p) => {
+                        sRpcCalls.push(name);
+                        if (name === 'health') return window.__MOCK_HISTORY.health;
+                        if (name === 'history') return window.__MOCK_HISTORY;
+                        if (name === 'relaysList') return { relays: [...sRelays], config: { copilotProbe: true } };
+                        if (name === 'relayTest') return { ok: true, message: '本地预算账本已就绪', messageEn: 'Local budget ledger ready' };
+                        if (name === 'relaySave') {
+                          const slug = (p.id || p.label || 'budget').toLowerCase().replace(/[^a-z0-9_-]+/g, '-');
+                          const item = { ...p, slug, host: 'local', hasSecret: false };
+                          const idx = sRelays.findIndex((r) => r.slug === slug);
+                          if (idx >= 0) sRelays[idx] = item; else sRelays.push(item);
+                          return { ok: true, relays: [...sRelays] };
+                        }
+                        if (name === 'relayDelete') {
+                          const idx = sRelays.findIndex((r) => r.slug === p.slug);
+                          if (idx >= 0) sRelays.splice(idx, 1);
+                          return { ok: true, relays: [...sRelays] };
+                        }
+                        if (name === 'scanLocalSources') return { candidates: [{ id: 'or-scan', label: 'OpenRouter Scan', baseURL: 'https://openrouter.ai/api/v1', host: 'openrouter.ai', protocol: 'openrouter', source: 'env', apiKeyEnv: 'OPENROUTER_API_KEY', alreadyAdded: false }] };
+                        return { ok: true };
+                      },
+                    },
+                    storage: {
+                      get: (k, fb) => sStore.has(k) ? sStore.get(k) : fb,
+                      set: (k, v) => { sStore.set(k, v); const s = sSubs.get(k); if (s) for (const fn of s) fn(v); },
+                      subscribe: (k, fn) => { let s = sSubs.get(k); if (!s) { s = new Set(); sSubs.set(k, s); } s.add(fn); return () => s.delete(fn); },
+                    },
+                    register: () => () => {},
+                    settings: (comp) => { sComp = comp; },
+                  };
+                  const sDispose = new Function("host", '"use strict";\n' + t3xWebSrc)(sHost);
+                  const toDom = (vn) => {
+                    if (vn === null || vn === undefined || typeof vn === 'boolean') return document.createTextNode('');
+                    if (typeof vn === 'string' || typeof vn === 'number') return document.createTextNode(String(vn));
+                    if (Array.isArray(vn)) { const f = document.createDocumentFragment(); vn.forEach((x) => f.appendChild(toDom(x))); return f; }
+                    if (typeof vn.tag === 'function') return toDom(vn.tag({ ...(vn.props || {}), children: vn.children }));
+                    const el = document.createElement(vn.tag);
+                    for (const [k, v] of Object.entries(vn.props || {})) {
+                      if (k === 'key' || k === 'children' || v === undefined || v === null) continue;
+                      if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+                      else if (k === 'value') el.value = String(v);
+                      else if (k === 'checked') el.checked = !!v;
+                      else if (k === 'disabled') { if (v) el.setAttribute('disabled', ''); }
+                      else if (k.startsWith('on') && typeof v === 'function') {
+                        const evName = k.slice(2).toLowerCase();
+                        el.addEventListener(evName, v);
+                        if (evName === 'change' && vn.tag === 'input' && (vn.props.type || 'text') !== 'checkbox') el.addEventListener('input', v);
+                      }
+                      else el.setAttribute(k, String(v));
+                    }
+                    for (const ch of vn.children || []) el.appendChild(toDom(ch));
+                    // Ensure <select> reflects controlled value after options are appended
+                    if (vn.tag === 'select' && vn.props && vn.props.value !== undefined) el.value = String(vn.props.value);
+                    return el;
+                  };
+                  const uiMock = {
+                    Section: ({ title, children }) => sHost.h('section', { style: { marginBottom: '12px' } }, sHost.h('h3', { style: { fontSize: '12px', margin: '0 0 6px' } }, title), ...(Array.isArray(children) ? children : [children])),
+                    Row: ({ title, description, control }) => sHost.h('div', { className: 'row', style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', padding: '6px 0' } }, sHost.h('div', null, sHost.h('div', null, title), sHost.h('div', { style: { fontSize: '11px', opacity: 0.7 } }, description)), control),
+                    Switch: ({ checked, onCheckedChange }) => sHost.h('input', { type: 'checkbox', checked, onChange: (e) => onCheckedChange(!!e.target.checked) }),
+                  };
+                  sRender = () => { sIdx = 0; sFx = []; sHostRoot.replaceChildren(toDom(sComp({ ui: uiMock }))); for (const ef of sFx) ef(); };
+                  sRender();
+                  await wait(40);
+                  const findBtn = (txt) => Array.from(sHostRoot.querySelectorAll('button')).find((b) => b.textContent.trim() === txt);
+                  findBtn('添加').click(); await wait(30);
+                  const protoSel = sHostRoot.querySelector('select[style*="100%"]') || sHostRoot.querySelectorAll('select')[1];
+                  protoSel.value = 'budget'; protoSel.dispatchEvent(new Event('change')); await wait(30);
+                  const labelInp = sHostRoot.querySelector('input[placeholder*="预算"], input[placeholder*="OpenRouter"]');
+                  labelInp.value = 'OpenAI Budget'; labelInp.dispatchEvent(new Event('input')); await wait(20);
+                  findBtn('测试').click(); await wait(40);
+                  const msgAfterTest = sHostRoot.querySelector('[role="status"]')?.textContent || '';
+                  findBtn('保存').click(); await wait(50);
+                  const savedVisible = sHostRoot.textContent.includes('OpenAI Budget');
+                  findBtn('扫描').click(); await wait(40);
+                  const scanVisible = sHostRoot.textContent.includes('OpenRouter Scan');
+                  findBtn('导入').click(); await wait(30);
+                  const importOpened = !!sHostRoot.querySelector('input[placeholder*="api.example.com"]');
+                  findBtn('取消').click(); await wait(30);
+                  findBtn('删除').click(); await wait(40);
+                  const deletedGone = !sHostRoot.textContent.includes('OpenAI Budget');
+                  // Verify Settings English mode has zero CJK (outside native language picker option "简体中文")
+                  sStore.set('langPref', 'en');
+                  for (const fn of sSubs.get('langPref') || []) fn('en');
+                  await wait(40);
+                  const sEnText = (sHostRoot.textContent || '').replace(/简体中文/g, '');
+                  const sEnStatus = sHostRoot.querySelector('[role="status"]')?.textContent || '';
+                  sDispose();
+                  sHostRoot.remove();
+
+                  return {
+                    l1: {
+                      autoEnTitle, autoEnSpentOk: autoEnSpent.includes('Spent $12.4'),
+                      autoZhTitle, menuCount, forcedEnTitle, afterToggle1,
+                      forcedEnErrText,
+                      cjkCard: cjkRe.test(forcedEnCardText),
+                      cjkTitles: cjkRe.test(allCardTitles),
+                      cjkAria: cjkRe.test(allCardAria),
+                      cjkMenu: cjkRe.test(forcedEnMenuText),
+                      cjkErr: cjkRe.test(forcedEnErrText),
+                      cjkTrends: cjkRe.test(forcedEnTrendsText),
+                      cjkTrendsAria: cjkRe.test(forcedEnTrendsAria),
+                    },
+                    b1: {
+                      hasBudgetPair: bCardTxt.includes('$37.6/$50'),
+                      hasSpendOnly: bCardTxt.includes('已花 $12.4'),
+                      spendNo100: !bCardTxt.includes('100%'),
+                      bTileSpendTxt, bTileSpendHot,
+                    },
+                    q1: { msgAfterTest, savedVisible, scanVisible, importOpened, deletedGone, sEnNoCjk: !cjkRe.test(sEnText), sEnStatus, rpcs: [...new Set(sRpcCalls)] },
+                  };
+                }""",
+                [t3x_web_js],
+            )
+            l1, b1, q1 = v130["l1"], v130["b1"], v130["q1"]
+            assert l1["autoEnTitle"] == "Quota" and l1["autoEnSpentOk"] is True and l1["autoZhTitle"] == "额度", l1
+            assert l1["menuCount"] == 6 and l1["forcedEnTitle"] == "Quota" and l1["afterToggle1"] != "", l1
+            assert not any((l1["cjkCard"], l1["cjkTitles"], l1["cjkAria"], l1["cjkMenu"], l1["cjkErr"], l1["cjkTrends"], l1["cjkTrendsAria"])), l1
+            assert b1["hasBudgetPair"] is True and b1["hasSpendOnly"] is True and b1["spendNo100"] is True and b1["bTileSpendTxt"] == "$12.4" and b1["bTileSpendHot"] is False, b1
+            assert q1["savedVisible"] is True and q1["scanVisible"] is True and q1["importOpened"] is True and q1["deletedGone"] is True and q1["sEnNoCjk"] is True, q1
+            assert "就绪" in q1["msgAfterTest"], q1
+            print("V130_FULL_SUITE_E2E_OK:", json.dumps(v130, ensure_ascii=False))
             assert not console_errors, console_errors
             ctx.close()
 
@@ -1549,6 +1799,100 @@ def run_tests(save_shots: bool) -> int:
                 en_p.wait_for_timeout(60)
                 en_p.screenshot(path=str(SHOT_DIR / "showcase-en.png"), full_page=True)
                 en_ctx.close()
+
+                # Q1 Settings showcase screenshot (clean light panel with saved relay + budget ledger form open)
+                set_ctx = browser.new_context(viewport={"width": 660, "height": 740}, device_scale_factor=2)
+                set_p = set_ctx.new_page()
+                set_p.set_content(SHOT_HTML.replace("lang=\"zh-CN\"", "lang=\"zh-CN\""))
+                set_p.add_script_tag(content=mock_js())
+                set_p.add_script_tag(content=quota_js)
+                set_p.evaluate(
+                    r"""async ([t3xWebSrc]) => {
+                      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+                      const root = document.getElementById("shot-root");
+                      root.innerHTML = "";
+                      root.style.display = "block";
+                      const panel = document.createElement("div");
+                      panel.className = "card";
+                      panel.style.width = "580px";
+                      panel.style.padding = "18px 20px";
+                      root.appendChild(panel);
+                      const sStore = new Map(), sSubs = new Map();
+                      const sRelays = [
+                        { slug: "openrouter", label: "OpenRouter", protocol: "openrouter", host: "openrouter.ai", carrier: "balances", apiKeyEnv: "OPENROUTER_API_KEY", hasSecret: true, unit: "$" },
+                        { slug: "openai-budget", label: "OpenAI Budget", protocol: "budget", host: "local", carrier: "balances", budgetTotal: 50, budgetProvider: "openai", unit: "$" },
+                      ];
+                      const sStates = []; let sIdx = 0; let sFx = []; let sRender = null; let sComp = null;
+                      const sReact = {
+                        useState(init) { const i = sIdx++; if (!(i in sStates)) sStates[i] = typeof init === 'function' ? init() : init; return [sStates[i], (v) => { const nx = typeof v === 'function' ? v(sStates[i]) : v; if (nx !== sStates[i]) { sStates[i] = nx; queueMicrotask(() => sRender && sRender()); } }]; },
+                        useReducer(r, init) { const i = sIdx++; if (!(i in sStates)) sStates[i] = init; return [sStates[i], (a) => { sStates[i] = r(sStates[i], a); queueMicrotask(() => sRender && sRender()); }]; },
+                        useRef(init) { const i = sIdx++; if (!(i in sStates)) sStates[i] = { current: init }; return sStates[i]; },
+                        useMemo(fn, deps) { const i = sIdx++; const prev = sStates[i]; if (!prev || !deps || !prev.deps || deps.length !== prev.deps.length || deps.some((d, k) => !Object.is(d, prev.deps[k]))) sStates[i] = { val: fn(), deps }; return sStates[i].val; },
+                        useCallback(fn, deps) { return sReact.useMemo(() => fn, deps); },
+                        useEffect(fn, deps) { const i = sIdx++; const prev = sStates[i]; if (!prev || !deps || !prev.deps || deps.length !== prev.deps.length || deps.some((d, k) => !Object.is(d, prev.deps[k]))) { sStates[i] = { deps, cleanup: prev && prev.cleanup }; sFx.push(() => { if (typeof sStates[i].cleanup === 'function') try { sStates[i].cleanup(); } catch {} sStates[i].cleanup = fn(); }); } },
+                      };
+                      const sHost = {
+                        React: sReact, h: (tag, props, ...c) => ({ tag, props: props || {}, children: c.flat(Infinity).filter((x) => x !== null && x !== undefined && x !== false && x !== true) }),
+                        t: (z) => z,
+                        agent: { useLimits: () => ({ groups: [], notices: [] }), useUsage: () => null },
+                        server: {
+                          call: async (name) => {
+                            if (name === 'health') return window.__MOCK_HISTORY.health;
+                            if (name === 'history') return window.__MOCK_HISTORY;
+                            if (name === 'relaysList') return { relays: [...sRelays], config: { copilotProbe: true } };
+                            if (name === 'relayTest') return { ok: true, message: '在线 · 余额 $18.5' };
+                            return { ok: true };
+                          },
+                        },
+                        storage: { get: (k, fb) => sStore.has(k) ? sStore.get(k) : fb, set: (k, v) => { sStore.set(k, v); for (const fn of sSubs.get(k) || []) fn(v); }, subscribe: (k, fn) => { let s = sSubs.get(k); if (!s) { s = new Set(); sSubs.set(k, s); } s.add(fn); return () => s.delete(fn); } },
+                        register: () => () => {},
+                        settings: (comp) => { sComp = comp; },
+                      };
+                      new Function("host", '"use strict";\n' + t3xWebSrc)(sHost);
+                      const toDom = (vn) => {
+                        if (vn === null || vn === undefined || typeof vn === 'boolean') return document.createTextNode('');
+                        if (typeof vn === 'string' || typeof vn === 'number') return document.createTextNode(String(vn));
+                        if (Array.isArray(vn)) { const f = document.createDocumentFragment(); vn.forEach((x) => f.appendChild(toDom(x))); return f; }
+                        if (typeof vn.tag === 'function') return toDom(vn.tag({ ...(vn.props || {}), children: vn.children }));
+                        const el = document.createElement(vn.tag);
+                        for (const [k, v] of Object.entries(vn.props || {})) {
+                          if (k === 'key' || k === 'children' || v === undefined || v === null) continue;
+                          if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+                          else if (k === 'value') el.value = String(v);
+                          else if (k === 'checked') el.checked = !!v;
+                          else if (k === 'disabled') { if (v) el.setAttribute('disabled', ''); }
+                          else if (k.startsWith('on') && typeof v === 'function') {
+                        const evName = k.slice(2).toLowerCase();
+                        el.addEventListener(evName, v);
+                        if (evName === 'change' && vn.tag === 'input' && (vn.props.type || 'text') !== 'checkbox') el.addEventListener('input', v);
+                      }
+                          else el.setAttribute(k, String(v));
+                        }
+                        for (const ch of vn.children || []) el.appendChild(toDom(ch));
+                        if (vn.tag === 'select' && vn.props && vn.props.value !== undefined) el.value = String(vn.props.value);
+                        return el;
+                      };
+                      const uiMock = {
+                        Section: ({ title, children }) => sHost.h('section', { style: { marginBottom: '16px' } }, sHost.h('h3', { style: { fontSize: '13px', fontWeight: 600, margin: '0 0 8px', paddingBottom: '6px', borderBottom: '1px solid rgba(23,19,10,0.08)' } }, title), ...(Array.isArray(children) ? children : [children])),
+                        Row: ({ title, description, control }) => sHost.h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '16px', padding: '7px 0', borderBottom: '1px solid rgba(23,19,10,0.045)' } }, sHost.h('div', { style: { minWidth: 0 } }, sHost.h('div', { style: { fontSize: '12.5px', fontWeight: 500 } }, title), sHost.h('div', { style: { fontSize: '11px', color: '#686058', marginTop: '2px' } }, description)), sHost.h('div', { style: { flexShrink: 0 } }, control)),
+                        Switch: ({ checked, onCheckedChange }) => sHost.h('input', { type: 'checkbox', checked, onChange: (e) => onCheckedChange(!!e.target.checked) }),
+                      };
+                      sRender = () => { sIdx = 0; sFx = []; panel.replaceChildren(toDom(sComp({ ui: uiMock }))); for (const ef of sFx) ef(); };
+                      sRender();
+                      await wait(60);
+                      Array.from(panel.querySelectorAll('button')).find((b) => b.textContent.trim() === '添加').click();
+                      await wait(50);
+                      Array.from(panel.querySelectorAll('button')).find((b) => b.textContent.trim() === '测试').click();
+                      await wait(50);
+                    }""",
+                    [t3x_web_js],
+                )
+                set_p.wait_for_timeout(120)
+                sbb = set_p.evaluate("() => { const r = document.body.getBoundingClientRect(); return { width: Math.ceil(r.width), height: Math.ceil(r.height) }; }")
+                set_p.set_viewport_size({"width": max(620, sbb["width"] + 4), "height": max(460, sbb["height"] + 4)})
+                set_p.wait_for_timeout(60)
+                set_p.screenshot(path=str(SHOT_DIR / "settings-showcase.png"), full_page=True)
+                set_ctx.close()
         finally:
             browser.close()
     print("ALL_100_UI_E2E_OK" + ("_WITH_SCREENSHOTS" if save_shots else ""))

@@ -201,7 +201,9 @@ function jadeIsUnlimitedItem(it) {
 
 function jadeIsBalanceItem(it) {
   if (jadeIsUnlimitedItem(it)) return true
-  const m = /^余额\s+([^·]+?)(?:\s*·\s*今日-.+)?$/.exec(String(it?.label || "").trim())
+  const lbl = String(it?.label || "").trim()
+  if (/^已花\s+/.test(lbl) && !Number.isFinite(it?.reset)) return true
+  const m = /^余额\s+([^·]+?)(?:\s*·\s*今日-.+)?$/.exec(lbl)
   return !!(m && (it.value === 0 || it.value === 100) && !Number.isFinite(it.reset))
 }
 
@@ -549,6 +551,7 @@ function jadeCreateTrendsModule(ctx) {
     body, agUid,
     visibleRows, stale, isPoolRow, balanceAmount, peak, countdown, pct, lineColor, bjDate, flip, details, readSamples,
   } = ctx
+  const rowDisp = r => (r && r.key === "balances") ? tr("余额", "Balances") : String((r && r.name) || "")
   function fmtUsd(v) {
     const n = Number(v || 0)
     if (!Number.isFinite(n) || n <= 0) return "$0.00"
@@ -639,10 +642,10 @@ function jadeCreateTrendsModule(ctx) {
     if(s.includes("daily")||w?.label==="每日")return "daily"
     return s
   }
-  function fmtHoursCompact(h){
+  const fmtHoursCompact = h => {
     if(!Number.isFinite(h)||h<=0)return ""
-    if(h<1)return Math.max(1,Math.round(h*60))+"分"
-    if(h>=48)return (h/24).toFixed(1)+"天"
+    if(h<1)return Math.max(1,Math.round(h*60))+tr("分","m")
+    if(h>=48)return (h/24).toFixed(1)+tr("天","d")
     return h.toFixed(1)+"h"
   }
   function fmtSimpleNum(v){
@@ -759,7 +762,7 @@ function jadeCreateTrendsModule(ctx) {
     if(!allFresh.length)return {tone:"",title:tr("暂无新鲜数据","No fresh data"),text:tr("数据缺失、过期或正在刷新，请稍后再查看调度建议。","Data is missing, stale, or refreshing. Check back shortly.")}
     if(!pctFresh.length){
       const first=allFresh.sort((a,b)=>a.value-b.value)[0]
-      return {tone:"",targetKey:first.key,title:tr("积分池可用","Credits available"),text:first.name+(first.plan?" "+stripOfficial(trPlan(first.plan)):"")+tr(" 当前可用余额 "," balance ")+balanceAmount(first.items[0])+"。"}
+      return {tone:"",targetKey:first.key,title:tr("积分池可用","Credits available"),text:rowDisp(first)+(first.plan?" "+stripOfficial(trPlan(first.plan)):"")+tr(" 当前可用余额 "," balance ")+balanceAmount(first.items[0])+"。"}
     }
     // Dual-pool awareness for Antigravity (primary Gemini vs auxiliary Claude / GPT)
     let dualPoolHint=""
@@ -1008,7 +1011,7 @@ function jadeCreateTrendsModule(ctx) {
       })
     }
     for(const r of vRows){
-      if(isPoolRow(r))continue
+      if(isPoolRow(r) || r.key === "balances" || (Array.isArray(r.items) && r.items.length > 0 && r.items.every(jadeIsBalanceItem)))continue
       const keys=(r.key==="dsh"||r.key==="dsh-go"||r.key==="dsh:opencode")?["dsh","dsh:opencode","dsh-go"]:[r.key]
       const points=[]
       for(const [t,vals] of samples){
@@ -1018,15 +1021,15 @@ function jadeCreateTrendsModule(ctx) {
       const div=node(body,"div","series")
       const title=node(div,"div","series-head")
       const name=node(title,"strong","")
-      jadeIcon(name,r.key,r.name,r.driver,13)
-      const trendTitle = r.key === "dsh" ? "DSH · OpenCode Go" : r.name
+      jadeIcon(name,r.key,rowDisp(r),r.driver,13)
+      const trendTitle = r.key === "dsh" ? "DSH · OpenCode Go" : rowDisp(r)
       node(name,"span","",trendTitle)
       const readBadge = node(title,"small","","")
       if(points.length<2){
         node(div,"div","note",points.length?tr("等待更多采样","Waiting for samples"):tr("暂无采样","No samples yet"))
         continue
       }
-      const svg=svgEl("svg",{class:"plot",viewBox:"0 0 240 40",preserveAspectRatio:"none",role:"img","aria-label":r.name+" "+modeTag+" "+tr("趋势","trend")})
+      const svg=svgEl("svg",{class:"plot",viewBox:"0 0 240 40",preserveAspectRatio:"none",role:"img","aria-label":rowDisp(r)+" "+modeTag+" "+tr("趋势","trend")})
       div.append(svg)
       const color=lineColor(r)
       for(const y of [4,20,36]){
@@ -1142,13 +1145,50 @@ function jadeCreateTrendsModule(ctx) {
 
 function jadeMount(host, refresh, usage, opts={}) {
   const doc = host.ownerDocument, win = doc.defaultView
-  const isEnDefault = (() => {
+  const langKey = "t3.jadeQuota.lang.v1"
+  const normalizeLangPref = v => (v === "en" || v === "zh") ? v : "auto"
+  const detectHostIsEn = () => {
+    if (typeof opts.t === "function") {
+      try { return opts.t("中", "E") === "E" } catch {}
+    }
     try {
       const lang = String(doc.documentElement.lang || (win.navigator && win.navigator.language) || "zh").toLowerCase()
       return lang.startsWith("en")
     } catch { return false }
-  })()
-  const tr = (zh, en) => (typeof opts.t === "function" ? opts.t(zh, en) : (isEnDefault ? en : zh))
+  }
+  const persist = opts.persist !== false
+  const store = {
+    get(k) {
+      if (!persist) return null
+      try { return win.localStorage.getItem(k) } catch { return null }
+    },
+    set(k, v) {
+      if (!persist) return
+      try { win.localStorage.setItem(k, v) } catch {}
+    },
+  }
+  let langPref = normalizeLangPref(store.get(langKey))
+  const isEnNow = () => langPref === "en" ? true : (langPref === "zh" ? false : detectHostIsEn())
+  const tr = (zh, en) => (isEnNow() ? en : zh)
+  const trFullLabel = w => {
+    const raw = String((w && w.fullLabel) || (w && w.label) || "")
+    if (!isEnNow()) return raw
+    if (raw === "Antigravity · Claude / GPT 5 小时额度") return "Antigravity · Claude / GPT 5h quota"
+    if (raw === "Antigravity · Claude / GPT 每周额度") return "Antigravity · Claude / GPT weekly quota"
+    if (raw === "Antigravity · Gemini 5 小时额度") return "Antigravity · Gemini 5h quota"
+    if (raw === "Antigravity · Gemini 每周额度") return "Antigravity · Gemini weekly quota"
+    if (raw === "5 小时额度") return "5h quota"
+    if (raw === "每日额度") return "Daily quota"
+    if (raw === "每周额度") return "Weekly quota"
+    if (raw === "每月额度") return "Monthly quota"
+    if (raw === "总体额度") return "Overall quota"
+    if (raw === "Cursor 模型额度") return "Cursor models quota"
+    if (raw === "第三方模型额度") return "3rd-party models quota"
+    if (raw === "Claude 月度额外额度") return "Claude monthly extra quota"
+    const cm = /^Claude\s+(.+?)\s+每周额度$/.exec(raw)
+    if (cm) return "Claude " + cm[1] + " weekly quota"
+    return raw
+  }
   const trTag = tag => tag === "订阅" ? tr("订阅", "Sub") : tag === "中转" ? tr("中转", "Relay") : tag === "官方" ? tr("官方", "Official") : tag
   const trPlan = p => {
     const s = String(p || "").trim()
@@ -1184,17 +1224,6 @@ function jadeMount(host, refresh, usage, opts={}) {
   }
   const root = host.shadowRoot || host.attachShadow({mode:"open"})
   root.replaceChildren()
-  const persist = opts.persist !== false
-  const store = {
-    get(k) {
-      if (!persist) return null
-      try { return win.localStorage.getItem(k) } catch { return null }
-    },
-    set(k, v) {
-      if (!persist) return
-      try { win.localStorage.setItem(k, v) } catch {}
-    },
-  }
   const agUid = "jadeAg" + (jadeMount._seq = (jadeMount._seq || 0) + 1)
   const { node, svgEl, svgPaths, jadeIcon, nextId } = jadeCreateIconHelpers(doc, agUid)
   node(root, "style", "", JADE_PANEL_CSS)
@@ -1209,7 +1238,7 @@ function jadeMount(host, refresh, usage, opts={}) {
   backIcon.setAttribute("hidden", "")
   const healthDot = node(barToggle, "span", "health-dot")
   healthDot.hidden = true
-  node(barToggle, "span", "bar-title", tr("额度", "Quota"))
+  const barTitle = node(barToggle, "span", "bar-title", tr("额度", "Quota"))
   const headActions = node(barHead, "div", "head-actions")
   const menuId = agUid + "_menu"
   const menuBtn = node(headActions, "button", "icon-act menu-btn")
@@ -1407,16 +1436,30 @@ function jadeMount(host, refresh, usage, opts={}) {
     if (Array.isArray(r.channels) && r.channels.length) {
       const chDesc = r.channels.map(ch => {
         const balItem = ch.items.find(it => jadeIsBalanceItem(it))
-        if (balItem && ch.items.length === 1) return ch.name + " " + balItem.label
+        if (balItem && ch.items.length === 1) return ch.name + " " + trBalLabel(balItem.label)
         const top = Math.max(...ch.items.map(it => it.value))
         return ch.name + " " + pct(display(top))
       }).join(" · ")
       return rowLabel(r) + (cleanPl ? " · " + cleanPl : "") + " · " + chDesc + note
     }
-    return rowLabel(r)+(cleanPl?" · "+cleanPl:"")+(w?" · "+w.fullLabel+" · "+tr("已用 ","Used ")+pct(w.value)+" · "+tr("剩余 ","Left ")+pct(100-w.value)+" · "+countdown(w.reset):tr(" · 暂不可用"," · Unavailable"))+note
+    return rowLabel(r)+(cleanPl?" · "+cleanPl:"")+(w?" · "+trFullLabel(w)+" · "+tr("已用 ","Used ")+pct(w.value)+" · "+tr("剩余 ","Left ")+pct(100-w.value)+" · "+countdown(w.reset):tr(" · 暂不可用"," · Unavailable"))+note
   }
   const rowLabel = r => r && r.key === "balances" ? tr("余额", "Balances") : String((r && r.name) || "")
+  const trBalLabel = lbl => {
+    const s = String(lbl || "").trim()
+    if (!isEnNow()) return s
+    if (/^不限额$/i.test(s)) return "Unlimited"
+    return s
+      .replace(/^余额\s+/, "Balance ")
+      .replace(/^额度\s+/, "Quota ")
+      .replace(/^已花\s+/, "Spent ")
+      .replace(/今日-/g, "Today -")
+  }
   const isUnlimited = w => /^(不限额|unlimited)$/i.test(String(w?.label || "").trim())
+  const spentAmount = w => {
+    const m = /^已花\s+(.+)$/.exec(String(w?.label || "").trim())
+    return m && !Number.isFinite(w.reset) ? m[1].trim() : null
+  }
   const balanceAmount = w => {
     const m = /^余额\s+([^·]+?)(?:\s*·\s*今日-.+)?$/.exec(String(w?.label || "").trim())
     return m && (w.value === 0 || w.value === 100) && !Number.isFinite(w.reset) ? m[1].trim() : null
@@ -1463,7 +1506,7 @@ function jadeMount(host, refresh, usage, opts={}) {
     const m = /^额度\s+(.+)$/.exec(String(w?.label || ""))
     return m ? m[1] : null
   }
-  const isPoolRow = r => r.items.length === 1 && (!!balanceAmount(r.items[0]) || isUnlimited(r.items[0]))
+  const isPoolRow = r => r.items.length === 1 && (!!balanceAmount(r.items[0]) || !!spentAmount(r.items[0]) || isUnlimited(r.items[0]))
   let rows = []
   let selected = -1
   const reduced = win.matchMedia("(prefers-reduced-motion: reduce)")
@@ -1584,6 +1627,11 @@ function jadeMount(host, refresh, usage, opts={}) {
 
   function syncHead() {
     const inAnalysis = open && extra === "分析"
+    barTitle.textContent = tr("额度", "Quota")
+    bar.setAttribute("aria-label", tr("额度摘要", "Quota summary"))
+    morePop.setAttribute("aria-label", tr("额度操作与显示项", "Quota actions and visibility"))
+    menuBtn.title = tr("更多", "More")
+    menuBtn.setAttribute("aria-label", tr("更多", "More"))
     backIcon.toggleAttribute("hidden", !inAnalysis)
     chevBtn.setAttribute("aria-expanded", String(open))
     chevBtn.setAttribute("aria-label", open ? tr("收起额度", "Collapse quota") : tr("展开额度", "Expand quota"))
@@ -1682,6 +1730,15 @@ function jadeMount(host, refresh, usage, opts={}) {
         renderMenu()
       }
     )
+    addAction(
+      ["M5 8l6 6", "M4 14l6-6 2-3", "M2 5h12", "M7 2h1", "M22 22l-5-10-5 10", "M14 18h6"],
+      tr("语言", "Language"),
+      langPref === "auto" ? tr("切 EN", "→ ZH") : tr("跟随 T3", "→ Auto"),
+      () => {
+        cycleLangPref()
+        renderMenu()
+      }
+    )
 
     const appendMenuFoot = () => {
       if (!Number.isFinite(lastTs)) return
@@ -1737,7 +1794,7 @@ function jadeMount(host, refresh, usage, opts={}) {
           const subInp = node(subLbl, "input", "")
           subInp.type = "checkbox"
           subInp.checked = ch.auxiliary ? (rowChecked && showAux && !hiddenChannels.includes(ck)) : (rowChecked && !isChHidden(r, ch))
-          subInp.setAttribute("aria-label", r.name + " " + ch.name)
+          subInp.setAttribute("aria-label", baseDisp + " " + ch.name)
           jadeIcon(subLbl, ch.brand || ch.id, ch.name, ch.brand || ch.id, 11)
           node(subLbl, "span", "pop-chk-lbl", ch.name)
           if (ch.auxiliary) node(subLbl, "span", "pop-chk-tag", tr("附带", "Extra"))
@@ -1828,6 +1885,15 @@ function jadeMount(host, refresh, usage, opts={}) {
     store.set(summaryStyleKey, summaryStyle)
     emitPrefs({ summaryStyle })
     renderBar()
+  }
+
+  function cycleLangPref() {
+    langPref = langPref === "auto" ? (isEnNow() ? "zh" : "en") : "auto"
+    store.set(langKey, langPref)
+    emitPrefs({ langPref })
+    syncHead()
+    renderBar()
+    if (open) details()
   }
 
   function syncOpen() {
@@ -1999,6 +2065,18 @@ function jadeMount(host, refresh, usage, opts={}) {
           row.title = [rowLabel(r) + (chName !== r.name ? " · " + chName : ""), tr("不限额", "Unlimited")].join(" · ")
           return true
         }
+        const sp = spentAmount(w)
+        if (sp) {
+          const row = node(container, "div", "bal-row")
+          jadeIcon(row, iconKey, chName, iconDriver, 12)
+          const sn = node(row, "span", "sub-name", chName)
+          sn.title = chName
+          const balRight = node(row, "span", "bal-right")
+          node(balRight, "span", "bal-unit", tr("已花 ", "Spent "))
+          node(balRight, "span", "bal-val", sp)
+          row.title = [rowLabel(r) + (chName !== r.name ? " · " + chName : ""), tr("已花 " + sp, "Spent " + sp)].join(" · ")
+          return true
+        }
         const bal = balanceAmount(w)
         if (!bal) return false
         const burn = balanceBurn(w)
@@ -2029,7 +2107,7 @@ function jadeMount(host, refresh, usage, opts={}) {
         return true
       }
       function renderWindowLine(container, w, barBrandKey, barDriver, barName, relayStatHint, isAux=false, relaySlugHint=null) {
-        if (balanceAmount(w) || isUnlimited(w)) {
+        if (balanceAmount(w) || spentAmount(w) || isUnlimited(w)) {
           renderBalanceRow(container, w, barBrandKey, barDriver, barName, "", relayStatHint, relaySlugHint)
           return
         }
@@ -2037,7 +2115,7 @@ function jadeMount(host, refresh, usage, opts={}) {
         const cap = cappedRatio(w)
         const dispLabel = cap ? tr("额度", "Quota") : trPeriod(w.label)
         const lbl = node(line, "span", "label", dispLabel)
-        lbl.title = cap ? tr("配额已用比例", "Quota usage ratio") : w.fullLabel
+        lbl.title = cap ? tr("配额已用比例", "Quota usage ratio") : trFullLabel(w)
         const cls = isAux ? "" : levelClass(w.value)
         const track = node(line, "div", "track")
         const shown=display(w.value)
@@ -2081,19 +2159,19 @@ function jadeMount(host, refresh, usage, opts={}) {
           }
         }
         if (Number.isFinite(w.reset)) {
-          const full = new Date(w.reset).toLocaleString("zh-CN", {timeZone:"Asia/Shanghai"}) + tr(" 北京时间重置", " UTC+8 reset")
+          const full = new Date(w.reset).toLocaleString(isEnNow() ? "en-US" : "zh-CN", {timeZone:"Asia/Shanghai"}) + tr(" 北京时间重置", " UTC+8 reset")
           stamp.title = isPastDue
             ? full + " · " + countdown(w.reset) + tr("（点击刷新本地源；原生源可在 ⋯ → 打开用量页 同步）", " (click to refresh local feed; sync native limits via ⋯ → Usage page)")
             : full + " · " + countdown(w.reset)
-          line.title = w.fullLabel + tr(" · 已用 ", " · Used ") + pct(w.value) + " · " + full + " · " + countdown(w.reset)
+          line.title = trFullLabel(w) + tr(" · 已用 ", " · Used ") + pct(w.value) + " · " + full + " · " + countdown(w.reset)
         } else if (isUnusedPool) {
-          stamp.title = w.fullLabel + tr(" · 已用 0% · 尚未触发周期计时（100% 可用）", " · 0% used · cycle timer inactive (100% left)")
+          stamp.title = trFullLabel(w) + tr(" · 已用 0% · 尚未触发周期计时（100% 可用）", " · 0% used · cycle timer inactive (100% left)")
           line.title = stamp.title
         } else if (cap) {
           stamp.title = tr("剩余 / 总额：", "Left / Total: ") + cap
           line.title = tr("已用 ", "Used ") + pct(w.value) + tr(" · 剩余/总额 ", " · Left/Total ") + cap
         } else {
-          line.title = w.fullLabel + tr(" · 已用 ", " · Used ") + pct(w.value)
+          line.title = trFullLabel(w) + tr(" · 已用 ", " · Used ") + pct(w.value)
         }
       }
 
@@ -2149,7 +2227,7 @@ function jadeMount(host, refresh, usage, opts={}) {
               ? matchRelaySlug({ key: ch.id, plan: ch.name, name: ch.name })
               : null
             const chStat = chSlug ? extraData?.history?.relayStats?.[chSlug] : null
-            if (chVisible.length === 1 && (balanceAmount(chVisible[0]) || isUnlimited(chVisible[0]))) {
+            if (chVisible.length === 1 && (balanceAmount(chVisible[0]) || spentAmount(chVisible[0]) || isUnlimited(chVisible[0]))) {
               renderBalanceRow(subTree, chVisible[0], ch.brand || ch.id, ch.brand || ch.id, ch.name, ch.tag, chStat, chSlug)
               continue
             }
@@ -2203,18 +2281,19 @@ function jadeMount(host, refresh, usage, opts={}) {
         item.type = "button"
         item.dataset.index = String(index)
         const singleUnlim = r.items.length === 1 && isUnlimited(r.items[0])
-        const singleBalRaw = isPoolRow(r) && !singleUnlim ? balanceAmount(r.items[0]) : null
+        const singleSpentRaw = r.items.length === 1 ? spentAmount(r.items[0]) : null
+        const singleBalRaw = isPoolRow(r) && !singleUnlim && !singleSpentRaw ? balanceAmount(r.items[0]) : null
         const allBalanceChannels = Array.isArray(r.channels) && r.channels.length > 0 && r.items.length > 0 && r.items.every(jadeIsBalanceItem)
         const singleChBalRaw = (allBalanceChannels && r.channels.length === 1 && r.channels[0].items.length === 1 && !isUnlimited(r.channels[0].items[0]))
-          ? balanceAmount(r.channels[0].items[0])
+          ? (balanceAmount(r.channels[0].items[0]) || spentAmount(r.channels[0].items[0]))
           : null
         const isUnlimTile = singleUnlim || (allBalanceChannels && r.channels.length === 1 && r.channels[0].items.length === 1 && isUnlimited(r.channels[0].items[0]))
-        const effBalRaw = singleBalRaw || singleChBalRaw
+        const effBalRaw = singleBalRaw || singleSpentRaw || singleChBalRaw
         const poolVal = isUnlimTile
           ? tr("不限额", "Unlim")
           : (effBalRaw ? compactBalanceText(effBalRaw) : (allBalanceChannels ? tr(r.channels.length + " 源", r.channels.length + " src") : null))
         let poolSev = "ok"
-        if (!isUnlimTile && effBalRaw) {
+        if (!isUnlimTile && !singleSpentRaw && effBalRaw) {
           const rSlug = matchRelaySlug(r)
           const cSlug = allBalanceChannels && r.channels[0] ? matchRelaySlug({ key: r.channels[0].id, plan: r.channels[0].name, name: r.channels[0].name }) : null
           poolSev = balanceSeverity(effBalRaw, rSlug || cSlug, r.value)
@@ -2271,7 +2350,7 @@ function jadeMount(host, refresh, usage, opts={}) {
         const fill=node(mini,"span","mini-fill"+(level>0?" nonzero":""))
         fill.style.setProperty("--level",String(level))
         fill.style.setProperty("--tone",tone)
-        item.title = poolVal ? (baseDisp + (cleanPl ? " · " + cleanPl : "") + (isUnlimTile ? tr(" · 不限额", " · Unlimited") : (allBalanceChannels && r.channels.length > 1 ? " · " + poolVal : tr(" · 余额 ", " · Bal ") + (effBalRaw || poolVal) + (poolEmpty ? tr("（已用尽）", " (Empty)") : "")))) : accessible(r)
+        item.title = poolVal ? (baseDisp + (cleanPl ? " · " + cleanPl : "") + (isUnlimTile ? tr(" · 不限额", " · Unlimited") : (singleSpentRaw ? tr(" · 已花 ", " · Spent ") + singleSpentRaw : (allBalanceChannels && r.channels.length > 1 ? " · " + poolVal : tr(" · 余额 ", " · Bal ") + (effBalRaw || poolVal) + (poolEmpty ? tr("（已用尽）", " (Empty)") : ""))))) : accessible(r)
         item.setAttribute("aria-label",item.title)
         item.onclick = () => {
           if (open && selected === index) {
@@ -2295,8 +2374,21 @@ function jadeMount(host, refresh, usage, opts={}) {
     syncOpen()
   }
 
-  const mode = new win.MutationObserver(syncTheme)
-  mode.observe(doc.documentElement, {attributes:true, attributeFilter:["class"]})
+  let lastHostLang = String(doc.documentElement.lang || "")
+  const mode = new win.MutationObserver(() => {
+    syncTheme()
+    const nextLang = String(doc.documentElement.lang || "")
+    if (nextLang !== lastHostLang) {
+      lastHostLang = nextLang
+      if (langPref === "auto") {
+        syncHead()
+        renderBar()
+        if (open) details()
+        if (isMenuOpen()) renderMenu()
+      }
+    }
+  })
+  mode.observe(doc.documentElement, {attributes:true, attributeFilter:["class", "lang"]})
   const timer = win.setInterval(() => {
     syncHead()
     if (open) details()
@@ -2326,6 +2418,10 @@ function jadeMount(host, refresh, usage, opts={}) {
           if (extraData && (extraData.summaryStyle === "ring" || extraData.summaryStyle === "bar")) {
             summaryStyle = extraData.summaryStyle
             store.set(summaryStyleKey, summaryStyle)
+          }
+          if (extraData && (extraData.langPref === "auto" || extraData.langPref === "zh" || extraData.langPref === "en")) {
+            langPref = extraData.langPref
+            store.set(langKey, langPref)
           }
           if (extraData && Array.isArray(extraData.hidden)) {
             hidden = extraData.hidden.map(x => jadeDisplayName("", x))

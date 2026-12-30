@@ -205,6 +205,9 @@ def _load_user_relays() -> list[dict]:
         if not isinstance(item, dict):
             continue
         rid = str(item.get("id") or item.get("slug") or item.get("label") or "").strip()
+        proto_hint = str(item.get("protocol") or "").strip().lower()
+        if proto_hint == "budget":
+            continue
         base_url = str(item.get("baseURL") or item.get("baseUrl") or item.get("url") or "").strip()
         env_name = str(item.get("apiKeyEnv") or "").strip()
         secret_ref = str(item.get("secretRef") or "").strip()

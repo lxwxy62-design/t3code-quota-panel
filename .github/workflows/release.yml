@@ -25,6 +25,7 @@ jobs:
           python -B -X utf8 scripts/build_bundle.py --check
           python -m py_compile src/collector/*.py update.py install.py after_exit.py all_quota_source.py quota_cli.py scripts/build_bundle.py scripts/build_release.py test_service.py
           for f in src/ui/*.js; do node --check "$f"; done
+          for f in src/t3x/web/*.js src/t3x/server/*.mjs; do node --check "$f"; done
           node --check quota.js
           node --check t3x-web.js
           node --check t3x-server.mjs
@@ -32,7 +33,7 @@ jobs:
           bash -n scripts/setup-quota-source.sh
           shellcheck scripts/setup-quota-source.sh
           node -e "const fs=require('fs');const m=JSON.parse(fs.readFileSync('plugin.json','utf8'));if(!Array.isArray(m.permissions)||!m.permissions.includes('agent')||!m.permissions.includes('server'))throw new Error('missing agent/server permission');if(!m.entries||m.entries.server!=='t3x-server.mjs')throw new Error('missing server entry');if((m.description||'').length>300||((m.locales&&m.locales.en&&m.locales.en.description)||'').length>300)throw new Error('description exceeds 300 chars');new Function('host',\"'use strict';\n\"+fs.readFileSync('quota.js','utf8')+'\n;\n'+fs.readFileSync('t3x-web.js','utf8'));"
-          python -c "import pathlib,re;pat=re.compile(r'\u53cd\u4ee3|reverse[\s-]*proxy|\bproxied\b',re.I);hits=[];[hits.append(f'{p}:{i+1}') for p in sorted(pathlib.Path('.').rglob('*')) if p.is_file() and not any(x in p.parts for x in ('.git','__pycache__','dist','screenshots')) and p.suffix in ('.py','.js','.mjs','.md','.json','.yml','.ps1','.sh','.yaml','.css') for i,l in enumerate(p.read_text('utf-8',errors='ignore').splitlines()) if pat.search(l)];assert not hits, f'Restricted wording found: {hits}'"
+          python -c "import pathlib,re;pat=re.compile(r'\u53cd\u4ee3|reverse[\s-]*proxy|\bproxied\b',re.I);hits=[];[hits.append(f'{p}:{i+1}') for p in sorted(pathlib.Path('.').rglob('*')) if p.is_file() and not any(x in p.parts for x in ('.git','__pycache__','dist','screenshots')) and p.suffix in ('.py','.js','.mjs','.md','.json','.yml','.ps1','.sh','.yaml','.css') for i,l in enumerate(p.read_text('utf-8',errors='ignore').splitlines()) if pat.search(l)];assert not hits, f'Restricted wording found: {hits}';ui_ban=('bal-meta','buildAvgText','约可用','Avg -');uh=[f'{p}:{b}' for p in (pathlib.Path('src/ui').glob('*')) if p.is_file() for b in ui_ban if b in p.read_text('utf-8')];assert not uh, f'Regression wording found in src/ui: {uh}'"
       - name: Python unit tests
         run: python -B -X utf8 -m unittest -v test_service.py
       - name: Node server bridge tests

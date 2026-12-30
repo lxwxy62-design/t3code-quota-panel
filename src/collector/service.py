@@ -21,6 +21,7 @@ from .protocols import (
     _parse_custom_balance,
     _parse_newapi_user_balance,
     _parse_openrouter_key_balance,
+    _parse_qwen_balance,
     _parse_relay_balance,
     _parse_relay_entry,
 )
@@ -113,6 +114,8 @@ def _fetch_relay_one(opener, r: dict) -> dict | None:
     carrier = str(r.get("carrier") or "dsh").strip().lower() or "dsh"
     tag = _normalize_relay_tag("", str(r.get("tag") or ""))
     proto = r.get("protocol") or _infer_relay_protocol(root_url)
+    if proto == "budget":
+        return None
     extra_hdrs = _sanitize_custom_headers(r.get("headers"))
     if proto == "newapi-user":
         uid = str(r.get("userId") or "").strip()
@@ -168,12 +171,22 @@ def _fetch_relay_one(opener, r: dict) -> dict | None:
         "moonshot": [("/v1/users/me/balance", lambda p: _parse_moonshot_balance(slug, label, p))],
         "kimi": [("/v1/users/me/balance", lambda p: _parse_moonshot_balance(slug, label, p))],
         "glm": [
+            ("/api/monitor/usage/quota/limit", lambda p: _parse_glm_balance(slug, label, p)),
             ("/api/paas/v4/account/balance", lambda p: _parse_glm_balance(slug, label, p)),
             ("/v1/credits", lambda p: _parse_credits_balance(slug, label, p, "¥")),
         ],
         "zhipu": [
+            ("/api/monitor/usage/quota/limit", lambda p: _parse_glm_balance(slug, label, p)),
             ("/api/paas/v4/account/balance", lambda p: _parse_glm_balance(slug, label, p)),
             ("/v1/credits", lambda p: _parse_credits_balance(slug, label, p, "¥")),
+        ],
+        "qwen": [
+            ("/v1/credits", lambda p: _parse_qwen_balance(slug, label, p)),
+            ("/api/v1/credits", lambda p: _parse_qwen_balance(slug, label, p)),
+        ],
+        "dashscope": [
+            ("/v1/credits", lambda p: _parse_qwen_balance(slug, label, p)),
+            ("/api/v1/credits", lambda p: _parse_qwen_balance(slug, label, p)),
         ],
         "minimax": [
             ("/v1/api/openplatform/coding_plan/remains", lambda p: _parse_minimax_balance(slug, label, p)),

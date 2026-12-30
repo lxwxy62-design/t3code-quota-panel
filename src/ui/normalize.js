@@ -184,7 +184,9 @@ function jadeIsUnlimitedItem(it) {
 
 function jadeIsBalanceItem(it) {
   if (jadeIsUnlimitedItem(it)) return true
-  const m = /^余额\s+([^·]+?)(?:\s*·\s*今日-.+)?$/.exec(String(it?.label || "").trim())
+  const lbl = String(it?.label || "").trim()
+  if (/^已花\s+/.test(lbl) && !Number.isFinite(it?.reset)) return true
+  const m = /^余额\s+([^·]+?)(?:\s*·\s*今日-.+)?$/.exec(lbl)
   return !!(m && (it.value === 0 || it.value === 100) && !Number.isFinite(it.reset))
 }
 

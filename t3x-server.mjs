@@ -1,34 +1,13 @@
-// Read-only + safe relay management T3X background bridge for T3 Quota Panel v1.2.0 (apiVersion 11, entries.server).
-// Exposes 7-day samples, relay balance history, read-only health summary, relay config CRUD/testing (secrets stored only in 0600 secrets.json), local config scan, and throttled loopback refresh.
-// Never prints, logs, or returns route tokens, plaintext API keys, or secret values. Cross-platform (Windows/macOS/Linux).
+// Read-only + safe relay management T3X background bridge for T3 Quota Panel v1.3.0 (apiVersion 11, entries.server).
+// Generated deterministically by scripts/build_bundle.py from src/t3x/server/{secrets,probes,scanner,self_heal,index}.mjs.
+import { spawnSync } from "node:child_process";
 import fsp from "node:fs/promises";
-import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-
-const PORT = 48673;
-const MAX_POINTS = 140;
-const RECENT_WINDOW_SEC = 7200; // 2 hours for slope / exhaustion forecast
-const BJ_OFFSET_MS = 8 * 3600 * 1000;
-const ROUTE_RE = /^[A-Za-z0-9_-]{8,128}$/;
-const PROVIDER_MAP = {
-  codex: "codex",
-  antigravity: "antigravity",
-  "dsh-go": "dsh:opencode",
-  claudeAgent: "claude",
-  claude: "claude",
-  opencode: "opencode",
-  grok: "grok",
-  cursor: "cursor",
-  muse: "muse",
-  pi: "pi",
-  kiro: "kiro",
-  githubCopilot: "githubCopilot",
-  fx: "fx",
-  balances: "balances",
-};
-
-const FORBIDDEN_HEADERS = new Set([
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import http from "node:http";
+export const FORBIDDEN_HEADERS = new Set([
   "host",
   "authorization",
   "cookie",
@@ -38,59 +17,8 @@ const FORBIDDEN_HEADERS = new Set([
   "connection",
 ]);
 
-const KNOWN_PROTOCOLS = new Set([
-  "auto",
-  "oneapi",
-  "newapi",
-  "newapi-user",
-  "workbuddy",
-  "openrouter",
-  "deepseek",
-  "siliconflow",
-  "moonshot",
-  "kimi",
-  "glm",
-  "zhipu",
-  "minimax",
-  "openai_billing",
-  "credits",
-  "custom",
-]);
-
-let lastGoodSamples = null;
-let lastGoodRelays = null;
-let lastGoodStatus = null;
-
-function quotaDir() {
+export function quotaDir() {
   return path.join(os.homedir(), ".t3", "dsh-go-quota");
-}
-
-function round2(n) {
-  return Math.round(n * 100) / 100;
-}
-
-function bjDayKey(tsMs) {
-  return new Date(tsMs + BJ_OFFSET_MS).toISOString().slice(0, 10);
-}
-
-async function readJsonSafe(filePath, fallback, lastGoodKey) {
-  try {
-    const raw = await fsp.readFile(filePath, "utf8");
-    const parsed = JSON.parse(raw.replace(/^\uFEFF/, ""));
-    if (lastGoodKey === "samples" && Array.isArray(parsed)) lastGoodSamples = parsed;
-    else if (lastGoodKey === "relays" && parsed && typeof parsed === "object" && !Array.isArray(parsed)) lastGoodRelays = parsed;
-    else if (lastGoodKey === "status" && parsed && typeof parsed === "object" && !Array.isArray(parsed)) lastGoodStatus = parsed;
-    return parsed;
-  } catch {
-    if (lastGoodKey === "samples" && lastGoodSamples !== null) return lastGoodSamples;
-    if (lastGoodKey === "relays" && lastGoodRelays !== null) return lastGoodRelays;
-    if (lastGoodKey === "status" && lastGoodStatus !== null) return lastGoodStatus;
-    return fallback;
-  }
-}
-
-export function isValidRouteToken(token) {
-  return ROUTE_RE.test(String(token || ""));
 }
 
 export function isSafeRelayUrl(rawUrl) {
@@ -134,32 +62,13 @@ export function slugifyRelayId(raw) {
     .slice(0, 48) || "relay";
 }
 
-function hostSummary(rawUrl) {
+export function hostSummary(rawUrl) {
   try {
     const parsed = new URL(String(rawUrl || "").trim());
     return parsed.host || "";
   } catch {
     return "";
   }
-}
-
-function inferProtocol(baseUrl, hint) {
-  const h = String(hint || "").trim().toLowerCase();
-  if (KNOWN_PROTOCOLS.has(h)) {
-    if (h === "moonshot") return "kimi";
-    if (h === "zhipu") return "glm";
-    return h;
-  }
-  try {
-    const host = new URL(String(baseUrl || "").trim()).hostname.toLowerCase();
-    if (host.includes("openrouter.ai")) return "openrouter";
-    if (host.includes("api.deepseek.com")) return "deepseek";
-    if (host.includes("siliconflow.")) return "siliconflow";
-    if (host.includes("moonshot.")) return "kimi";
-    if (host.includes("bigmodel.cn")) return "glm";
-    if (host.includes("api.minimax.") || host.includes("minimaxi.")) return "minimax";
-  } catch {}
-  return "auto";
 }
 
 export async function atomicWritePrivateJson(filePath, obj) {
@@ -177,13 +86,80 @@ export async function atomicWritePrivateJson(filePath, obj) {
   }
 }
 
-async function readJsonFile(filePath, fallback) {
+export async function readJsonFile(filePath, fallback) {
   try {
     const raw = await fsp.readFile(filePath, "utf8");
     return JSON.parse(raw.replace(/^\uFEFF/, ""));
   } catch {
     return fallback;
   }
+}
+
+export function dpapiProtect(plain) {
+  const s = String(plain || "");
+  if (!s) return "";
+  if (s.startsWith("dpapi:")) return s;
+  if (process.platform !== "win32") return s;
+  const ps = [
+    "$ErrorActionPreference='Stop'",
+    "Add-Type -AssemblyName System.Security",
+    "$text=[Console]::In.ReadToEnd()",
+    "$bytes=[System.Text.Encoding]::UTF8.GetBytes($text)",
+    "$enc=[System.Security.Cryptography.ProtectedData]::Protect($bytes,$null,[System.Security.Cryptography.DataProtectionScope]::CurrentUser)",
+    "[Console]::Out.Write('dpapi:' + [Convert]::ToBase64String($enc))",
+  ].join("; ");
+  const res = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], {
+    input: s,
+    encoding: "utf8",
+    windowsHide: true,
+    timeout: 8000,
+  });
+  if (res.status === 0 && res.stdout && res.stdout.trim().startsWith("dpapi:")) {
+    return res.stdout.trim();
+  }
+  throw new Error("DPAPI protect failed");
+}
+
+export function dpapiUnprotect(stored) {
+  const s = String(stored || "").trim();
+  if (!s) return "";
+  if (!s.startsWith("dpapi:")) return s;
+  if (process.platform !== "win32") return "";
+  const ps = [
+    "$ErrorActionPreference='Stop'",
+    "Add-Type -AssemblyName System.Security",
+    "$b64=[Console]::In.ReadToEnd().Trim()",
+    "$enc=[Convert]::FromBase64String($b64)",
+    "$dec=[System.Security.Cryptography.ProtectedData]::Unprotect($enc,$null,[System.Security.Cryptography.DataProtectionScope]::CurrentUser)",
+    "[Console]::Out.Write([System.Text.Encoding]::UTF8.GetString($dec))",
+  ].join("; ");
+  const res = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], {
+    input: s.slice(6),
+    encoding: "utf8",
+    windowsHide: true,
+    timeout: 8000,
+  });
+  if (res.status === 0 && typeof res.stdout === "string") {
+    return res.stdout.trim();
+  }
+  return "";
+}
+
+export async function loadSecretsMap(dir = quotaDir()) {
+  const raw = await readJsonFile(path.join(dir, "secrets.json"), {});
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  return { ...raw };
+}
+
+export async function saveSecretsMap(secretsMap, dir = quotaDir()) {
+  const out = {};
+  for (const [k, v] of Object.entries(secretsMap || {})) {
+    if (typeof v !== "string" || !v.trim()) continue;
+    const val = v.trim();
+    out[k] = process.platform === "win32" && !val.startsWith("dpapi:") ? dpapiProtect(val) : val;
+  }
+  await atomicWritePrivateJson(path.join(dir, "secrets.json"), out);
+  return out;
 }
 
 async function loadDshCredentialRef(envName) {
@@ -215,12 +191,64 @@ export async function resolveSecretForRelay(entry, secretsMap, explicitSecret) {
   }
   const ref = String((entry && entry.secretRef) || "").trim();
   if (ref && secretsMap && typeof secretsMap === "object" && typeof secretsMap[ref] === "string" && secretsMap[ref].trim()) {
-    return secretsMap[ref].trim();
+    const stored = secretsMap[ref].trim();
+    return stored.startsWith("dpapi:") ? dpapiUnprotect(stored) : stored;
   }
   return "";
 }
 
-function parseFiniteNum(v) {
+export const KNOWN_PROTOCOLS = new Set([
+  "auto",
+  "oneapi",
+  "newapi",
+  "newapi-user",
+  "workbuddy",
+  "openrouter",
+  "deepseek",
+  "siliconflow",
+  "moonshot",
+  "kimi",
+  "glm",
+  "zhipu",
+  "minimax",
+  "qwen",
+  "dashscope",
+  "openai_billing",
+  "credits",
+  "custom",
+  "budget",
+]);
+
+const STATUS_PRIORITY = { 401: 4, 403: 3, 429: 2, 404: 1 };
+
+export function pickHigherPriorityStatus(prev, next) {
+  const pScore = STATUS_PRIORITY[prev] || (prev > 0 ? 0.5 : 0);
+  const nScore = STATUS_PRIORITY[next] || (next > 0 ? 0.5 : 0);
+  return nScore >= pScore ? next : prev;
+}
+
+export function inferProtocol(baseUrl, hint) {
+  const h = String(hint || "").trim().toLowerCase();
+  if (KNOWN_PROTOCOLS.has(h)) {
+    if (h === "moonshot") return "kimi";
+    if (h === "zhipu") return "glm";
+    if (h === "dashscope") return "qwen";
+    return h;
+  }
+  try {
+    const host = new URL(String(baseUrl || "").trim()).hostname.toLowerCase();
+    if (host.includes("openrouter.ai")) return "openrouter";
+    if (host.includes("api.deepseek.com")) return "deepseek";
+    if (host.includes("siliconflow.")) return "siliconflow";
+    if (host.includes("moonshot.")) return "kimi";
+    if (host.includes("bigmodel.cn")) return "glm";
+    if (host.includes("api.minimax.") || host.includes("minimaxi.")) return "minimax";
+    if (host.includes("dashscope.")) return "qwen";
+  } catch {}
+  return "auto";
+}
+
+export function parseFiniteNum(v) {
   if (typeof v === "boolean" || v === null || v === undefined || v === "") return null;
   const n = Number(v);
   return Number.isFinite(n) && n >= 0 ? n : null;
@@ -256,16 +284,62 @@ function extractJsonPath(obj, dotPath) {
   return cur;
 }
 
-function parseProbePayload(proto, payload, cfg) {
+function parseCodingPlanSummary(data) {
+  if (!data || typeof data !== "object") return null;
+  const list = Array.isArray(data.limits) ? data.limits : (Array.isArray(data.quotas) ? data.quotas : (Array.isArray(data.windows) ? data.windows : null));
+  if (!list || !list.length) return null;
+  const active = list.filter((it) => it && typeof it === "object" && it.has_quota !== false && it.active !== false && it.enabled !== false);
+  if (!active.length) return null;
+  const first = active[0];
+  let pct = parseFiniteNum(first.percentage ?? first.usedPercent);
+  if (pct === null) {
+    const pr = parseFiniteNum(first.percent_remaining);
+    if (pr !== null) pct = Math.max(0, Math.min(100, 100 - pr));
+  }
+  if (pct === null) {
+    const tot = parseFiniteNum("currentValue" in first ? first.usage : (first.total ?? first.limit));
+    const used = parseFiniteNum("currentValue" in first ? first.currentValue : first.used);
+    const rem = parseFiniteNum(first.remaining);
+    if (tot && tot > 0) {
+      if (used !== null) pct = Math.min(100, Math.max(0, (used / tot) * 100));
+      else if (rem !== null) pct = Math.min(100, Math.max(0, ((tot - rem) / tot) * 100));
+    }
+  }
+  if (pct === null) return null;
+  const left = Math.max(0, Math.min(100, Math.round((100 - pct) * 10) / 10));
+  return {
+    unlimited: false,
+    balance: null,
+    unit: "%",
+    label: `Coding Plan ${active.length} 窗口 · 剩 ${fmtNum(left)}%`,
+    labelEn: `Coding Plan (${active.length} window${active.length > 1 ? "s" : ""}) · ${fmtNum(left)}% left`,
+  };
+}
+
+export function parseProbePayload(proto, payload, cfg) {
   if (!payload || typeof payload !== "object") return null;
+  const mkBal = (rem, u) => ({
+    unlimited: false,
+    balance: rem,
+    unit: u,
+    label: `余额 ${u}${fmtNum(rem)}`,
+    labelEn: `Balance ${u}${fmtNum(rem)}`,
+  });
+  const mkQuota = (rem, tot, u) => ({
+    unlimited: false,
+    balance: rem,
+    unit: u,
+    label: `额度 ${u}${fmtNum(rem)}/${u}${fmtNum(tot)}`,
+    labelEn: `Quota ${u}${fmtNum(rem)}/${u}${fmtNum(tot)}`,
+  });
   if (proto === "oneapi" || proto === "newapi" || proto === "workbuddy") {
     if (payload.code === false || !payload.data || typeof payload.data !== "object") return null;
-    if (payload.data.unlimited_quota === true) return { unlimited: true, balance: null, unit: "", label: "不限额" };
+    if (payload.data.unlimited_quota === true) return { unlimited: true, balance: null, unit: "", label: "不限额", labelEn: "Unlimited" };
     const granted = parseFiniteNum(payload.data.total_granted);
     const used = parseFiniteNum(payload.data.total_used);
     const avail = parseFiniteNum(payload.data.total_available);
     if (granted === null || used === null || avail === null) return null;
-    return { unlimited: false, balance: avail, unit: "", label: `余额 ${fmtNum(avail)}` };
+    return mkBal(avail, "");
   }
   if (proto === "newapi-user") {
     if (payload.success === false || payload.code === false || !payload.data || typeof payload.data !== "object") return null;
@@ -274,19 +348,16 @@ function parseProbePayload(proto, payload, cfg) {
     const qpu = parseFiniteNum(cfg && cfg.quotaPerUnit) || 500000;
     const rem = Math.round((rawQ / qpu) * 10000) / 10000;
     const u = cfg && typeof cfg.unit === "string" ? cfg.unit : "$";
-    return { unlimited: false, balance: rem, unit: u, label: `余额 ${u}${fmtNum(rem)}` };
+    return mkBal(rem, u);
   }
   if (proto === "openrouter_key") {
     if (payload.error) return null;
     const d = payload.data && typeof payload.data === "object" ? payload.data : payload;
     const rem = parseFiniteNum(d.limit_remaining);
-    if (rem !== null) return { unlimited: false, balance: rem, unit: "$", label: `余额 $${fmtNum(rem)}` };
+    if (rem !== null) return mkBal(rem, "$");
     const lim = parseFiniteNum(d.limit);
     const use = parseFiniteNum(d.usage);
-    if (lim !== null && use !== null) {
-      const r = Math.max(0, lim - use);
-      return { unlimited: false, balance: r, unit: "$", label: `额度 $${fmtNum(r)}/$${fmtNum(lim)}` };
-    }
+    if (lim !== null && use !== null) return mkQuota(Math.max(0, lim - use), lim, "$");
     return null;
   }
   if (proto === "deepseek") {
@@ -294,41 +365,52 @@ function parseProbePayload(proto, payload, cfg) {
     const chosen = infos.find((x) => String(x?.currency || "").toUpperCase() === "CNY") || infos[0];
     const bal = parseFiniteNum(chosen && chosen.total_balance);
     if (bal === null) return null;
-    const u = currencyUnit(chosen && chosen.currency, "¥");
-    return { unlimited: false, balance: bal, unit: u, label: `余额 ${u}${fmtNum(bal)}` };
+    return mkBal(bal, currencyUnit(chosen && chosen.currency, "¥"));
   }
   if (proto === "siliconflow") {
     if (![undefined, null, 20000, true].includes(payload.code) || !payload.data) return null;
     const bal = parseFiniteNum(payload.data.totalBalance ?? payload.data.balance);
     if (bal === null) return null;
-    return { unlimited: false, balance: bal, unit: "¥", label: `余额 ¥${fmtNum(bal)}` };
+    return mkBal(bal, "¥");
   }
   if (proto === "kimi" || proto === "moonshot") {
-    if (![undefined, null, 0, true].includes(payload.code) || !payload.data) return null;
-    const bal = parseFiniteNum(payload.data.available_balance ?? payload.data.cash_balance);
+    if (![undefined, null, 0, 200, true].includes(payload.code)) return null;
+    const d = payload.data && typeof payload.data === "object" ? payload.data : payload;
+    const cp = parseCodingPlanSummary(d);
+    if (cp) return cp;
+    const bal = parseFiniteNum(d.available_balance ?? d.cash_balance);
     if (bal === null) return null;
-    return { unlimited: false, balance: bal, unit: "¥", label: `余额 ¥${fmtNum(bal)}` };
+    return mkBal(bal, "¥");
   }
   if (proto === "glm" || proto === "zhipu") {
     if (![undefined, null, 0, 200, true].includes(payload.code)) return null;
     const d = payload.data && typeof payload.data === "object" ? payload.data : payload;
+    const cp = parseCodingPlanSummary(d);
+    if (cp) return cp;
     const bal = parseFiniteNum(d.available_balance ?? d.balance ?? d.remaining_credits ?? d.total_balance);
     if (bal === null) return null;
-    const u = currencyUnit(d.currency, "¥");
-    return { unlimited: false, balance: bal, unit: u, label: `余额 ${u}${fmtNum(bal)}` };
+    return mkBal(bal, currencyUnit(d.currency, "¥"));
+  }
+  if (proto === "qwen" || proto === "dashscope") {
+    if (![undefined, null, 0, 200, true].includes(payload.code)) return null;
+    const d = payload.data && typeof payload.data === "object" ? payload.data : payload;
+    const cp = parseCodingPlanSummary(d);
+    if (cp) return cp;
+    const bal = parseFiniteNum(d.available_balance ?? d.remaining_credits ?? d.balance ?? d.total_balance);
+    if (bal !== null) return mkBal(bal, currencyUnit(d.currency, "¥"));
+    return parseProbePayload("credits", payload, cfg);
   }
   if (proto === "minimax") {
     if (Array.isArray(payload.model_remains) && payload.model_remains.length) {
       const first = payload.model_remains[0];
       const total = parseFiniteNum(first && first.current_interval_total_count);
       const rem = parseFiniteNum(first && first.current_interval_usage_count);
-      if (total && rem !== null) return { unlimited: false, balance: rem, unit: "", label: `${fmtNum(rem)}/${fmtNum(total)}` };
+      if (total && rem !== null) return mkQuota(rem, total, "");
     }
     const d = payload.data && typeof payload.data === "object" ? payload.data : payload;
     const bal = parseFiniteNum(d.total_remains ?? d.available_balance ?? d.balance ?? d.remaining_credits);
     if (bal === null) return null;
-    const u = currencyUnit(d.currency, "¥");
-    return { unlimited: false, balance: bal, unit: u, label: `余额 ${u}${fmtNum(bal)}` };
+    return mkBal(bal, currencyUnit(d.currency, "¥"));
   }
   if (proto === "openai_billing") {
     if (payload.error) return null;
@@ -337,7 +419,7 @@ function parseProbePayload(proto, payload, cfg) {
     const used = parseFiniteNum(payload.total_used);
     const rem = avail !== null ? avail : (granted !== null && used !== null ? Math.max(0, granted - used) : null);
     if (rem === null) return null;
-    return { unlimited: false, balance: rem, unit: "$", label: `余额 $${fmtNum(rem)}` };
+    return mkBal(rem, "$");
   }
   if (proto === "credits" || proto === "openrouter") {
     if (payload.code === false || payload.error) return null;
@@ -346,9 +428,9 @@ function parseProbePayload(proto, payload, cfg) {
     const used = parseFiniteNum(d.total_usage ?? d.used_credits);
     const rem = parseFiniteNum(d.remaining_credits) ?? (total !== null && used !== null ? Math.max(0, total - used) : null);
     const u = currencyUnit(d.currency, proto === "openrouter" ? "$" : "");
-    if (rem !== null) return { unlimited: false, balance: rem, unit: u, label: total ? `额度 ${u}${fmtNum(rem)}/${u}${fmtNum(total)}` : `余额 ${u}${fmtNum(rem)}` };
+    if (rem !== null) return total ? mkQuota(rem, total, u) : mkBal(rem, u);
     const alt = parseFiniteNum(d.available_credits ?? d.credits ?? d.balance ?? d.remaining);
-    if (alt !== null) return { unlimited: false, balance: alt, unit: u, label: `余额 ${u}${fmtNum(alt)}` };
+    if (alt !== null) return mkBal(alt, u);
     return null;
   }
   if (proto === "custom") {
@@ -360,23 +442,50 @@ function parseProbePayload(proto, payload, cfg) {
     if (rem === null && tot !== null && used !== null) rem = Math.max(0, tot - used);
     if (rem === null) return null;
     const remS = rem / div;
-    if (tot && tot > 0) return { unlimited: false, balance: remS, unit: u, label: `额度 ${u}${fmtNum(remS)}/${u}${fmtNum(tot / div)}` };
-    return { unlimited: false, balance: remS, unit: u, label: `余额 ${u}${fmtNum(remS)}` };
+    if (tot && tot > 0) return mkQuota(remS, tot / div, u);
+    return mkBal(remS, u);
   }
   return null;
 }
 
 export async function probeRelayLive(cfg, secretValue) {
+  const protoHint = inferProtocol(cfg && (cfg.baseURL || cfg.baseUrl || cfg.url), cfg && cfg.protocol);
+  if (protoHint === "budget") {
+    const total = parseFiniteNum(cfg && cfg.budgetTotal);
+    const u = (cfg && typeof cfg.unit === "string" && cfg.unit) ? cfg.unit : "$";
+    return {
+      ok: true,
+      status: 200,
+      protocol: "budget",
+      code: "budget_ok",
+      label: total && total > 0 ? `预算 ${u}${fmtNum(total)}` : "纯花费模式",
+      labelEn: total && total > 0 ? `Budget ${u}${fmtNum(total)}` : "Spend-only mode",
+      message: total && total > 0 ? `本地账本就绪：预算 ${u}${fmtNum(total)}` : "本地账本就绪：纯花费模式",
+      messageEn: total && total > 0 ? `Local ledger ready: ${u}${fmtNum(total)} budget` : "Local ledger ready: spend-only mode",
+    };
+  }
   const baseUrl = String((cfg && (cfg.baseURL || cfg.baseUrl || cfg.url)) || "").trim();
   if (!isSafeRelayUrl(baseUrl)) {
-    return { ok: false, status: 0, message: "仅支持 https:// 或本机 http://127.0.0.1 地址" };
+    return {
+      ok: false,
+      status: 0,
+      code: "unsafe_url",
+      message: "仅支持 https:// 或本机 http://127.0.0.1 地址",
+      messageEn: "Only https:// or local http://127.0.0.1 URLs are allowed",
+    };
   }
   const token = String(secretValue || "").trim();
   if (!token) {
-    return { ok: false, status: 0, message: "未找到可用密钥（请填写环境变量或本机密钥）" };
+    return {
+      ok: false,
+      status: 0,
+      code: "missing_key",
+      message: "未找到可用密钥（请填写环境变量或本机密钥）",
+      messageEn: "No API key found (configure env var or local secret)",
+    };
   }
   const rootUrl = baseUrl.replace(/\/+$/, "").replace(/\/v1\/?$/, "");
-  const proto = inferProtocol(baseUrl, cfg && cfg.protocol);
+  const proto = protoHint;
   const extraHeaders = sanitizeHeaders(cfg && cfg.headers);
   if (proto === "newapi-user") {
     const uid = String((cfg && cfg.userId) || "").trim();
@@ -388,13 +497,22 @@ export async function probeRelayLive(cfg, secretValue) {
   if (proto === "newapi-user") steps = [["/api/user/self", "newapi-user"]];
   else if (proto === "custom") {
     const ep = String((cfg && cfg.endpoint) || "").trim();
-    if (!isSafeRelPath(ep)) return { ok: false, status: 0, message: "自定义路径须以 / 开头且不含 .." };
+    if (!isSafeRelPath(ep)) {
+      return {
+        ok: false,
+        status: 0,
+        code: "unsafe_path",
+        message: "自定义路径须以 / 开头且不含 ..",
+        messageEn: "Custom endpoint must start with / and exclude ..",
+      };
+    }
     steps = [[ep, "custom"]];
   } else if (proto === "openrouter") steps = [["/api/v1/credits", "openrouter"], ["/api/v1/auth/key", "openrouter_key"]];
   else if (proto === "deepseek") steps = [["/user/balance", "deepseek"]];
   else if (proto === "siliconflow") steps = [["/v1/user/info", "siliconflow"]];
   else if (proto === "kimi" || proto === "moonshot") steps = [["/v1/users/me/balance", "kimi"]];
-  else if (proto === "glm" || proto === "zhipu") steps = [["/api/paas/v4/account/balance", "glm"], ["/v1/credits", "credits"]];
+  else if (proto === "glm" || proto === "zhipu") steps = [["/api/monitor/usage/quota/limit", "glm"], ["/api/paas/v4/account/balance", "glm"], ["/v1/credits", "credits"]];
+  else if (proto === "qwen" || proto === "dashscope") steps = [["/v1/credits", "qwen"], ["/api/v1/credits", "qwen"]];
   else if (proto === "minimax") steps = [["/v1/api/openplatform/coding_plan/remains", "minimax"], ["/v1/credits", "credits"]];
   else if (proto === "openai_billing") steps = [["/dashboard/billing/credit_grants", "openai_billing"]];
   else if (proto === "credits") steps = [["/v1/credits", "credits"], ["/api/v1/credits", "credits"]];
@@ -403,6 +521,7 @@ export async function probeRelayLive(cfg, secretValue) {
 
   let lastStatus = 0;
   let lastErr = "";
+  let lastErrEn = "";
   const doFetchJson = async (p) => {
     const ctrl = typeof AbortController === "function" ? new AbortController() : null;
     const t = ctrl ? setTimeout(() => ctrl.abort(), 4500) : null;
@@ -414,12 +533,18 @@ export async function probeRelayLive(cfg, secretValue) {
         signal: ctrl ? ctrl.signal : undefined,
       });
       if (resp.status !== 200) {
-        if (lastStatus !== 401) lastStatus = resp.status;
+        lastStatus = pickHigherPriorityStatus(lastStatus, resp.status);
         return null;
       }
       return await resp.json();
     } catch (err) {
-      lastErr = err && err.name === "AbortError" ? "请求超时" : "网络不可达或重定向被拦截";
+      if (err && err.name === "AbortError") {
+        lastErr = "请求超时";
+        lastErrEn = "Request timed out";
+      } else {
+        lastErr = "网络不可达或重定向被拦截";
+        lastErrEn = "Network unreachable or redirect blocked";
+      }
       return null;
     } finally {
       if (t) clearTimeout(t);
@@ -431,7 +556,15 @@ export async function probeRelayLive(cfg, secretValue) {
     if (!data) continue;
     const parsed = parseProbePayload(pKind, data, cfg);
     if (parsed) {
-      return { ok: true, status: 200, protocol: proto, message: `成功：${parsed.label}`, ...parsed };
+      return {
+        ok: true,
+        status: 200,
+        protocol: proto,
+        code: "ok",
+        message: `成功：${parsed.label}`,
+        messageEn: `OK: ${parsed.labelEn || parsed.label}`,
+        ...parsed,
+      };
     }
   }
 
@@ -445,65 +578,44 @@ export async function probeRelayLive(cfg, secretValue) {
       const usage = await doFetchJson(`/v1/dashboard/billing/usage?start_date=${sDate}&end_date=${eDate}`);
       const cents = parseFiniteNum(usage && usage.total_usage);
       const avail = cents !== null ? Math.max(0, hardLimit - cents / 100) : hardLimit;
-      return { ok: true, status: 200, protocol: proto, balance: avail, unit: "$", unlimited: false, label: `余额 $${fmtNum(avail)}`, message: `成功：余额 $${fmtNum(avail)}` };
+      return {
+        ok: true,
+        status: 200,
+        protocol: proto,
+        code: "ok",
+        balance: avail,
+        unit: "$",
+        unlimited: false,
+        label: `余额 $${fmtNum(avail)}`,
+        labelEn: `Balance $${fmtNum(avail)}`,
+        message: `成功：余额 $${fmtNum(avail)}`,
+        messageEn: `OK: Balance $${fmtNum(avail)}`,
+      };
     }
   }
 
   let msg = "响应格式未识别";
-  if (lastStatus === 401) msg = "401 密钥无效";
-  else if (lastStatus === 403) msg = "403 权限不足（New-API 请检查访问令牌与 User ID）";
-  else if (lastStatus === 404) msg = (proto === "oneapi" || proto === "newapi") ? "404 该站已关闭令牌查额，建议切 New-API 账户模式" : "404 接口不存在";
-  else if (lastStatus > 0) msg = `HTTP ${lastStatus}`;
-  else if (lastErr) msg = lastErr;
-  return { ok: false, status: lastStatus, message: msg };
-}
-
-function sanitizeRelayForUi(item, secretsMap) {
-  const id = String(item.id || item.slug || item.label || "").trim();
-  const slug = slugifyRelayId(id);
-  const baseURL = String(item.baseURL || item.baseUrl || item.url || "").trim();
-  const apiKeyEnv = String(item.apiKeyEnv || "").trim();
-  const secretRef = String(item.secretRef || "").trim();
-  const hasSecret = Boolean(
-    (apiKeyEnv && process.env[apiKeyEnv]) ||
-    (secretRef && secretsMap && typeof secretsMap[secretRef] === "string" && secretsMap[secretRef].trim())
-  );
-  return {
-    id: id || slug,
-    slug,
-    label: String(item.label || id || slug).trim(),
-    baseURL,
-    host: hostSummary(baseURL),
-    protocol: inferProtocol(baseURL, item.protocol),
-    carrier: String(item.carrier || "balances").trim().toLowerCase() || "balances",
-    kind: String(item.kind || "").trim(),
-    apiKeyEnv,
-    secretRef,
-    hasSecret,
-    userId: item.userId != null ? String(item.userId) : "",
-    userIdHeader: String(item.userIdHeader || "New-Api-User"),
-    quotaPerUnit: parseFiniteNum(item.quotaPerUnit) ?? 500000,
-    unit: item.unit != null ? String(item.unit) : "",
-    endpoint: String(item.endpoint || ""),
-    balancePath: String(item.balancePath || ""),
-    totalPath: String(item.totalPath || ""),
-    usedPath: String(item.usedPath || ""),
-    divisor: parseFiniteNum(item.divisor) ?? 1,
-    warnBelow: parseFiniteNum(item.warnBelow),
-    hotBelow: parseFiniteNum(item.hotBelow),
-  };
-}
-
-async function readRelaysDoc() {
-  const raw = await readJsonFile(path.join(quotaDir(), "relays.json"), { relays: [] });
-  if (Array.isArray(raw)) return raw.filter((x) => x && typeof x === "object");
-  if (raw && Array.isArray(raw.relays)) return raw.relays.filter((x) => x && typeof x === "object");
-  return [];
-}
-
-async function readCollectorConfig() {
-  const raw = await readJsonFile(path.join(quotaDir(), "config.json"), {});
-  return { copilotProbe: raw && typeof raw.copilotProbe === "boolean" ? raw.copilotProbe : true };
+  let msgEn = "Unrecognized response format";
+  if (lastStatus === 401) {
+    msg = "401 密钥无效";
+    msgEn = "401 Invalid API key";
+  } else if (lastStatus === 403) {
+    msg = "403 权限不足（New-API 请检查访问令牌与 User ID）";
+    msgEn = "403 Forbidden (check access token and New-Api-User ID)";
+  } else if (lastStatus === 429) {
+    msg = "429 请求过于频繁，请稍后重试";
+    msgEn = "429 Rate limited, retry shortly";
+  } else if (lastStatus === 404) {
+    msg = (proto === "oneapi" || proto === "newapi") ? "404 该站已关闭令牌查额，建议切 New-API 账户模式" : "404 接口不存在";
+    msgEn = (proto === "oneapi" || proto === "newapi") ? "404 Token endpoint disabled — try New-API Account mode" : "404 Endpoint not found";
+  } else if (lastStatus > 0) {
+    msg = `HTTP ${lastStatus}`;
+    msgEn = `HTTP ${lastStatus}`;
+  } else if (lastErr) {
+    msg = lastErr;
+    msgEn = lastErrEn || lastErr;
+  }
+  return { ok: false, status: lastStatus, code: lastStatus ? `http_${lastStatus}` : "probe_failed", message: msg, messageEn: msgEn };
 }
 
 export async function scanLocalConfigSources(existingRelays = []) {
@@ -530,7 +642,6 @@ export async function scanLocalConfigSources(existingRelays = []) {
     });
   };
 
-  // 1) DSH cordis.patch.yml (desktop & acp) — regex block scan, never touches plaintext apiKey
   for (const prof of ["desktop", "acp"]) {
     try {
       const text = await fsp.readFile(path.join(home, ".dsh", "profiles", prof, "cordis.patch.yml"), "utf8");
@@ -565,21 +676,18 @@ export async function scanLocalConfigSources(existingRelays = []) {
     } catch {}
   }
 
-  // 2) ~/.codex/config.toml custom base_url
   try {
     const text = await fsp.readFile(path.join(home, ".codex", "config.toml"), "utf8");
     const m = /(?:^|\n)\s*(?:openai_)?base_url\s*=\s*["']([^"']+)["']/i.exec(text);
     if (m && !/api\.openai\.com/i.test(m[1])) addCandidate("codex", "codex-custom", "Codex Relay", m[1], "OPENAI_API_KEY", "auto");
   } catch {}
 
-  // 3) ~/.claude/settings.json ANTHROPIC_BASE_URL
   try {
     const doc = await readJsonFile(path.join(home, ".claude", "settings.json"), null);
     const url = doc && doc.env && doc.env.ANTHROPIC_BASE_URL;
     if (url && !/api\.anthropic\.com/i.test(url)) addCandidate("claude", "claude-custom", "Claude Relay", url, "ANTHROPIC_AUTH_TOKEN", "auto");
   } catch {}
 
-  // 4) ~/.config/opencode/opencode.json
   try {
     const doc = await readJsonFile(path.join(home, ".config", "opencode", "opencode.json"), null);
     if (doc && doc.provider && typeof doc.provider === "object") {
@@ -590,7 +698,6 @@ export async function scanLocalConfigSources(existingRelays = []) {
     }
   } catch {}
 
-  // 5) Well-known official API env-var presence checks (NEVER reads or returns key values!)
   const knownEnvs = [
     ["OPENROUTER_API_KEY", "openrouter", "OpenRouter", "https://openrouter.ai/api/v1", "openrouter"],
     ["DEEPSEEK_API_KEY", "deepseek", "DeepSeek", "https://api.deepseek.com", "deepseek"],
@@ -598,6 +705,7 @@ export async function scanLocalConfigSources(existingRelays = []) {
     ["MOONSHOT_API_KEY", "kimi", "Kimi", "https://api.moonshot.cn", "kimi"],
     ["GLM_API_KEY", "glm", "GLM", "https://open.bigmodel.cn/api/paas/v4", "glm"],
     ["MINIMAX_API_KEY", "minimax", "MiniMax", "https://api.minimax.chat", "minimax"],
+    ["DASHSCOPE_API_KEY", "qwen", "Qwen", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen"],
   ];
   for (const [envKey, id, label, url, proto] of knownEnvs) {
     if (process.env[envKey] && String(process.env[envKey]).trim()) {
@@ -605,6 +713,106 @@ export async function scanLocalConfigSources(existingRelays = []) {
     }
   }
   return candidates;
+}
+
+export const MIN_HEAL_INTERVAL_MS = 300000;
+let lastHealAttemptAt = 0;
+
+export function resetHealCooldown() {
+  lastHealAttemptAt = 0;
+}
+
+export function buildHealCommand(platform = process.platform, uid = typeof process.getuid === "function" ? process.getuid() : 0) {
+  if (platform === "win32") return { cmd: "schtasks.exe", args: ["/Run", "/TN", "T3-DSH-Go-Quota"] };
+  if (platform === "darwin") return { cmd: "launchctl", args: ["kickstart", "-k", `gui/${uid}/com.t3code.quota-source`] };
+  return { cmd: "systemctl", args: ["--user", "start", "t3-quota-source.service"] };
+}
+
+export function ensureCollectorAlive(opts = {}) {
+  const dir = opts.dir || quotaDir();
+  const routeExists = typeof opts.routeExists === "boolean" ? opts.routeExists : fs.existsSync(path.join(dir, "route"));
+  if (!routeExists) return { attempted: false, reason: "no_collector_installed" };
+  const now = Number.isFinite(opts.nowMs) ? opts.nowMs : Date.now();
+  if (!opts.force && lastHealAttemptAt > 0 && now - lastHealAttemptAt < MIN_HEAL_INTERVAL_MS) {
+    return { attempted: false, reason: "cooldown" };
+  }
+  lastHealAttemptAt = now;
+  const spec = buildHealCommand(opts.platform || process.platform, opts.uid);
+  try {
+    if (typeof opts.execFn === "function") {
+      opts.execFn(spec.cmd, spec.args);
+      return { attempted: true, ...spec };
+    }
+    const child = spawn(spec.cmd, spec.args, {
+      detached: true,
+      stdio: "ignore",
+      windowsHide: true,
+    });
+    child.on("error", () => {});
+    child.unref();
+    return { attempted: true, ...spec };
+  } catch {
+    return { attempted: false, reason: "spawn_error" };
+  }
+}
+
+// Read-only + safe relay management T3X background bridge for T3 Quota Panel v1.3.0 (apiVersion 11, entries.server).
+// Exposes 7-day samples, relay balance history, read-only health summary, DPAPI/0600 relay config CRUD/testing, budget ledgers, local config scan, collector self-healing, and throttled loopback refresh.
+// Never prints, logs, or returns route tokens, plaintext API keys, or secret values. Cross-platform (Windows/macOS/Linux).
+
+
+const PORT = 48673;
+const MAX_POINTS = 140;
+const RECENT_WINDOW_SEC = 7200;
+const BJ_OFFSET_MS = 8 * 3600 * 1000;
+const ROUTE_RE = /^[A-Za-z0-9_-]{8,128}$/;
+const PROVIDER_MAP = {
+  codex: "codex",
+  antigravity: "antigravity",
+  "dsh-go": "dsh:opencode",
+  claudeAgent: "claude",
+  claude: "claude",
+  opencode: "opencode",
+  grok: "grok",
+  cursor: "cursor",
+  muse: "muse",
+  pi: "pi",
+  kiro: "kiro",
+  githubCopilot: "githubCopilot",
+  fx: "fx",
+  balances: "balances",
+};
+
+let lastGoodSamples = null;
+let lastGoodRelays = null;
+let lastGoodStatus = null;
+
+function round2(n) {
+  return Math.round(n * 100) / 100;
+}
+
+function bjDayKey(tsMs) {
+  return new Date(tsMs + BJ_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+async function readJsonSafe(filePath, fallback, lastGoodKey) {
+  try {
+    const raw = await fsp.readFile(filePath, "utf8");
+    const parsed = JSON.parse(raw.replace(/^\uFEFF/, ""));
+    if (lastGoodKey === "samples" && Array.isArray(parsed)) lastGoodSamples = parsed;
+    else if (lastGoodKey === "relays" && parsed && typeof parsed === "object" && !Array.isArray(parsed)) lastGoodRelays = parsed;
+    else if (lastGoodKey === "status" && parsed && typeof parsed === "object" && !Array.isArray(parsed)) lastGoodStatus = parsed;
+    return parsed;
+  } catch {
+    if (lastGoodKey === "samples" && lastGoodSamples !== null) return lastGoodSamples;
+    if (lastGoodKey === "relays" && lastGoodRelays !== null) return lastGoodRelays;
+    if (lastGoodKey === "status" && lastGoodStatus !== null) return lastGoodStatus;
+    return fallback;
+  }
+}
+
+export function isValidRouteToken(token) {
+  return ROUTE_RE.test(String(token || ""));
 }
 
 export function downsample(points, limit = MAX_POINTS) {
@@ -636,70 +844,33 @@ export function normalizeWindowKey(rawId) {
 
 export function buildHealthSummary(rawStatus, relayCount, nowSec) {
   if (!rawStatus || typeof rawStatus !== "object") {
-    return {
-      ok: false,
-      statusAt: null,
-      ageSec: null,
-      stale: true,
-      result: null,
-      sources: [],
-      staleFallback: [],
-      dshAttempts: 1,
-      relayCount,
-    };
+    return { ok: false, statusAt: null, ageSec: null, stale: true, result: null, sources: [], staleFallback: [], dshAttempts: 1, relayCount };
   }
   const atSec = Number.isFinite(Number(rawStatus.at)) ? Number(rawStatus.at) : null;
   const nextAtSec = Number.isFinite(Number(rawStatus.nextAt)) ? Number(rawStatus.nextAt) : null;
   const ageSec = atSec != null ? Math.max(0, Math.round(nowSec - atSec)) : null;
   const stale = atSec == null || (nextAtSec != null ? nowSec > nextAtSec + 120 : ageSec > 600);
-  const sources = Array.isArray(rawStatus.sources)
-    ? rawStatus.sources.filter((x) => typeof x === "string").slice(0, 32)
-    : [];
-  const staleFallback = Array.isArray(rawStatus.staleFallback)
-    ? rawStatus.staleFallback.filter((x) => typeof x === "string").slice(0, 32)
-    : [];
+  const sources = Array.isArray(rawStatus.sources) ? rawStatus.sources.filter((x) => typeof x === "string").slice(0, 32) : [];
+  const staleFallback = Array.isArray(rawStatus.staleFallback) ? rawStatus.staleFallback.filter((x) => typeof x === "string").slice(0, 32) : [];
   const result = typeof rawStatus.result === "string" ? rawStatus.result : null;
   const dshAttempts = Number.isFinite(Number(rawStatus.dshAttempts)) ? Math.max(1, Math.round(Number(rawStatus.dshAttempts))) : 1;
-  return {
-    ok: result === "ok" && !stale && staleFallback.length === 0,
-    statusAt: atSec != null ? atSec * 1000 : null,
-    ageSec,
-    stale,
-    result,
-    sources,
-    staleFallback,
-    dshAttempts,
-    relayCount,
-  };
+  return { ok: result === "ok" && !stale && staleFallback.length === 0, statusAt: atSec != null ? atSec * 1000 : null, ageSec, stale, result, sources, staleFallback, dshAttempts, relayCount };
 }
 
 export function computeRelaySeries(rawRelays, nowSec) {
   const relayBalances = {};
   const relayStats = {};
-  if (!rawRelays || typeof rawRelays !== "object" || Array.isArray(rawRelays)) {
-    return { relayBalances, relayStats };
-  }
+  if (!rawRelays || typeof rawRelays !== "object" || Array.isArray(rawRelays)) return { relayBalances, relayStats };
   const cutoffSec = nowSec - 604800;
   const todayBj = bjDayKey(nowSec * 1000);
-
   for (const [slug, arr] of Object.entries(rawRelays)) {
     if (!slug || !Array.isArray(arr)) continue;
     const valid = arr
-      .filter(
-        (p) =>
-          Array.isArray(p) &&
-          Number.isFinite(Number(p[0])) &&
-          Number.isFinite(Number(p[1])) &&
-          Number(p[0]) >= cutoffSec &&
-          Number(p[0]) <= nowSec + 60 &&
-          Number(p[1]) >= 0
-      )
+      .filter((p) => Array.isArray(p) && Number.isFinite(Number(p[0])) && Number.isFinite(Number(p[1])) && Number(p[0]) >= cutoffSec && Number(p[0]) <= nowSec + 60 && Number(p[1]) >= 0)
       .map((p) => [Number(p[0]), Number(p[1])])
       .sort((a, b) => a[0] - b[0]);
     if (!valid.length) continue;
-
-    let totalDrop = 0;
-    let todayDrop = 0;
+    let totalDrop = 0, todayDrop = 0;
     for (let i = 1; i < valid.length; i++) {
       const prev = valid[i - 1][1];
       const [tsSec, curr] = valid[i];
@@ -713,19 +884,62 @@ export function computeRelaySeries(rawRelays, nowSec) {
     const [lastTs, latest] = valid[valid.length - 1];
     const spanDays = (lastTs - firstTs) / 86400;
     const avgDailyBurn = spanDays >= 1 && totalDrop > 0 ? round2(totalDrop / spanDays) : 0;
-
-    relayBalances[slug] = downsample(
-      valid.map(([tsSec, bal]) => [tsSec * 1000, round2(bal)]),
-      MAX_POINTS
-    );
-    relayStats[slug] = {
-      avgDailyBurn,
-      todayBurn: round2(todayDrop),
-      spanDays: round2(spanDays),
-      latest: round2(latest),
-    };
+    relayBalances[slug] = downsample(valid.map(([tsSec, bal]) => [tsSec * 1000, round2(bal)]), MAX_POINTS);
+    relayStats[slug] = { avgDailyBurn, todayBurn: round2(todayDrop), spanDays: round2(spanDays), latest: round2(latest) };
   }
   return { relayBalances, relayStats };
+}
+
+function sanitizeRelayForUi(item, secretsMap) {
+  const id = String(item.id || item.slug || item.label || "").trim();
+  const slug = slugifyRelayId(id);
+  const baseURL = String(item.baseURL || item.baseUrl || item.url || "").trim();
+  const protocol = inferProtocol(baseURL, item.protocol);
+  const apiKeyEnv = String(item.apiKeyEnv || "").trim();
+  const secretRef = String(item.secretRef || "").trim();
+  const hasSecret = protocol === "budget" || Boolean(
+    (apiKeyEnv && process.env[apiKeyEnv]) ||
+    (secretRef && secretsMap && typeof secretsMap[secretRef] === "string" && secretsMap[secretRef].trim())
+  );
+  return {
+    id: id || slug,
+    slug,
+    label: String(item.label || id || slug).trim(),
+    baseURL,
+    host: protocol === "budget" ? "local" : hostSummary(baseURL),
+    protocol,
+    carrier: String(item.carrier || "balances").trim().toLowerCase() || "balances",
+    kind: String(item.kind || "").trim(),
+    apiKeyEnv,
+    secretRef,
+    hasSecret,
+    userId: item.userId != null ? String(item.userId) : "",
+    userIdHeader: String(item.userIdHeader || "New-Api-User"),
+    quotaPerUnit: parseFiniteNum(item.quotaPerUnit) ?? 500000,
+    unit: item.unit != null ? String(item.unit) : "",
+    endpoint: String(item.endpoint || ""),
+    balancePath: String(item.balancePath || ""),
+    totalPath: String(item.totalPath || ""),
+    usedPath: String(item.usedPath || ""),
+    divisor: parseFiniteNum(item.divisor) ?? 1,
+    warnBelow: parseFiniteNum(item.warnBelow),
+    hotBelow: parseFiniteNum(item.hotBelow),
+    budgetTotal: parseFiniteNum(item.budgetTotal),
+    budgetStart: String(item.budgetStart || ""),
+    budgetProvider: String(item.budgetProvider || "all"),
+  };
+}
+
+async function readRelaysDoc() {
+  const raw = await readJsonFile(path.join(quotaDir(), "relays.json"), { relays: [] });
+  if (Array.isArray(raw)) return raw.filter((x) => x && typeof x === "object");
+  if (raw && Array.isArray(raw.relays)) return raw.relays.filter((x) => x && typeof x === "object");
+  return [];
+}
+
+async function readCollectorConfig() {
+  const raw = await readJsonFile(path.join(quotaDir(), "config.json"), {});
+  return { copilotProbe: raw && typeof raw.copilotProbe === "boolean" ? raw.copilotProbe : true };
 }
 
 async function loadHealth() {
@@ -746,99 +960,84 @@ async function loadHistory(rawHours) {
   const nowSec = Math.floor(Date.now() / 1000);
   const cutoffSec = nowSec - hours * 3600;
   const recentCutoffSec = nowSec - RECENT_WINDOW_SEC;
-
-  const [rawSamples, rawRelays, rawStatus] = await Promise.all([
+  const [rawSamples, rawRelays, rawStatus, relayList] = await Promise.all([
     readJsonSafe(path.join(dir, "samples.json"), [], "samples"),
     readJsonSafe(path.join(dir, "relay_balances.json"), {}, "relays"),
     readJsonSafe(path.join(dir, "status.json"), null, "status"),
+    readRelaysDoc(),
   ]);
-
   const series = [];
   const recentPoints = {};
-
   if (Array.isArray(rawSamples)) {
     for (const entry of rawSamples) {
       if (!Array.isArray(entry) || !entry[1] || typeof entry[1] !== "object") continue;
       const tsSec = Number(entry[0]);
       if (!Number.isFinite(tsSec) || tsSec < cutoffSec || tsSec > nowSec + 60) continue;
-      const snap = entry[1];
       const vals = [];
-
-      for (const [drv, info] of Object.entries(snap)) {
+      for (const [drv, info] of Object.entries(entry[1])) {
         if (!Array.isArray(info) || !Array.isArray(info[1])) continue;
         const mappedKey = PROVIDER_MAP[drv] || drv;
         const checkedSec = Number(info[0]);
         const ptSec = Number.isFinite(checkedSec) && checkedSec > 0 ? checkedSec : tsSec;
-        let peak = -1;
-        let auxPeak = -1;
+        let peak = -1, auxPeak = -1;
         for (const w of info[1]) {
           if (!Array.isArray(w)) continue;
           const used = Number(w[1]);
           if (!Number.isFinite(used) || used < 0) continue;
           const clamped = Math.min(100, used);
-          if (isAuxiliaryWindow(drv, w[0])) {
-            if (clamped > auxPeak) auxPeak = clamped;
-          } else {
-            if (clamped > peak) peak = clamped;
-          }
+          if (isAuxiliaryWindow(drv, w[0])) { if (clamped > auxPeak) auxPeak = clamped; }
+          else if (clamped > peak) peak = clamped;
           if (ptSec >= recentCutoffSec && ptSec <= nowSec + 60) {
             const wKey = normalizeWindowKey(w[0]);
             if (wKey) {
               const bucket = (recentPoints[mappedKey] = recentPoints[mappedKey] || {});
               const list = (bucket[wKey] = bucket[wKey] || []);
               const tsMs = ptSec * 1000;
-              if (!list.length || list[list.length - 1][0] !== tsMs) {
-                list.push([tsMs, round2(clamped)]);
-              }
+              if (!list.length || list[list.length - 1][0] !== tsMs) list.push([tsMs, round2(clamped)]);
             }
           }
         }
         const effectivePeak = peak >= 0 ? peak : auxPeak;
-        if (effectivePeak >= 0) {
-          vals.push([mappedKey, round2(effectivePeak)]);
-        }
+        if (effectivePeak >= 0) vals.push([mappedKey, round2(effectivePeak)]);
       }
-      if (vals.length) {
-        series.push([tsSec * 1000, vals]);
-      }
+      if (vals.length) series.push([tsSec * 1000, vals]);
     }
   }
-
   for (const bucket of Object.values(recentPoints)) {
     for (const [wKey, list] of Object.entries(bucket)) {
       list.sort((a, b) => a[0] - b[0]);
       if (list.length > 60) bucket[wKey] = downsample(list, 60);
     }
   }
-
   const { relayBalances, relayStats } = computeRelaySeries(rawRelays, nowSec);
-  const relayCount = Object.keys(relayBalances).length;
-  const health = buildHealthSummary(rawStatus, relayCount, nowSec);
-  const relayList = await readRelaysDoc();
+  const health = buildHealthSummary(rawStatus, Object.keys(relayBalances).length, nowSec);
   const relayMeta = {};
+  const budgets = [];
   for (const item of relayList) {
     const slug = slugifyRelayId(item.id || item.slug || item.label || "");
+    const protocol = inferProtocol(item.baseURL || item.baseUrl || item.url || "", item.protocol);
     relayMeta[slug] = {
       warnBelow: parseFiniteNum(item.warnBelow),
       hotBelow: parseFiniteNum(item.hotBelow),
       carrier: String(item.carrier || "balances").trim().toLowerCase() || "balances",
-      protocol: inferProtocol(item.baseURL || item.baseUrl || item.url || "", item.protocol),
+      protocol,
       unit: item.unit != null ? String(item.unit) : "",
     };
+    if (protocol === "budget") {
+      budgets.push({
+        id: slug,
+        label: String(item.label || slug).trim(),
+        carrier: String(item.carrier || "balances").trim().toLowerCase() || "balances",
+        budgetTotal: parseFiniteNum(item.budgetTotal) ?? 0,
+        budgetStart: String(item.budgetStart || ""),
+        budgetProvider: String(item.budgetProvider || "all"),
+        unit: item.unit != null && String(item.unit) ? String(item.unit) : "$",
+        warnBelow: parseFiniteNum(item.warnBelow),
+        hotBelow: parseFiniteNum(item.hotBelow),
+      });
+    }
   }
-
-  return {
-    hours,
-    samples: downsample(series, MAX_POINTS),
-    recentPoints,
-    relayBalances,
-    relayStats,
-    relayMeta,
-    health,
-    statusAt: health.statusAt,
-    result: health.result,
-    sources: health.sources,
-  };
+  return { hours, samples: downsample(series, MAX_POINTS), recentPoints, relayBalances, relayStats, relayMeta, budgets, health, statusAt: health.statusAt, result: health.result, sources: health.sources };
 }
 
 function triggerLoopbackRefresh() {
@@ -849,147 +1048,119 @@ function triggerLoopbackRefresh() {
       if (!ROUTE_RE.test(token)) return false;
       return new Promise((resolve) => {
         const req = http.get(
-          {
-            hostname: "127.0.0.1",
-            port: PORT,
-            path: `/quota/${token}?fresh=1`,
-            timeout: 5000,
-            headers: {
-              Host: `127.0.0.1:${PORT}`,
-            },
-          },
+          { hostname: "127.0.0.1", port: PORT, path: `/quota/${token}?fresh=1`, timeout: 5000, headers: { Host: `127.0.0.1:${PORT}` } },
           (res) => {
             res.resume();
             res.on("end", () => resolve(res.statusCode === 200));
             res.on("error", () => resolve(false));
           }
         );
-        req.on("timeout", () => {
-          req.destroy();
-          resolve(false);
-        });
+        req.on("timeout", () => { req.destroy(); resolve(false); });
         req.on("error", () => resolve(false));
       });
+    })
+    .then((ok) => {
+      if (!ok) ensureCollectorAlive();
+      return ok;
     })
     .catch(() => false);
 }
 
 export async function activate(t3x) {
-  t3x.handle("history", async (params) => {
-    return loadHistory(params && params.hours);
-  });
+  // Proactive non-blocking self-heal if collector exists and status is stale > 180s
+  loadHealth().then((h) => {
+    if (h && (h.ageSec === null || h.ageSec > 180)) ensureCollectorAlive();
+  }).catch(() => {});
 
-  t3x.handle("health", async () => {
-    return loadHealth();
-  });
-
+  t3x.handle("history", async (params) => loadHistory(params && params.hours));
+  t3x.handle("health", async () => loadHealth());
   t3x.handle("refresh", async () => {
     const refreshedLocalSource = await triggerLoopbackRefresh();
     const history = await loadHistory(168);
-    return {
-      ok: true,
-      refreshedLocalSource,
-      at: Date.now(),
-      health: history.health,
-      history,
-    };
+    return { ok: true, refreshedLocalSource, at: Date.now(), health: history.health, history };
   });
-
   t3x.handle("relaysList", async () => {
     const dir = quotaDir();
-    const [items, secrets, config] = await Promise.all([
-      readRelaysDoc(),
-      readJsonFile(path.join(dir, "secrets.json"), {}),
-      readCollectorConfig(),
-    ]);
-    return {
-      relays: items.map((item) => sanitizeRelayForUi(item, secrets)),
-      config,
-    };
+    const [items, secrets, config] = await Promise.all([readRelaysDoc(), loadSecretsMap(dir), readCollectorConfig()]);
+    return { relays: items.map((item) => sanitizeRelayForUi(item, secrets)), config };
   });
-
   t3x.handle("relaySave", async (params) => {
     const p = params && typeof params === "object" ? params : {};
-    const baseURL = String(p.baseURL || p.baseUrl || "").trim();
     const label = String(p.label || p.id || "").trim().slice(0, 36);
-    if (!label) return { ok: false, error: "请输入名称" };
-    if (!isSafeRelayUrl(baseURL)) return { ok: false, error: "仅支持 https:// 或本机 http://127.0.0.1 地址" };
-    const protocol = inferProtocol(baseURL, p.protocol);
+    if (!label) return { ok: false, error: "请输入名称", errorEn: "Please enter a label" };
+    const protocol = inferProtocol(p.baseURL || p.baseUrl || "", p.protocol);
+    const isBudget = protocol === "budget";
+    const baseURL = isBudget ? "" : String(p.baseURL || p.baseUrl || "").trim();
+    if (!isBudget && !isSafeRelayUrl(baseURL)) {
+      return { ok: false, error: "仅支持 https:// 或本机 http://127.0.0.1 地址", errorEn: "Only https:// or local http://127.0.0.1 URLs are allowed" };
+    }
     if (protocol === "custom" && !isSafeRelPath(p.endpoint)) {
-      return { ok: false, error: "自定义路径须以 / 开头且不含 .." };
+      return { ok: false, error: "自定义路径须以 / 开头且不含 ..", errorEn: "Custom endpoint must start with / and exclude .." };
     }
     const slug = slugifyRelayId(p.id || p.slug || label);
     const carrier = String(p.carrier || "balances").trim().toLowerCase() || "balances";
-    const apiKeyEnv = String(p.apiKeyEnv || "").trim();
-    const secretValue = String(p.secretValue || "").trim();
     const dir = quotaDir();
-    const [items, secretsRaw] = await Promise.all([
-      readRelaysDoc(),
-      readJsonFile(path.join(dir, "secrets.json"), {}),
-    ]);
-    const secrets = secretsRaw && typeof secretsRaw === "object" && !Array.isArray(secretsRaw) ? { ...secretsRaw } : {};
+    const [items, secrets] = await Promise.all([readRelaysDoc(), loadSecretsMap(dir)]);
+    const apiKeyEnv = isBudget ? "" : String(p.apiKeyEnv || "").trim();
+    const secretValue = isBudget ? "" : String(p.secretValue || "").trim();
     let secretRef = "";
-    if (secretValue) {
-      secretRef = `relay:${slug}`;
-      secrets[secretRef] = secretValue;
-      await atomicWritePrivateJson(path.join(dir, "secrets.json"), secrets);
-    } else if (!apiKeyEnv && p.secretRef && secrets[p.secretRef]) {
-      secretRef = String(p.secretRef);
-    } else if (!apiKeyEnv && secrets[`relay:${slug}`]) {
-      secretRef = `relay:${slug}`;
-    } else if (apiKeyEnv && secrets[`relay:${slug}`]) {
-      delete secrets[`relay:${slug}`];
-      await atomicWritePrivateJson(path.join(dir, "secrets.json"), secrets);
+    if (!isBudget) {
+      if (secretValue) {
+        secretRef = `relay:${slug}`;
+        secrets[secretRef] = secretValue;
+        await saveSecretsMap(secrets, dir);
+      } else if (!apiKeyEnv && p.secretRef && secrets[p.secretRef]) {
+        secretRef = String(p.secretRef);
+      } else if (!apiKeyEnv && secrets[`relay:${slug}`]) {
+        secretRef = `relay:${slug}`;
+      } else if (apiKeyEnv && secrets[`relay:${slug}`]) {
+        delete secrets[`relay:${slug}`];
+        await saveSecretsMap(secrets, dir);
+      }
+      if (!apiKeyEnv && !secretRef) {
+        return { ok: false, error: "请填写环境变量名或输入本机密钥", errorEn: "Provide an env var name or a local secret" };
+      }
     }
-
-    if (!apiKeyEnv && !secretRef) {
-      return { ok: false, error: "请填写环境变量名或直接输入密钥（仅存本机私密槽）" };
-    }
-
-    const entry = {
-      id: slug,
-      label,
-      baseURL,
-      protocol,
-      carrier,
-    };
-    if (p.kind === "subscription" || p.kind === "relay") entry.kind = p.kind;
-    if (apiKeyEnv) entry.apiKeyEnv = apiKeyEnv;
-    if (secretRef) entry.secretRef = secretRef;
-    if (p.userId != null && String(p.userId).trim()) entry.userId = String(p.userId).trim();
-    if (p.userIdHeader && /^[A-Za-z0-9-]+$/.test(String(p.userIdHeader).trim())) entry.userIdHeader = String(p.userIdHeader).trim();
-    const qpu = parseFiniteNum(p.quotaPerUnit);
-    if (qpu && qpu > 0) entry.quotaPerUnit = qpu;
-    if (p.unit != null && String(p.unit) !== "") entry.unit = String(p.unit).slice(0, 8);
-    if (protocol === "custom") {
-      entry.endpoint = String(p.endpoint || "").trim();
-      if (p.balancePath) entry.balancePath = String(p.balancePath).trim();
-      if (p.totalPath) entry.totalPath = String(p.totalPath).trim();
-      if (p.usedPath) entry.usedPath = String(p.usedPath).trim();
-      const div = parseFiniteNum(p.divisor);
-      if (div && div > 0) entry.divisor = div;
+    const entry = { id: slug, label, protocol, carrier };
+    if (isBudget) {
+      entry.unit = p.unit != null && String(p.unit) ? String(p.unit).slice(0, 8) : "$";
+      entry.budgetTotal = parseFiniteNum(p.budgetTotal) ?? 0;
+      if (p.budgetStart) entry.budgetStart = String(p.budgetStart).trim().slice(0, 16);
+      entry.budgetProvider = String(p.budgetProvider || "all").trim().slice(0, 32) || "all";
+    } else {
+      entry.baseURL = baseURL;
+      if (p.kind === "subscription" || p.kind === "relay") entry.kind = p.kind;
+      if (apiKeyEnv) entry.apiKeyEnv = apiKeyEnv;
+      if (secretRef) entry.secretRef = secretRef;
+      if (p.userId != null && String(p.userId).trim()) entry.userId = String(p.userId).trim();
+      if (p.userIdHeader && /^[A-Za-z0-9-]+$/.test(String(p.userIdHeader).trim())) entry.userIdHeader = String(p.userIdHeader).trim();
+      const qpu = parseFiniteNum(p.quotaPerUnit);
+      if (qpu && qpu > 0) entry.quotaPerUnit = qpu;
+      if (p.unit != null && String(p.unit) !== "") entry.unit = String(p.unit).slice(0, 8);
+      if (protocol === "custom") {
+        entry.endpoint = String(p.endpoint || "").trim();
+        if (p.balancePath) entry.balancePath = String(p.balancePath).trim();
+        if (p.totalPath) entry.totalPath = String(p.totalPath).trim();
+        if (p.usedPath) entry.usedPath = String(p.usedPath).trim();
+        const div = parseFiniteNum(p.divisor);
+        if (div && div > 0) entry.divisor = div;
+      }
     }
     const wb = parseFiniteNum(p.warnBelow);
     const hb = parseFiniteNum(p.hotBelow);
     if (wb !== null) entry.warnBelow = wb;
     if (hb !== null) entry.hotBelow = hb;
-
     const next = items.filter((it) => slugifyRelayId(it.id || it.slug || it.label || "") !== slug);
     next.push(entry);
     await atomicWritePrivateJson(path.join(dir, "relays.json"), { relays: next });
-    const refreshedLocalSource = await triggerLoopbackRefresh();
+    const refreshedLocalSource = isBudget ? true : await triggerLoopbackRefresh();
     return { ok: true, refreshedLocalSource, relays: next.map((it) => sanitizeRelayForUi(it, secrets)) };
   });
-
   t3x.handle("relayDelete", async (params) => {
     const slug = slugifyRelayId(params && (params.slug || params.id));
-    if (!slug) return { ok: false, error: "缺少来源 ID" };
+    if (!slug) return { ok: false, error: "缺少来源 ID", errorEn: "Missing source ID" };
     const dir = quotaDir();
-    const [items, secretsRaw] = await Promise.all([
-      readRelaysDoc(),
-      readJsonFile(path.join(dir, "secrets.json"), {}),
-    ]);
-    const secrets = secretsRaw && typeof secretsRaw === "object" && !Array.isArray(secretsRaw) ? { ...secretsRaw } : {};
+    const [items, secrets] = await Promise.all([readRelaysDoc(), loadSecretsMap(dir)]);
     const removed = items.filter((it) => slugifyRelayId(it.id || it.slug || it.label || "") === slug);
     const next = items.filter((it) => slugifyRelayId(it.id || it.slug || it.label || "") !== slug);
     await atomicWritePrivateJson(path.join(dir, "relays.json"), { relays: next });
@@ -1001,25 +1172,20 @@ export async function activate(t3x) {
         secChanged = true;
       }
     }
-    if (secChanged) await atomicWritePrivateJson(path.join(dir, "secrets.json"), secrets);
+    if (secChanged) await saveSecretsMap(secrets, dir);
     const refreshedLocalSource = await triggerLoopbackRefresh();
     return { ok: true, refreshedLocalSource, relays: next.map((it) => sanitizeRelayForUi(it, secrets)) };
   });
-
   t3x.handle("relayTest", async (params) => {
     const p = params && typeof params === "object" ? params : {};
-    const dir = quotaDir();
-    const secrets = await readJsonFile(path.join(dir, "secrets.json"), {});
+    const secrets = await loadSecretsMap(quotaDir());
     const secret = await resolveSecretForRelay(p, secrets, p.secretValue);
     return probeRelayLive(p, secret);
   });
-
   t3x.handle("scanLocalSources", async () => {
     const items = await readRelaysDoc();
-    const candidates = await scanLocalConfigSources(items);
-    return { candidates };
+    return { candidates: await scanLocalConfigSources(items) };
   });
-
   t3x.handle("configSet", async (params) => {
     const cur = await readCollectorConfig();
     const next = { ...cur };
@@ -1028,6 +1194,5 @@ export async function activate(t3x) {
     const refreshedLocalSource = await triggerLoopbackRefresh();
     return { ok: true, config: next, refreshedLocalSource };
   });
-
   return () => {};
 }
