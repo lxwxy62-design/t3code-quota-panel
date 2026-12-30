@@ -38,7 +38,7 @@
     const mockProviders = [
       { instanceId: "codex", driver: "codex", enabled: true, displayName: "Codex", plan: "官方 · Pro 200", official: true, usageLimits: { checkedAt: now, windows: [{ id: "primary", kind: "weekly", label: "每周", usedPercent: 14, resetsAt: h(120) }] } },
       { instanceId: "antigravity", driver: "antigravity", enabled: true, displayName: "Antigravity", official: true, usageLimits: { checkedAt: now, windows: [{ id: "gemini-5h", kind: "session", label: "Gemini 5h", usedPercent: 32, resetsAt: h(2.5) }, { id: "gemini-weekly", kind: "weekly", label: "Gemini 周", usedPercent: 21, resetsAt: h(96) }, { id: "3p-5h", kind: "session", label: "Claude/G 5h", usedPercent: 8, resetsAt: h(3) }, { id: "3p-weekly", kind: "weekly", label: "Claude/G 周", usedPercent: 12, resetsAt: h(96) }] } },
-      { instanceId: "dsh-acp", driver: "dsh-acp", enabled: true, displayName: "DSH", channels: [
+      { instanceId: "dsh", driver: "dsh", enabled: true, displayName: "DSH", channels: [
         { id: "go", brand: "opencode", name: "OpenCode Go", tag: "订阅", windows: [{ id: "go_5h", kind: "session", label: "5 小时", usedPercent: 5, resetsAt: h(4) }, { id: "go_w", kind: "weekly", label: "每周", usedPercent: 12, resetsAt: h(80) }] },
         { id: "wb", brand: "workbuddy", name: "WorkBuddy", tag: "中转", windows: [{ id: "wb", kind: "other", label: "余额 5553 · 今日-120", usedPercent: 0, resetsAt: null }] }
       ], usageLimits: { checkedAt: now, windows: [] } },
