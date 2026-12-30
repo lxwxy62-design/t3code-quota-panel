@@ -575,12 +575,12 @@ function jadeMount(host, refresh, usage, opts={}) {
       --btn-hover:rgba(23,19,10,0.09);
       --btn-active:rgba(23,19,10,0.12);
       --usage-bg:rgba(23,19,10,0.055);--usage-hover:rgba(23,19,10,0.105);--usage-fg:#2c2924;
-      --bar-codex:#4a4742;--bar-ag:#3f8a78;--bar-dsh:#5b72c8;--bar-other:#4a8f6d;
+      --bar-codex:#4a4742;--bar-ag:#3b8c74;--bar-dsh:#4e6dd8;--bar-other:#4a8f6d;
       --bar-claude:#c27d62;--bar-opencode:#5a829c;--opencode-inner:#cfcecd;--bar-grok:#4a4742;--bar-cursor:#6b7280;--bar-pi:#4d9f8a;--bar-copilot:#9e689c;--bar-kiro:#7b5ec7;--bar-muse:#4b74c9;--bar-workbuddy:#4a8fb0;
       --icon-cut:#ffffff;
       --bar-deepseek:#4d6bfe;--bar-glm:#2563eb;--bar-minimax:#e11d48;--bar-kimi:#334155;--bar-qwen:#6d28d9;--bar-codebuddy:#0284c7;--bar-qoder:#0f766e;--bar-gemini:#4285f4;--bar-cline:#475569;--bar-amp:#f59e0b;--bar-auggie:#7c3aed;--bar-goose:#0f766e;--bar-devin:#059669;--bar-junie:#16a34a;--bar-openrouter:#6366f1;--bar-siliconflow:#8b5cf6;
       --relay-0:#0284c7;--relay-1:#0d9488;--relay-2:#4f46e5;--relay-3:#7c3aed;--relay-4:#0891b2;--relay-5:#475569;
-      --line-codex:#4a4742;--line-ag:#3f8a78;--line-dsh:#5b72c8;--line-other:#4a8f6d;
+      --line-codex:#4a4742;--line-ag:#3b8c74;--line-dsh:#4e6dd8;--line-other:#4a8f6d;
       --line-claude:#c27d62;--line-opencode:#5a829c;--line-grok:#4a4742;--line-cursor:#6b7280;--line-pi:#4d9f8a;--line-copilot:#9e689c;--line-kiro:#7b5ec7;--line-muse:#4b74c9;--line-workbuddy:#4a8fb0;
       --line-deepseek:#4d6bfe;--line-glm:#2563eb;--line-minimax:#e11d48;--line-kimi:#334155;--line-qwen:#6d28d9;--line-codebuddy:#0284c7;--line-qoder:#0f766e;--line-gemini:#4285f4;--line-cline:#475569;--line-amp:#f59e0b;--line-auggie:#7c3aed;--line-goose:#0f766e;--line-devin:#059669;--line-junie:#16a34a;--line-openrouter:#6366f1;--line-siliconflow:#8b5cf6;
       --tone-warn:#cc8424;--tone-hot:#cf4b58;
@@ -606,12 +606,12 @@ function jadeMount(host, refresh, usage, opts={}) {
       --btn-hover:rgba(255,255,255,0.12);
       --btn-active:rgba(255,255,255,0.16);
       --usage-bg:rgba(255,255,255,0.085);--usage-hover:rgba(255,255,255,0.145);--usage-fg:#f4f3f8;
-      --bar-codex:#b8b5c2;--bar-ag:#5cad97;--bar-dsh:#7d92e0;--bar-other:#5cb085;
+      --bar-codex:#b8b5c2;--bar-ag:#56b395;--bar-dsh:#7892ec;--bar-other:#5cb085;
       --bar-claude:#cc896e;--bar-opencode:#729db8;--opencode-inner:#4b4646;--bar-grok:#b8b5c2;--bar-cursor:#9ca3af;--bar-pi:#5cad97;--bar-copilot:#b57fb3;--bar-kiro:#957be0;--bar-muse:#6b91e0;--bar-workbuddy:#62a8c9;
       --icon-cut:#19191e;
       --bar-deepseek:#758eff;--bar-glm:#60a5fa;--bar-minimax:#fb7185;--bar-kimi:#cbd5e1;--bar-qwen:#a78bfa;--bar-codebuddy:#38bdf8;--bar-qoder:#2dd4bf;--bar-gemini:#60a5fa;--bar-cline:#cbd5e1;--bar-amp:#fbbf24;--bar-auggie:#a78bfa;--bar-goose:#2dd4bf;--bar-devin:#34d399;--bar-junie:#4ade80;--bar-openrouter:#818cf8;--bar-siliconflow:#a78bfa;
       --relay-0:#38bdf8;--relay-1:#2dd4bf;--relay-2:#818cf8;--relay-3:#a78bfa;--relay-4:#22d3ee;--relay-5:#94a3b8;
-      --line-codex:#b8b5c2;--line-ag:#5cad97;--line-dsh:#7d92e0;--line-other:#5cb085;
+      --line-codex:#b8b5c2;--line-ag:#56b395;--line-dsh:#7892ec;--line-other:#5cb085;
       --line-claude:#cc896e;--line-opencode:#729db8;--line-grok:#b8b5c2;--line-cursor:#9ca3af;--line-pi:#5cad97;--line-copilot:#b57fb3;--line-kiro:#957be0;--line-muse:#6b91e0;--line-workbuddy:#62a8c9;
       --line-deepseek:#758eff;--line-glm:#60a5fa;--line-minimax:#fb7185;--line-kimi:#cbd5e1;--line-qwen:#a78bfa;--line-codebuddy:#38bdf8;--line-qoder:#2dd4bf;--line-gemini:#60a5fa;--line-cline:#cbd5e1;--line-amp:#fbbf24;--line-auggie:#a78bfa;--line-goose:#2dd4bf;--line-devin:#34d399;--line-junie:#4ade80;--line-openrouter:#818cf8;--line-siliconflow:#a78bfa;
       --tone-warn:#dfa03a;--tone-hot:#e3626e;
@@ -713,6 +713,11 @@ function jadeMount(host, refresh, usage, opts={}) {
     .pop-chk input{accent-color:var(--accent-check);width:13px;height:13px;margin:0;cursor:pointer;flex:none}
     .pop-chk-lbl{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
     .pop-chk-tag{font-size:9.5px;color:var(--muted);flex:none;white-space:nowrap}
+    .pop-foot{
+      margin-top:4px;padding:4px 7px 2px;border-top:1px solid var(--edge-soft);
+      font-size:10px;line-height:1.2;color:var(--muted);opacity:0.82;
+      display:flex;align-items:center;justify-content:space-between;gap:6px;
+    }
     .health-dot{width:5px;height:5px;border-radius:50%;flex:none;opacity:0.88}
     .health-dot.warn{background:var(--tone-warn-solid)}
     .bar-items{
@@ -792,7 +797,7 @@ function jadeMount(host, refresh, usage, opts={}) {
       display:grid;grid-template-columns:subgrid;column-gap:inherit;row-gap:1px;
     }
     .sub-tree::before{
-      content:"";position:absolute;left:4px;top:3px;bottom:3px;width:1.5px;
+      content:"";position:absolute;left:4.5px;top:9px;bottom:10px;width:1px;
       border-radius:99px;background:var(--edge-soft);pointer-events:none;
     }
     .sub-tree > *{grid-column:1/-1}
@@ -803,7 +808,7 @@ function jadeMount(host, refresh, usage, opts={}) {
       height:20px;margin:0 0 1px;padding:0 0 0 10px;
       font-size:11px;font-weight:600;color:var(--sub);
     }
-    .sub-head + .line{margin-top:1px}
+    .sub-head + .line{margin-top:2px}
     .sub-tree .sub-head:not(:first-child){margin-top:5px}
     .sub-name{
       min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
@@ -818,6 +823,22 @@ function jadeMount(host, refresh, usage, opts={}) {
     .bal-right{
       margin-left:auto;display:inline-flex;align-items:baseline;gap:3px;flex:none;white-space:nowrap;
     }
+    .bal-right[data-alt]{
+      display:grid;grid-template-columns:auto;align-items:center;justify-items:end;
+    }
+    .bal-right[data-alt] .bal-main{
+      grid-area:1/1;display:inline-flex;align-items:baseline;gap:3px;white-space:nowrap;
+      transition:opacity 130ms cubic-bezier(0.22,1,0.36,1);
+    }
+    .bal-right[data-alt]::after{
+      content:attr(data-alt);
+      grid-area:1/1;font-size:10.5px;font-weight:500;line-height:1;color:var(--sub);
+      white-space:nowrap;opacity:0;pointer-events:none;
+      transition:opacity 130ms cubic-bezier(0.22,1,0.36,1);
+    }
+    .bal-right[data-alt][data-pace="ahead"]::after{color:var(--warn-fg)}
+    .bal-row:hover .bal-right[data-alt] .bal-main{opacity:0}
+    .bal-row:hover .bal-right[data-alt]::after{opacity:0.96}
     .bal-val{font-size:12px;font-weight:700;line-height:1;color:var(--fg)}
     .bal-val.hot{color:var(--hot-fg)}
     .bal-unit{font-size:10px;font-weight:500;line-height:1;color:var(--muted)}
@@ -1945,7 +1966,7 @@ function jadeMount(host, refresh, usage, opts={}) {
     addAction(
       ["M21 12a9 9 0 1 1-2.64-6.36", "M21 3v6h-6"],
       refreshingNow ? tr("正在刷新…", "Refreshing…") : tr("立即刷新", "Refresh"),
-      Number.isFinite(lastTs) ? bjTime(lastTs) : "",
+      "",
       () => {
         closeMenu()
         runRefresh()
@@ -1962,7 +1983,12 @@ function jadeMount(host, refresh, usage, opts={}) {
       }
     )
 
-    if (!rows.length) return
+    const appendMenuFoot = () => {
+      if (!Number.isFinite(lastTs)) return
+      const foot = node(morePop, "div", "pop-foot")
+      node(foot, "span", "", tr("更新于 " + bjTime(lastTs), "Updated " + bjTime(lastTs)))
+    }
+    if (!rows.length) { appendMenuFoot(); return }
     const sep = doc.createElement("hr")
     sep.className = "pop-sep"
     sep.setAttribute("aria-hidden", "true")
@@ -2046,6 +2072,7 @@ function jadeMount(host, refresh, usage, opts={}) {
         }
       }
     }
+    appendMenuFoot()
   }
 
   function clampPopoverFallback() {
@@ -2238,12 +2265,33 @@ function jadeMount(host, refresh, usage, opts={}) {
         jadeIcon(row, iconKey, chName, iconDriver, 12)
         const sn = node(row, "span", "sub-name", chName)
         sn.title = chName
-        const right = node(row, "span", "bal-right")
-        node(right, "span", "bal-val" + (emptyPool ? " hot" : ""), disp.num)
-        const unitLabel = emptyPool ? tr("已用尽", "Empty") : disp.unit
-        if (unitLabel) node(right, "span", "bal-unit" + (emptyPool ? " hot" : ""), unitLabel)
         const avgInfo = buildAvgText(relayStatHint)
         const burnDisplay = burn ? tr(burn, burn.replace("今日-", "Today -")) : ""
+        let balHoverAlt = ""
+        if (showPace && !emptyPool) {
+          const bm = /^今日-(.+)$/.exec(burn || "")
+          const todayNum = bm ? bm[1].trim() : (relayStatHint && relayStatHint.todayBurn > 0 ? fmtSimpleNum(relayStatHint.todayBurn) : "")
+          const hasAvg = Boolean(relayStatHint && relayStatHint.avgDailyBurn > 0)
+          const dl = avgInfo.daysLeft
+          const daysCompact = hasAvg
+            ? (dl >= 1 ? tr("约" + (dl >= 10 ? Math.round(dl) : dl.toFixed(1)) + "天", "~" + (dl >= 10 ? Math.round(dl) : dl.toFixed(1)) + "d") : tr("不足1天", "<1d"))
+            : ""
+          if (todayNum && daysCompact) balHoverAlt = tr("今日-" + todayNum + " · " + daysCompact, "Today -" + todayNum + " · " + daysCompact)
+          else if (hasAvg) balHoverAlt = tr("日均-" + fmtSimpleNum(relayStatHint.avgDailyBurn) + " · " + daysCompact, "Avg -" + fmtSimpleNum(relayStatHint.avgDailyBurn) + " · " + daysCompact)
+          else if (todayNum) balHoverAlt = tr("今日-" + todayNum, "Today -" + todayNum)
+        }
+        const balRight = node(row, "span", "bal-right")
+        const unitLabel = emptyPool ? tr("已用尽", "Empty") : disp.unit
+        if (balHoverAlt) {
+          balRight.dataset.alt = balHoverAlt
+          if (avgInfo.daysLeft < 7) balRight.dataset.pace = "ahead"
+          const balMain = node(balRight, "span", "bal-main")
+          node(balMain, "span", "bal-val" + (emptyPool ? " hot" : ""), disp.num)
+          if (unitLabel) node(balMain, "span", "bal-unit" + (emptyPool ? " hot" : ""), unitLabel)
+        } else {
+          node(balRight, "span", "bal-val" + (emptyPool ? " hot" : ""), disp.num)
+          if (unitLabel) node(balRight, "span", "bal-unit" + (emptyPool ? " hot" : ""), unitLabel)
+        }
         row.title = [r.name + (chName !== r.name ? " · " + chName : ""), tr("可用余额 ", "Balance ") + disp.num + (unitLabel ? " " + unitLabel : ""), burnDisplay, avgInfo.text].filter(Boolean).join(" · ")
         if (showPace && (emptyPool || avgInfo.daysLeft < 7) && (burnDisplay || avgInfo.text)) {
           node(container, "div", "bal-meta", [burnDisplay, avgInfo.text].filter(Boolean).join(" · "))
@@ -2373,11 +2421,12 @@ function jadeMount(host, refresh, usage, opts={}) {
           const MAX_CH_VISIBLE = 4
           const isExp = expandedCarriers.has(r.key)
           const shownChannels = (!isExp && r.channels.length > MAX_CH_VISIBLE) ? r.channels.slice(0, MAX_CH_VISIBLE) : r.channels
+          const carrierBrand = jadeBrandKind(r.key, r.driver, r.name)
           const subTree = node(group, "div", "sub-tree")
           for (const ch of shownChannels) {
             const chActive = ch.items.filter(w => !isZeroPlaceholder(w))
             const chVisible = hideZero && chActive.length > 0 ? chActive : ch.items
-            const chBarBrand = ch.brand === "gemini" ? "antigravity" : ch.brand
+            const chBarBrand = carrierBrand === "dsh" ? "dsh" : (ch.brand === "gemini" ? "antigravity" : ch.brand)
             const chSlug = ch.items.some(it => !!balanceAmount(it))
               ? matchRelaySlug({ key: ch.id, plan: ch.name, name: ch.name })
               : null

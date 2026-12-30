@@ -379,13 +379,23 @@ def run_tests(save_shots: bool) -> int:
 
                   const dshGrp = Array.from(openSR.querySelectorAll('section.group'))[2];
                   const hasSubTree = !!dshGrp.querySelector('.sub-tree');
+                  const subTreeRail = getComputedStyle(dshGrp.querySelector('.sub-tree'), '::before');
+                  const railMeta = { width: subTreeRail.width, top: subTreeRail.top, bottom: subTreeRail.bottom };
+                  const carrierColors = {
+                    codex: getComputedStyle(openSR.querySelectorAll('section.group')[0].querySelector('.fill.nonzero')).backgroundColor,
+                    agy: getComputedStyle(openSR.querySelectorAll('section.group')[1].querySelector('.fill.nonzero')).backgroundColor,
+                    dshBar: getComputedStyle(dshGrp.querySelector('.fill.nonzero')).backgroundColor,
+                    dshMini: getComputedStyle(closedSR.querySelectorAll('.item')[2].querySelector('.mini-fill.nonzero')).backgroundColor,
+                  };
                   const balRow = dshGrp.querySelector('.bal-row');
+                  const balRight = balRow?.querySelector('.bal-right');
                   const balInfo = {
                     val: balRow?.querySelector('.bal-val')?.textContent,
                     unit: balRow?.querySelector('.bal-unit')?.textContent,
                     hasSubTag: dshGrp.querySelectorAll('.sub-tag').length,
                     tracksInBalRow: balRow ? balRow.querySelectorAll('.track').length : -1,
                     balMetaCount: dshGrp.querySelectorAll('.bal-meta').length,
+                    alt: balRight?.dataset?.alt || '',
                   };
                   const cardTextClean = openSR.querySelector('.groups').textContent;
                   const noNoiseWords = !cardTextClean.includes("官方") && !cardTextClean.includes("订阅") && !cardTextClean.includes("中转");
@@ -410,8 +420,11 @@ def run_tests(save_shots: bool) -> int:
                   noPaceBox.style.width = '292px';
                   document.body.appendChild(noPaceBox);
                   const noPaceView = jadeMount(noPaceBox, async () => {}, () => {}, { persist: false, open: true });
-                  noPaceView.update([{ instanceId: "codex", driver: "codex", enabled: true, displayName: "Codex", usageLimits: { checkedAt: new Date().toISOString(), windows: [{ id: "primary", kind: "weekly", label: "Weekly", usedPercent: 12, resetsAt: new Date(Date.now() + 108 * 3600000).toISOString() }] } }], [], null, { showPace: false });
-                  const noPaceAltCount = noPaceBox.shadowRoot.querySelectorAll('.stamp[data-alt]').length;
+                  noPaceView.update([
+                    { instanceId: "codex", driver: "codex", enabled: true, displayName: "Codex", usageLimits: { checkedAt: new Date().toISOString(), windows: [{ id: "primary", kind: "weekly", label: "Weekly", usedPercent: 12, resetsAt: new Date(Date.now() + 108 * 3600000).toISOString() }] } },
+                    { instanceId: "dsh", driver: "dsh", enabled: true, displayName: "DSH", channels: [{ id: "dsh:workbuddy", brand: "workbuddy", name: "WorkBuddy", tag: "中转", windows: [{ id: "wb_bal", kind: "other", label: "余额 5553", usedPercent: 0, resetsAt: null }] }], usageLimits: { checkedAt: new Date().toISOString(), windows: [] } },
+                  ], [], null, { showPace: false, history: window.__MOCK_HISTORY });
+                  const noPaceAltCount = noPaceBox.shadowRoot.querySelectorAll('.stamp[data-alt], .bal-right[data-alt]').length;
                   noPaceView.dispose();
                   noPaceBox.remove();
                   const settingsRowKeys = runHost.getSettingsRows().map((r) => r.key);
@@ -429,6 +442,8 @@ def run_tests(save_shots: bool) -> int:
                   // Popover actions: open ⋯, verify :popover-open, toggle Remaining -> Used without closing, open Trends
                   menuBtn.click(); await wait(80);
                   const popOpen1 = morePop.matches(':popover-open');
+                  const popFootZh = morePop.querySelector('.pop-foot')?.textContent?.trim() || '';
+                  const refreshBtnEnd = Array.from(morePop.querySelectorAll('.pop-item'))[2]?.querySelector('.pop-item-end')?.textContent || '';
                   const flipItem = Array.from(morePop.querySelectorAll('.pop-item'))[1];
                   flipItem.click(); await wait(50);
                   const popStayedOpen = morePop.matches(':popover-open');
@@ -626,8 +641,10 @@ def run_tests(save_shots: bool) -> int:
                   ], [], null, { history: window.__MOCK_HISTORY, showPace: true, hideZero: true, showAux: true });
                   enBox.shadowRoot.querySelector('.aux-toggle-btn').click(); await wait(30);
                   const enAltStamps = Array.from(enBox.shadowRoot.querySelectorAll('.stamp[data-alt]')).map((s) => s.dataset.alt || '');
+                  const enBalAlt = enBox.shadowRoot.querySelector('.bal-right[data-alt]')?.dataset?.alt || '';
                   const enTextCard = enBox.shadowRoot.textContent;
                   enBox.shadowRoot.querySelector('.menu-btn').click(); await wait(40);
+                  const enPopFoot = enBox.shadowRoot.querySelector('.more-pop .pop-foot')?.textContent?.trim() || '';
                   const enTextMenu = enBox.shadowRoot.querySelector('.more-pop').textContent;
                   Array.from(enBox.shadowRoot.querySelectorAll('.pop-item'))[0].click(); await wait(40);
                   const enTextAnalysis = enBox.shadowRoot.textContent;
@@ -649,8 +666,8 @@ def run_tests(save_shots: bool) -> int:
                     tiles, agySubHeads, agyPaceNotes, auxInlineCount, auxCollapsedInfo, noticeBoxDefault,
                     defaultPopResetCount, auxChkDefaultChecked, auxExpInfo, alignSpreads,
                     auxLinesAfterFold, auxToggleWhenUnchecked, popResetWhenUnchecked, auxToggleAfterReset, auxLinesAfterReset,
-                    hasSubTree, balInfo, noNoiseWords, trackHeight, primaryBarMeta, noPaceAltCount, settingsRowKeys, bloatCounts,
-                    popOpen1, popStayedOpen, flipUpdated, backArrowVisible, analysisNoDisclaimer,
+                    hasSubTree, railMeta, carrierColors, balInfo, noNoiseWords, trackHeight, primaryBarMeta, noPaceAltCount, settingsRowKeys, bloatCounts,
+                    popOpen1, popFootZh, refreshBtnEnd, popStayedOpen, flipUpdated, backArrowVisible, analysisNoDisclaimer,
                     trendCaptionRem, trendNoteRem, defaultBadge, scrubActive, scrubLineVis, scrubRestored,
                     trendCaptionUsed, trendNoteUsed, returnedToDetails,
                     dshAfterHideWb, barAfterHideCodex, grpAfterHideCodex, trendTitlesFiltered, trendSegPad, trendHasCommaBalance, restoredGroups, auxStillCollapsedAfterRestoreAll,
@@ -658,7 +675,7 @@ def run_tests(save_shots: bool) -> int:
                     collapsedChCount, moreBtnText, expandedChCount, manyNames, hasBanned,
                     auxLowTiles, auxLowUrgentCount, auxLowPulse, auxLowHasInlineBtn, auxLowPureChevron, auxLowCollapsedByDefault, auxLowHasRawCorner,
                     auxExpTrackH, auxLowLoudVals, maxLineHeight, auxHiddenWhenOff, primaryUrgentText, darkColorScheme,
-                    enTextCard, enTextMenu, enTextAnalysis, enAltStamps,
+                    enTextCard, enTextMenu, enTextAnalysis, enAltStamps, enBalAlt, enPopFoot,
                   };
                 }""",
                 [t3x_web_js],
@@ -685,7 +702,10 @@ def run_tests(save_shots: bool) -> int:
             for tc in res["truncChecks"]:
                 assert not tc["clipped"], f"Clipped text detected: {tc}"
             assert res["hasSubTree"] is True
-            assert res["balInfo"] == {"val": "5,553", "unit": "积分", "hasSubTag": 0, "tracksInBalRow": 0, "balMetaCount": 0}, res["balInfo"]
+            assert res["railMeta"] == {"width": "1px", "top": "9px", "bottom": "10px"}, res["railMeta"]
+            cc = res["carrierColors"]
+            assert cc["codex"] == "rgb(74, 71, 66)" and cc["agy"] == "rgb(59, 140, 116)" and cc["dshBar"] == "rgb(78, 109, 216)" and cc["dshBar"] == cc["dshMini"], cc
+            assert res["balInfo"] == {"val": "5,553", "unit": "积分", "hasSubTag": 0, "tracksInBalRow": 0, "balMetaCount": 0, "alt": "今日-62 · 约38天"}, res["balInfo"]
             assert res["noNoiseWords"] is True, "Redundant 官方/订阅/中转 text leaked on card"
             assert abs(res["trackHeight"] - 3.5) <= 0.2, res["trackHeight"]
             pbm = res["primaryBarMeta"]
@@ -701,6 +721,7 @@ def run_tests(save_shots: bool) -> int:
             assert bc["tools"] == 0 and bc["footer"] == 0 and bc["groupSep"] == 0 and bc["subSep"] == 0 and bc["subAux"] == 0, bc
             assert bc["headHeight"] <= 28.0 and bc["shellHeight"] <= 350.0, bc
             assert res["popOpen1"] is True and res["popStayedOpen"] is True and "已用" in res["flipUpdated"]
+            assert res["popFootZh"].startswith("更新于 ") and res["refreshBtnEnd"] == "", (res["popFootZh"], res["refreshBtnEnd"])
             assert res["backArrowVisible"] is True and res["analysisNoDisclaimer"] is True and res["returnedToDetails"] is True
             assert res["trendCaptionRem"] == "剩余" and "最低" in res["trendNoteRem"] and "当前" not in res["trendNoteRem"], (res["trendCaptionRem"], res["trendNoteRem"])
             assert res["trendCaptionUsed"] == "已用" and "峰值" in res["trendNoteUsed"] and "当前" not in res["trendNoteUsed"], (res["trendCaptionUsed"], res["trendNoteUsed"])
@@ -732,6 +753,8 @@ def run_tests(save_shots: bool) -> int:
             assert not cjk_re.search(res["enTextMenu"]), f"CJK leaked in EN menu: {res['enTextMenu']}"
             assert not cjk_re.search(res["enTextAnalysis"]), f"CJK leaked in EN analysis: {res['enTextAnalysis']}"
             assert len(res["enAltStamps"]) >= 2 and all(a and not cjk_re.search(a) for a in res["enAltStamps"]), res["enAltStamps"]
+            assert res["enBalAlt"] == "Today -62 · ~38d" and not cjk_re.search(res["enBalAlt"]), res["enBalAlt"]
+            assert res["enPopFoot"].startswith("Updated ") and not cjk_re.search(res["enPopFoot"]), res["enPopFoot"]
             assert "Claude / GPT" in res["enTextCard"] and "pts" in res["enTextCard"] and "Visible items" in res["enTextMenu"] and "Extra" in res["enTextMenu"]
             # Real Playwright hover check for S2 in-place crossfade (fresh mount so card is in live __LIVE_GROUPS state)
             hover_pt = page.evaluate(
@@ -780,6 +803,53 @@ def run_tests(save_shots: bool) -> int:
             assert hover_m["mainOpacity"] <= 0.05 and hover_m["altOpacity"] >= 0.9 and not hover_m["stampOverflow"], hover_m
             assert "速率" in hover_m["altContent"] or "耗尽" in hover_m["altContent"] or "可撑" in hover_m["altContent"], hover_m
             print("HOVER_S2_OK:", json.dumps(hover_m, ensure_ascii=False))
+            # Real Playwright hover check for P1 credit balance row in-place crossfade
+            bal_pt = page.evaluate(
+                r"""() => {
+                  const box = document.createElement('div');
+                  box.id = 'bal-hover-box';
+                  box.style.width = '292px';
+                  box.style.padding = '12px';
+                  document.body.appendChild(box);
+                  const now = new Date().toISOString();
+                  const v = jadeMount(box, async () => {}, () => {}, { persist: false, open: true });
+                  v.update([
+                    { instanceId: "dsh", driver: "dsh", enabled: true, displayName: "DSH", channels: [
+                      { id: "dsh:workbuddy", brand: "workbuddy", name: "WorkBuddy", tag: "中转", windows: [{ id: "wb_bal", kind: "other", label: "余额 5553", usedPercent: 0, resetsAt: null }] },
+                    ], usageLimits: { checkedAt: now, windows: [] } },
+                  ], [], null, { showPace: true, history: window.__MOCK_HISTORY });
+                  window.__balHoverView = v;
+                  const row = box.shadowRoot.querySelector('.bal-row');
+                  const r = row.getBoundingClientRect();
+                  return { x: r.left + r.width * 0.5, y: r.top + r.height * 0.5, beforeH: Math.round(r.height * 10) / 10 };
+                }"""
+            )
+            page.mouse.move(bal_pt["x"], bal_pt["y"])
+            page.wait_for_timeout(220)
+            bal_hm = page.evaluate(
+                r"""() => {
+                  const box = document.getElementById('bal-hover-box');
+                  const row = box.shadowRoot.querySelector('.bal-row');
+                  const right = row.querySelector('.bal-right');
+                  const main = right.querySelector('.bal-main');
+                  const r = row.getBoundingClientRect();
+                  const out = {
+                    afterH: Math.round(r.height * 10) / 10,
+                    mainOpacity: parseFloat(getComputedStyle(main).opacity),
+                    altOpacity: parseFloat(getComputedStyle(right, '::after').opacity),
+                    altContent: getComputedStyle(right, '::after').content,
+                    rowOverflow: row.scrollWidth > row.clientWidth + 0.5,
+                  };
+                  window.__balHoverView.dispose();
+                  box.remove();
+                  delete window.__balHoverView;
+                  return out;
+                }"""
+            )
+            assert bal_hm["afterH"] <= 24.0 and abs(bal_hm["afterH"] - bal_pt["beforeH"]) <= 0.5, (bal_pt, bal_hm)
+            assert bal_hm["mainOpacity"] <= 0.05 and bal_hm["altOpacity"] >= 0.9 and not bal_hm["rowOverflow"], bal_hm
+            assert "今日-62" in bal_hm["altContent"] and "38天" in bal_hm["altContent"], bal_hm
+            print("HOVER_P1_OK:", json.dumps(bal_hm, ensure_ascii=False))
             assert not console_errors, console_errors
             ctx.close()
 
@@ -953,7 +1023,7 @@ def run_tests(save_shots: bool) -> int:
                     sctx.close()
         finally:
             browser.close()
-    print("ALL_084_UI_E2E_OK" + ("_WITH_SCREENSHOTS" if save_shots else ""))
+    print("ALL_085_UI_E2E_OK" + ("_WITH_SCREENSHOTS" if save_shots else ""))
     return 0
 
 
