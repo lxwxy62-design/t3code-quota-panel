@@ -376,7 +376,7 @@ class Service(unittest.TestCase):
             "accounts": [
                 {"driver": "codex", "limits": {"checkedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "windows": [{"id": "primary", "kind": "weekly", "usedPercent": 12}]}},
                 {"driver": "antigravity", "limits": {"checkedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "windows": [
-                    {"id": "gemini-5h", "kind": "session", "usedPercent": 72},
+                    {"id": "gemini-5h", "kind": "session", "usedPercent": 82},
                     {"id": "gemini-weekly", "kind": "weekly", "usedPercent": 18},
                     {"id": "3p-5h", "kind": "session", "usedPercent": 0},
                     {"id": "3p-weekly", "kind": "weekly", "usedPercent": 0},
@@ -396,7 +396,7 @@ class Service(unittest.TestCase):
              patch.object(cli, "_discover_dsh_relays", return_value=fake_cfg):
             now_rep = cli.report()
             rel_rep = cli.relays_report()
-        self.assertEqual(now_rep["suggestion"], "antigravity")
+        self.assertEqual(now_rep["suggestion"], "dsh-go")
         self.assertIn("Claude / GPT", now_rep.get("dualPoolHint", ""))
         self.assertEqual(now_rep["relays"][0]["label"], "WorkBuddy")
         self.assertEqual(now_rep["relays"][0]["tag"], "中转")
@@ -404,6 +404,27 @@ class Service(unittest.TestCase):
         self.assertEqual(rel_rep["relays"][0]["host"], "127.0.0.1:7864")
         self.assertNotIn("SECRET_TOK", json.dumps(rel_rep))
         self.assertNotIn("\u53cd\u4ee3", json.dumps(now_rep, ensure_ascii=False))
+
+        # Auxiliary pool low (94%) while primary Gemini is healthy (19%): never call Gemini extra pool, pick Codex (2%)
+        fake_limits_aux_low = {
+            "accounts": [
+                {"driver": "codex", "limits": {"checkedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "windows": [{"id": "primary", "kind": "weekly", "usedPercent": 2}]}},
+                {"driver": "antigravity", "limits": {"checkedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "windows": [
+                    {"id": "gemini-5h", "kind": "session", "usedPercent": 9},
+                    {"id": "gemini-weekly", "kind": "weekly", "usedPercent": 19},
+                    {"id": "3p-5h", "kind": "session", "usedPercent": 89},
+                    {"id": "3p-weekly", "kind": "weekly", "usedPercent": 94},
+                ]}},
+            ],
+            "quotaSources": [],
+        }
+        with patch.object(cli, "_read_t3_limits_doc", return_value=(fake_limits_aux_low, "t3x")), \
+             patch.object(cli, "_load_dsh_query", return_value=lambda: {"usage": {"weekly": {"used": 5}}}), \
+             patch.object(cli, "_fetch_dsh_relays", return_value=(fake_relay, "ok")), \
+             patch.object(cli, "_discover_dsh_relays", return_value=fake_cfg):
+            aux_low_rep = cli.report()
+        self.assertEqual(aux_low_rep["suggestion"], "codex")
+        self.assertNotIn("dualPoolHint", aux_low_rep)
 
     @unittest.skipUnless(install.target.is_file(), "Requires local stock T3 Code server.asar")
     def test_version(self):

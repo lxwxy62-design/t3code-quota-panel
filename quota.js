@@ -196,6 +196,15 @@ function jadeIsBalanceItem(it) {
   return !!(m && (it.value === 0 || it.value === 100) && !Number.isFinite(it.reset))
 }
 
+function jadePrimaryItems(row) {
+  if (!row) return []
+  if (Array.isArray(row.channels) && row.channels.length) {
+    const nonAux = row.channels.filter(ch => !ch.auxiliary).flatMap(ch => ch.items || [])
+    if (nonAux.length) return nonAux
+  }
+  return Array.isArray(row.items) ? row.items : []
+}
+
 function jadeRows(providers=[], sources=[]) {
   const rows = new Map()
   function filterCodex(windows, drv) {
@@ -235,8 +244,12 @@ function jadeRows(providers=[], sources=[]) {
         if (channels) items = channels.flatMap(ch => ch.items)
       }
     }
-    const pctItems = items.filter(it => !jadeIsBalanceItem(it))
-    const valSource = pctItems.length ? pctItems : items
+    const nonAux = Array.isArray(channels) && channels.some(ch => ch.auxiliary)
+      ? channels.filter(ch => !ch.auxiliary).flatMap(ch => ch.items || [])
+      : items
+    const primaryPoolItems = nonAux.length ? nonAux : items
+    const pctItems = primaryPoolItems.filter(it => !jadeIsBalanceItem(it))
+    const valSource = pctItems.length ? pctItems : primaryPoolItems
     rows.set(key, {
       key,
       driver: driver || prev?.driver || "",
@@ -546,62 +559,64 @@ function jadeMount(host, refresh, usage, opts={}) {
       display:block;box-sizing:border-box;width:100%;min-width:0;
       padding:8px 0 0;margin-top:6px;border-top:1px solid var(--edge-soft);
       container-type:inline-size;font-family:inherit;font-variant-numeric:tabular-nums;
+      color-scheme:light;
       --fg:#2c2924;--sub:#686058;--muted:#7a7269;
       --edge-soft:rgba(23,19,10,0.08);
+      --pop-bg:#ffffff;--pop-shadow:0 10px 28px rgba(23,19,10,0.14),0 2px 6px rgba(23,19,10,0.06);
       --bar-bg:rgba(23,19,10,0.036);
       --bar-edge:rgba(23,19,10,0.068);
       --bar-shine:rgba(255,255,255,0.62);
       --bar-shadow:0 1px 2px rgba(23,19,10,0.045);
-      --track:rgba(23,19,10,0.105);
-      --track-inset:rgba(23,19,10,0.08);
-      --item-hover:rgba(23,19,10,0.05);
-      --item-active:rgba(23,19,10,0.08);
-      --group-active:rgba(23,19,10,0.036);
+      --track:rgba(23,19,10,0.095);
+      --item-hover:rgba(23,19,10,0.045);
+      --item-active:rgba(23,19,10,0.052);
+      --group-active:rgba(23,19,10,0.026);
       --warn-fg:#8a4f00;--hot-fg:#a11f30;
       --btn-hover:rgba(23,19,10,0.09);
       --btn-active:rgba(23,19,10,0.12);
       --usage-bg:rgba(23,19,10,0.055);--usage-hover:rgba(23,19,10,0.105);--usage-fg:#2c2924;
-      --bar-codex:linear-gradient(90deg,#403c36 0%,#23201c 100%);--bar-ag:linear-gradient(90deg,#3186ff 0%,#2bb673 100%);--bar-dsh:linear-gradient(90deg,#5d79ff 0%,#3c5bfa 100%);--bar-other:#24b45c;
-      --bar-claude:linear-gradient(90deg,#e08666 0%,#c96442 100%);--bar-opencode:linear-gradient(90deg,#6aa9cb 0%,#4682a4 100%);--opencode-inner:#cfcecd;--bar-grok:#2c2924;--bar-cursor:#6b7280;--bar-pi:#4d9f8a;--bar-copilot:#be62bb;--bar-kiro:#9046ff;--bar-muse:#0866ff;--bar-workbuddy:linear-gradient(90deg,#38bdf8 0%,#0284c7 100%);
+      --bar-codex:#4a4742;--bar-ag:#3f8a78;--bar-dsh:#5b72c8;--bar-other:#4a8f6d;
+      --bar-claude:#c27d62;--bar-opencode:#5a829c;--opencode-inner:#cfcecd;--bar-grok:#4a4742;--bar-cursor:#6b7280;--bar-pi:#4d9f8a;--bar-copilot:#9e689c;--bar-kiro:#7b5ec7;--bar-muse:#4b74c9;--bar-workbuddy:#4a8fb0;
       --icon-cut:#ffffff;
       --bar-deepseek:#4d6bfe;--bar-glm:#2563eb;--bar-minimax:#e11d48;--bar-kimi:#334155;--bar-qwen:#6d28d9;--bar-codebuddy:#0284c7;--bar-qoder:#0f766e;--bar-gemini:#4285f4;--bar-cline:#475569;--bar-amp:#f59e0b;--bar-auggie:#7c3aed;--bar-goose:#0f766e;--bar-devin:#059669;--bar-junie:#16a34a;--bar-openrouter:#6366f1;--bar-siliconflow:#8b5cf6;
       --relay-0:#0284c7;--relay-1:#0d9488;--relay-2:#4f46e5;--relay-3:#7c3aed;--relay-4:#0891b2;--relay-5:#475569;
-      --line-codex:#2c2924;--line-ag:#1d9c87;--line-dsh:#4d6bfe;--line-other:#24b45c;
-      --line-claude:#d97757;--line-opencode:#5b9bbd;--line-grok:#2c2924;--line-cursor:#6b7280;--line-pi:#4d9f8a;--line-copilot:#be62bb;--line-kiro:#9046ff;--line-muse:#0866ff;--line-workbuddy:#0ea5e9;
+      --line-codex:#4a4742;--line-ag:#3f8a78;--line-dsh:#5b72c8;--line-other:#4a8f6d;
+      --line-claude:#c27d62;--line-opencode:#5a829c;--line-grok:#4a4742;--line-cursor:#6b7280;--line-pi:#4d9f8a;--line-copilot:#9e689c;--line-kiro:#7b5ec7;--line-muse:#4b74c9;--line-workbuddy:#4a8fb0;
       --line-deepseek:#4d6bfe;--line-glm:#2563eb;--line-minimax:#e11d48;--line-kimi:#334155;--line-qwen:#6d28d9;--line-codebuddy:#0284c7;--line-qoder:#0f766e;--line-gemini:#4285f4;--line-cline:#475569;--line-amp:#f59e0b;--line-auggie:#7c3aed;--line-goose:#0f766e;--line-devin:#059669;--line-junie:#16a34a;--line-openrouter:#6366f1;--line-siliconflow:#8b5cf6;
-      --tone-warn:linear-gradient(90deg,#e59a1a 0%,#cc7a00 100%);--tone-hot:linear-gradient(90deg,#ef5360 0%,#d62d3d 100%);
-      --tone-warn-solid:#d8890e;--tone-hot-solid:#e04250;--tone-zero:rgba(23,19,10,0.22);
-      --dsh-icon:#4d6bfe;--accent-check:#4d6bfe;--focus:rgba(77,107,254,0.50);
+      --tone-warn:#cc8424;--tone-hot:#cf4b58;
+      --tone-warn-solid:#cc8424;--tone-hot-solid:#cf4b58;--tone-zero:rgba(23,19,10,0.22);
+      --dsh-icon:#4d6bfe;--accent-check:#3b3732;--focus:rgba(77,107,254,0.50);
       --seg-bg:rgba(23,19,10,0.055);--seg-on:#ffffff;--seg-edge:rgba(23,19,10,0.08);--mode-on:rgba(23,19,10,0.095);
     }
     :host([data-flush-top]){border-top:none;margin-top:0;padding-top:4px;}
     :host([night]){
+      color-scheme:dark;
       --fg:#f4f3f8;--sub:#b4b1be;--muted:#9895a3;
       --edge-soft:rgba(255,255,255,0.085);
+      --pop-bg:#1e1e24;--pop-shadow:0 12px 32px rgba(0,0,0,0.48),0 2px 8px rgba(0,0,0,0.28);
       --bar-bg:rgba(255,255,255,0.045);
       --bar-edge:rgba(255,255,255,0.085);
       --bar-shine:rgba(255,255,255,0.06);
       --bar-shadow:0 1px 3px rgba(0,0,0,0.24);
-      --track:rgba(255,255,255,0.13);
-      --track-inset:rgba(0,0,0,0.32);
-      --item-hover:rgba(255,255,255,0.065);
-      --item-active:rgba(255,255,255,0.11);
-      --group-active:rgba(255,255,255,0.048);
+      --track:rgba(255,255,255,0.12);
+      --item-hover:rgba(255,255,255,0.06);
+      --item-active:rgba(255,255,255,0.085);
+      --group-active:rgba(255,255,255,0.036);
       --warn-fg:#ffd07a;--hot-fg:#ffb3b8;
       --btn-hover:rgba(255,255,255,0.12);
       --btn-active:rgba(255,255,255,0.16);
       --usage-bg:rgba(255,255,255,0.085);--usage-hover:rgba(255,255,255,0.145);--usage-fg:#f4f3f8;
-      --bar-codex:linear-gradient(90deg,#d6d4e0 0%,#f2f1f8 100%);--bar-ag:linear-gradient(90deg,#4da3ff 0%,#3ddc84 100%);--bar-dsh:linear-gradient(90deg,#6c86ff 0%,#8ea2ff 100%);--bar-other:#35d171;
-      --bar-claude:linear-gradient(90deg,#e59273 0%,#cf6d4b 100%);--bar-opencode:linear-gradient(90deg,#73b3d6 0%,#4f8db0 100%);--opencode-inner:#4b4646;--bar-grok:#e4e2ec;--bar-cursor:#9ca3af;--bar-pi:#4d9f8a;--bar-copilot:#be62bb;--bar-kiro:#9046ff;--bar-muse:#0866ff;--bar-workbuddy:linear-gradient(90deg,#0ea5e9 0%,#38bdf8 100%);
+      --bar-codex:#b8b5c2;--bar-ag:#5cad97;--bar-dsh:#7d92e0;--bar-other:#5cb085;
+      --bar-claude:#cc896e;--bar-opencode:#729db8;--opencode-inner:#4b4646;--bar-grok:#b8b5c2;--bar-cursor:#9ca3af;--bar-pi:#5cad97;--bar-copilot:#b57fb3;--bar-kiro:#957be0;--bar-muse:#6b91e0;--bar-workbuddy:#62a8c9;
       --icon-cut:#19191e;
       --bar-deepseek:#758eff;--bar-glm:#60a5fa;--bar-minimax:#fb7185;--bar-kimi:#cbd5e1;--bar-qwen:#a78bfa;--bar-codebuddy:#38bdf8;--bar-qoder:#2dd4bf;--bar-gemini:#60a5fa;--bar-cline:#cbd5e1;--bar-amp:#fbbf24;--bar-auggie:#a78bfa;--bar-goose:#2dd4bf;--bar-devin:#34d399;--bar-junie:#4ade80;--bar-openrouter:#818cf8;--bar-siliconflow:#a78bfa;
       --relay-0:#38bdf8;--relay-1:#2dd4bf;--relay-2:#818cf8;--relay-3:#a78bfa;--relay-4:#22d3ee;--relay-5:#94a3b8;
-      --line-codex:#e4e2ec;--line-ag:#55d6ae;--line-dsh:#8ea2ff;--line-other:#4fe08a;
-      --line-claude:#d97757;--line-opencode:#5b9bbd;--line-grok:#e4e2ec;--line-cursor:#9ca3af;--line-pi:#4d9f8a;--line-copilot:#be62bb;--line-kiro:#9046ff;--line-muse:#0866ff;--line-workbuddy:#0ea5e9;
+      --line-codex:#b8b5c2;--line-ag:#5cad97;--line-dsh:#7d92e0;--line-other:#5cb085;
+      --line-claude:#cc896e;--line-opencode:#729db8;--line-grok:#b8b5c2;--line-cursor:#9ca3af;--line-pi:#5cad97;--line-copilot:#b57fb3;--line-kiro:#957be0;--line-muse:#6b91e0;--line-workbuddy:#62a8c9;
       --line-deepseek:#758eff;--line-glm:#60a5fa;--line-minimax:#fb7185;--line-kimi:#cbd5e1;--line-qwen:#a78bfa;--line-codebuddy:#38bdf8;--line-qoder:#2dd4bf;--line-gemini:#60a5fa;--line-cline:#cbd5e1;--line-amp:#fbbf24;--line-auggie:#a78bfa;--line-goose:#2dd4bf;--line-devin:#34d399;--line-junie:#4ade80;--line-openrouter:#818cf8;--line-siliconflow:#a78bfa;
-      --tone-warn:linear-gradient(90deg,#e5a030 0%,#f6c05a 100%);--tone-hot:linear-gradient(90deg,#f05462 0%,#ff7b86 100%);
-      --tone-warn-solid:#efaf43;--tone-hot-solid:#ff6976;--tone-zero:rgba(255,255,255,0.24);
-      --dsh-icon:#758eff;--accent-check:#758eff;--focus:rgba(117,142,255,0.55);
+      --tone-warn:#dfa03a;--tone-hot:#e3626e;
+      --tone-warn-solid:#dfa03a;--tone-hot-solid:#e3626e;--tone-zero:rgba(255,255,255,0.24);
+      --dsh-icon:#758eff;--accent-check:#9a97a8;--focus:rgba(117,142,255,0.55);
       --seg-bg:rgba(255,255,255,0.085);--seg-on:rgba(255,255,255,0.16);--seg-edge:rgba(255,255,255,0.08);--mode-on:rgba(255,255,255,0.135);
     }
     *,*::before,*::after{box-sizing:border-box;font-variant-numeric:tabular-nums;-webkit-app-region:no-drag}
@@ -617,45 +632,110 @@ function jadeMount(host, refresh, usage, opts={}) {
     }
     .bar-head{
       display:flex;align-items:center;justify-content:space-between;gap:6px;
-      width:100%;height:22px;padding:0 2px;border-radius:6px;color:var(--sub);
-      transition:color 120ms cubic-bezier(0.22,1,0.36,1);
+      width:100%;height:24px;padding:0 8px 0 5px;min-width:0;
     }
-    .bar-head:hover{color:var(--fg)}
+    .bar-toggle{
+      display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 4px 0 2px;
+      border-radius:6px;color:var(--sub);min-width:0;flex:none;
+      transition:color 120ms cubic-bezier(0.22,1,0.36,1),background 120ms cubic-bezier(0.22,1,0.36,1);
+    }
+    .bar-toggle:hover{color:var(--fg);background:var(--item-hover)}
     .bar-title{
-      font-size:11px;font-weight:600;line-height:1;letter-spacing:0.01em;color:var(--sub);
+      font-size:11.5px;font-weight:600;line-height:1;letter-spacing:0.01em;color:var(--sub);
     }
-    .bar-head:hover .bar-title{color:var(--fg)}
-    .bar-chev-pill{
-      display:inline-flex;align-items:center;justify-content:center;
-      width:20px;height:20px;border-radius:6px;color:var(--sub);flex:none;
-      transition:background 120ms cubic-bezier(0.22,1,0.36,1),color 120ms cubic-bezier(0.22,1,0.36,1);
+    .bar-toggle:hover .bar-title{color:var(--fg)}
+    .back-icon{flex:none;color:var(--sub)}
+    .back-icon[hidden]{display:none}
+    .head-actions{
+      display:inline-flex;align-items:center;gap:2px;flex:none;min-width:0;
     }
-    .bar-head:hover .bar-chev-pill{background:var(--item-hover);color:var(--fg)}
+    .more-pop{
+      width:218px;max-width:calc(100vw - 16px);max-height:min(72vh,380px);overflow-y:auto;
+      padding:5px;border-radius:10px;border:1px solid var(--bar-edge);
+      background:var(--pop-bg);color:var(--fg);box-shadow:var(--pop-shadow);
+      font-size:12px;line-height:1.35;z-index:9999;
+    }
+    @supports (position-area: block-end){
+      .more-pop{
+        inset:auto;margin:4px 0 0;
+        position-area:block-end span-inline-start;
+        position-try-fallbacks:flip-block,flip-inline,flip-block flip-inline;
+      }
+    }
+    @supports not (position-area: block-end){
+      .more-pop{position:fixed;inset:auto;margin:0}
+    }
+    @supports not selector(:popover-open){
+      .more-pop:not(.\:popover-open){display:none}
+    }
+    @media (prefers-reduced-motion: no-preference){
+      .more-pop{
+        opacity:0;transform:translateY(-3px);
+        transition:opacity,transform,display,overlay;
+        transition-duration:110ms;
+        transition-timing-function:cubic-bezier(0.22,1,0.36,1);
+        transition-behavior:allow-discrete;
+      }
+      .more-pop:is(:popover-open,.\:popover-open){
+        opacity:1;transform:translateY(0);
+        transition-duration:140ms;
+      }
+      @starting-style{
+        .more-pop:is(:popover-open,.\:popover-open){opacity:0;transform:translateY(-3px)}
+      }
+    }
+    .pop-item{
+      display:flex;align-items:center;gap:7px;width:100%;height:26px;padding:0 7px;
+      border-radius:6px;font-size:11.5px;font-weight:500;color:var(--fg);text-align:left;
+      transition:background 110ms cubic-bezier(0.22,1,0.36,1),color 110ms ease;
+    }
+    .pop-item:hover{background:var(--item-hover)}
+    .pop-item:active{background:var(--item-active)}
+    .pop-item:disabled{opacity:0.5;cursor:default}
+    .pop-item svg{flex:none;color:var(--sub)}
+    .pop-item-end{margin-left:auto;font-size:10px;font-weight:500;color:var(--muted);white-space:nowrap}
+    .pop-sep{border:0;height:1px;background:var(--edge-soft);margin:4px 4px}
+    .pop-head{
+      display:flex;align-items:center;justify-content:space-between;gap:6px;
+      padding:2px 7px 3px;font-size:10.5px;font-weight:600;color:var(--muted);
+    }
+    .pop-reset{
+      font-size:10.5px;font-weight:500;color:var(--dsh-icon);padding:1px 4px;border-radius:4px;
+    }
+    .pop-reset:hover{background:var(--item-hover)}
+    .pop-chk{
+      display:flex;align-items:center;gap:6px;min-height:24px;padding:2px 7px;border-radius:6px;
+      font-size:11.5px;color:var(--fg);cursor:pointer;
+      transition:background 110ms cubic-bezier(0.22,1,0.36,1);
+    }
+    .pop-chk:hover{background:var(--item-hover)}
+    .pop-chk.pop-sub{padding-left:22px;font-size:11px;color:var(--sub)}
+    .pop-chk input{accent-color:var(--accent-check);width:13px;height:13px;margin:0;cursor:pointer;flex:none}
+    .pop-chk-lbl{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+    .pop-chk-tag{font-size:9.5px;color:var(--muted);flex:none;white-space:nowrap}
+    .health-dot{width:5px;height:5px;border-radius:50%;flex:none;opacity:0.88}
+    .health-dot.warn{background:var(--tone-warn-solid)}
     .bar-items{
       display:grid;grid-template-columns:repeat(var(--cols,3),minmax(0,1fr));
       align-items:stretch;gap:3px;min-width:0;width:100%;padding:4px;
       border-radius:10px;background:var(--bar-bg);border:1px solid var(--bar-edge);
       box-shadow:inset 0 1px 0 var(--bar-shine),var(--bar-shadow);
     }
+    .shell[data-open="true"] .bar-items{display:none}
     .bar.empty .bar-items{display:block}
+    .shell[data-open="true"] .bar.empty .bar-items{display:none}
     .item{
       display:flex;flex-direction:column;align-items:center;justify-content:center;
       width:100%;height:100%;min-width:0;min-height:48px;padding:4px 3px;border-radius:7px;
       border:1px solid transparent;
       transition:background 120ms cubic-bezier(0.22,1,0.36,1),border-color 120ms cubic-bezier(0.22,1,0.36,1),transform 140ms ease;
     }
-    .shell[data-open="true"] .bar-items{
-      background:transparent;box-shadow:none;border-radius:0;
-      border-color:transparent;border-bottom:1px solid var(--edge-soft);
-      padding:2px 0 7px;
-    }
-    .shell[data-open="true"] :is(.name,.mini-bar){display:none}
     .item:hover{background:var(--item-hover)}
     .item.active{background:var(--item-active);border-color:var(--bar-edge);box-shadow:inset 0 1px 0 var(--bar-shine)}
     .item-top{display:flex;align-items:center;justify-content:center;gap:4px;height:16px}
     .gauge{display:contents}
-    .mini-bar{width:38px;height:3.5px;border-radius:4px;margin-top:3.5px;background:var(--track);overflow:hidden}
-    .mini-fill{display:block;height:100%;background:var(--tone);border-radius:inherit;width:0;box-shadow:inset 0 0.5px 0 rgba(255,255,255,0.22)}
+    .mini-bar{width:36px;height:3px;border-radius:4px;margin-top:3.5px;background:var(--track);overflow:hidden}
+    .mini-fill{display:block;height:100%;background:var(--tone);border-radius:inherit;width:0}
     .mini-fill.nonzero{width:max(4px,calc(var(--level)*1%))}
     .shell[data-compact="true"][data-open="false"] .bar-items{
       display:flex;flex-wrap:wrap;align-items:center;gap:3px;padding:3px 4px;border-radius:9px;
@@ -666,22 +746,6 @@ function jadeMount(host, refresh, usage, opts={}) {
     .shell[data-compact="true"][data-open="false"] :is(.name,.mini-bar){display:none}
     .shell[data-compact="true"][data-open="false"] .item-top{height:20px;gap:4px}
     .shell[data-compact="true"][data-open="false"] .pct{font-size:11.5px}
-    .shell[data-open="true"] .item{min-height:30px;padding:0}
-    .shell[data-open="true"] .item-top{height:30px;gap:5px}
-    .shell[data-open="true"] .gauge{
-      width:24px;height:24px;display:grid;place-items:center;
-      position:relative;border-radius:50%;flex:none;animation:jadeRingIn 180ms ease-out
-    }
-    @keyframes jadeRingIn{from{transform:scale(.85);opacity:.65}to{transform:scale(1);opacity:1}}
-    .shell[data-open="true"] .gauge::before,.shell[data-open="true"] .gauge::after{
-      content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none
-    }
-    .gauge::before{background:conic-gradient(var(--ink) var(--progress),color-mix(in srgb,var(--track) 70%,transparent) 0);mask:radial-gradient(closest-side,transparent 80%,black 84%)}
-    .gauge::after{box-shadow:0 0 0 2px var(--ink);opacity:0}
-    .shell[data-open="true"] .gauge.alert::after{animation:jadePulse 3.6s ease-in-out infinite}
-    @keyframes jadePulse{0%,100%{opacity:.04;transform:scale(.98)}50%{opacity:.23;transform:scale(1.07)}}
-    .item:is(:hover,:focus-visible) .gauge{transform:translateY(-1px)}
-    .gauge,.item{transition:transform 140ms ease,background 140ms ease}
     .item:active{transform:scale(.96)}
     .icon-box{
       display:inline-flex;align-items:center;justify-content:center;
@@ -708,7 +772,7 @@ function jadeMount(host, refresh, usage, opts={}) {
     .shell[data-open="true"] .chev-icon{transform:rotate(180deg)}
 
     .drawer{
-      padding:6px 0 2px;font-size:12px;line-height:1.35;
+      padding:3px 0 1px;font-size:12px;line-height:1.35;
       transform-origin:top center;
       animation:jadeIn 160ms cubic-bezier(0.22,1,0.36,1);
     }
@@ -718,44 +782,38 @@ function jadeMount(host, refresh, usage, opts={}) {
       to{opacity:1;transform:translateY(0)}
     }
 
-    .groups{display:grid;grid-template-columns:fit-content(68px) minmax(0,1fr) max-content max-content;gap:2px 7px}
+    .groups{display:grid;grid-template-columns:62px minmax(0,1fr) 36px 68px;gap:1px 6px}
     .groups > *,.group > *{grid-column:1/-1}
     .groups .group,.groups .line{display:grid;grid-template-columns:subgrid}
     .groups .line{column-gap:inherit}
     .groups .group{row-gap:0;column-gap:inherit}
     .sub-tree{
-      grid-column:1/-1;margin:2px 0 2px 6px;padding-left:10px;
-      border-left:1.5px solid var(--edge-soft);
-      display:grid;grid-template-columns:fit-content(54px) minmax(0,1fr) max-content max-content;gap:2px 6px;
+      position:relative;grid-column:1/-1;margin:2px 0 1px;padding:0;border-left:none;
+      display:grid;grid-template-columns:subgrid;column-gap:inherit;row-gap:1px;
+    }
+    .sub-tree::before{
+      content:"";position:absolute;left:4px;top:3px;bottom:3px;width:1.5px;
+      border-radius:99px;background:var(--edge-soft);pointer-events:none;
     }
     .sub-tree > *{grid-column:1/-1}
     .sub-tree .line{display:grid;grid-template-columns:subgrid;column-gap:inherit}
-    .sub-sep{
-      grid-column:1/-1;height:1px;background:var(--edge-soft);opacity:0.65;margin:5px 0 4px;
-    }
+    .sub-tree .label{padding-left:10px}
     .sub-head{
       grid-column:1/-1;display:flex;align-items:center;gap:5px;min-width:0;
-      height:20px;margin:0 0 2px;padding:0;
+      height:20px;margin:0 0 1px;padding:0 0 0 10px;
       font-size:11px;font-weight:600;color:var(--sub);
     }
+    .sub-head + .line{margin-top:1px}
+    .sub-tree .sub-head:not(:first-child){margin-top:5px}
     .sub-name{
       min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
     }
-    .sub-tag{
-      margin-left:auto;font-size:9.5px;font-weight:500;color:var(--muted);
-      border:1px solid var(--edge-soft);background:transparent;
-      padding:1px 6px;border-radius:99px;line-height:1.25;flex:none;
-    }
-    .sub-tag.sub{
-      color:var(--line-opencode);
-      border-color:color-mix(in srgb,var(--line-opencode) 34%,transparent);
-    }
-    .sub-tag.inline{margin-left:0;font-size:9px;padding:0 5px}
     .bal-row{
       grid-column:1/-1;display:flex;align-items:center;gap:5px;min-width:0;
-      min-height:24px;padding:2px 4px;margin:0 -4px;border-radius:6px;
+      min-height:22px;padding:1px 4px 1px 14px;margin:6px -4px 0;border-radius:6px;
       transition:background 120ms cubic-bezier(0.22,1,0.36,1);
     }
+    .sub-tree > .bal-row:first-child{margin-top:0}
     .bal-row:hover{background:var(--item-hover)}
     .bal-right{
       margin-left:auto;display:inline-flex;align-items:baseline;gap:3px;flex:none;white-space:nowrap;
@@ -765,29 +823,37 @@ function jadeMount(host, refresh, usage, opts={}) {
     .bal-unit{font-size:10px;font-weight:500;line-height:1;color:var(--muted)}
     .bal-unit.hot{color:var(--hot-fg);font-weight:600}
     .bal-meta{
-      grid-column:1/-1;font-size:9.5px;line-height:1.3;color:var(--muted);
-      text-align:right;margin:-1px 0 2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+      grid-column:1/-1;font-size:9.5px;line-height:1.3;color:var(--hot-fg);
+      text-align:right;margin:0 0 1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
     }
-    .sub-aux{
-      grid-column:1/-1;display:flex;align-items:center;gap:5px;width:calc(100% + 8px);min-width:0;
-      height:22px;margin:4px -4px 0;padding:0 4px;border-radius:6px;
-      font-size:10.5px;color:var(--muted);text-align:left;
-      transition:background 120ms cubic-bezier(0.22,1,0.36,1),color 120ms cubic-bezier(0.22,1,0.36,1);
+    .aux-toggle-btn{
+      margin-left:auto;display:inline-flex;align-items:center;justify-content:center;
+      width:20px;height:20px;border-radius:5px;color:var(--muted);opacity:0.72;flex:none;
+      transition:opacity 120ms ease,background 120ms ease,color 120ms ease;
     }
-    .sub-aux:hover{background:var(--item-hover);color:var(--sub)}
-    .sub-aux.active{color:var(--sub)}
-    .aux-tree{font-size:10.5px;opacity:0.55;flex:none;margin-right:1px}
-    .aux-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
-    .aux-sum{margin-left:auto;font-size:10px;white-space:nowrap;flex:none;opacity:0.88}
-    .aux-chev{flex:none;opacity:0.65;transition:transform 150ms cubic-bezier(0.22,1,0.36,1)}
-    .sub-aux[aria-expanded="true"] .aux-chev{transform:rotate(180deg)}
+    .aux-toggle-btn:hover{opacity:1;background:var(--item-hover);color:var(--fg)}
+    .aux-toggle-btn[aria-expanded="true"]{opacity:0.95;color:var(--sub)}
+    .aux-toggle-chev{flex:none;transition:transform 150ms cubic-bezier(0.22,1,0.36,1)}
+    .aux-toggle-btn[aria-expanded="true"] .aux-toggle-chev{transform:rotate(180deg)}
     .sub-aux-body{
-      grid-column:1/-1;margin:2px 0 2px 10px;padding-left:9px;
-      border-left:1.5px solid var(--edge-soft);
-      display:grid;grid-template-columns:fit-content(52px) minmax(0,1fr) max-content max-content;gap:2px 6px;
+      grid-column:1/-1;margin:6px 0 0;padding:5px 0 0;
+      border-top:1px solid var(--edge-soft);
+      display:grid;grid-template-columns:subgrid;column-gap:inherit;row-gap:1px;
+      animation:jadeIn 150ms cubic-bezier(0.22,1,0.36,1);
     }
     .sub-aux-body > *{grid-column:1/-1}
     .sub-aux-body .line{display:grid;grid-template-columns:subgrid;column-gap:inherit}
+    .aux-head{
+      grid-column:1/-1;display:flex;align-items:center;gap:5px;min-width:0;
+      height:17px;margin:0 0 2px;padding:0;
+      font-size:10px;font-weight:500;color:var(--muted);
+    }
+    .aux-head .icon-box{opacity:0.72}
+    .sub-aux-body .label{font-size:10.5px;color:var(--muted)}
+    .sub-aux-body .track{height:2.5px}
+    .sub-aux-body .fill{opacity:0.62}
+    .sub-aux-body .val{font-size:11px;font-weight:600;color:var(--muted)}
+    .sub-aux-body .stamp{font-size:10px;opacity:0.78}
     .more-ch-btn{
       grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:4px;
       height:22px;margin-top:5px;border-radius:6px;font-size:10.5px;font-weight:500;
@@ -795,18 +861,21 @@ function jadeMount(host, refresh, usage, opts={}) {
       transition:background 120ms ease,color 120ms ease;
     }
     .more-ch-btn:hover{background:var(--item-hover);color:var(--fg)}
-    .notice-box{
-      margin:6px 4px 2px;padding:6px 8px;border-radius:8px;
-      background:var(--bar-bg);border:1px solid var(--edge-soft);
-      font-size:10.5px;line-height:1.45;color:var(--muted);overflow-wrap:anywhere;
-    }
     section.group{
-      padding:7px 7px;border-radius:8px;
-      transition:background 140ms cubic-bezier(0.22,1,0.36,1);
+      position:relative;padding:4px 8px 4px 7px;border-radius:8px;
+      transition:background 140ms cubic-bezier(0.22,1,0.36,1),box-shadow 140ms cubic-bezier(0.22,1,0.36,1);
     }
-    section.group.selected{background:var(--group-active)}
-    .group-sep{height:1px;background:var(--edge-soft);margin:2px 6px}
-    .group-head{display:flex;align-items:center;gap:6px;height:22px;min-width:0;margin-bottom:4px}
+    section.group + section.group{margin-top:5px}
+    section.group.selected{
+      background:var(--group-active);
+      box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--edge-soft) 95%,transparent);
+    }
+    section.group.selected::before{
+      content:"";position:absolute;left:1px;top:8px;bottom:8px;width:2.5px;
+      border-radius:99px;background:var(--group-accent,var(--sub));opacity:0.86;
+      pointer-events:none;
+    }
+    .group-head{display:flex;align-items:center;gap:6px;height:21px;min-width:0;margin-bottom:2px}
     .group-name{
       font-size:12px;font-weight:700;line-height:1.3;color:var(--fg);
       overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:none;
@@ -824,7 +893,7 @@ function jadeMount(host, refresh, usage, opts={}) {
 
     .line{
       display:grid;
-      align-items:center;gap:5px;min-height:23px;margin:2.5px -4px 0;padding:0 4px;
+      align-items:center;gap:5px;min-height:21px;margin:1px -4px 0;padding:0 4px;
       border-radius:6px;min-width:0;
       transition:background 120ms cubic-bezier(0.22,1,0.36,1);
     }
@@ -834,28 +903,19 @@ function jadeMount(host, refresh, usage, opts={}) {
       overflow:hidden;text-overflow:ellipsis;
     }
     .track{
-      height:4px;border-radius:999px;background:var(--track);
-      box-shadow:inset 0 0.5px 1px var(--track-inset);
+      height:3.5px;border-radius:999px;background:var(--track);
       overflow:hidden;min-width:0;
     }
     .acc-badge{
       font-size:9.5px;font-weight:600;color:var(--sub);padding:1px 5px;border-radius:99px;
       background:var(--usage-bg);white-space:nowrap;flex:none;
     }
-    .pace-note{
-      grid-column:2 / -1;font-size:9.5px;line-height:1.25;color:var(--muted);
-      margin:-1px 0 2px;padding:0 2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-    }
-    .pace-note.ahead{color:var(--warn-fg);font-weight:500}
-    .pace-note.hot{color:var(--hot-fg);font-weight:600}
     .fill{
       height:100%;border-radius:999px;background:var(--tone);
-      box-shadow:inset 0 0.5px 0 rgba(255,255,255,0.22);
       width:0;max-width:100%;
       transition:width 220ms cubic-bezier(0.22,1,0.36,1);
     }
     .fill.nonzero{width:max(8px,calc(var(--level) * 1%))}
-    .fill.full-idle{opacity:0.56}
     .val{
       font-size:11.5px;font-weight:700;line-height:1;color:var(--fg);
       text-align:right;white-space:nowrap;
@@ -867,36 +927,40 @@ function jadeMount(host, refresh, usage, opts={}) {
       font-size:10.5px;line-height:1;color:var(--muted);opacity:0.86;text-align:right;white-space:nowrap;
       overflow:hidden;text-overflow:ellipsis;
     }
-
-    .settings{display:flex;flex-direction:column;gap:4px;padding:2px 0}
-    .opt{
-      display:flex;align-items:center;justify-content:space-between;gap:8px;height:28px;
-      font-size:12px;color:var(--fg);padding:0 6px;border-radius:8px;cursor:pointer;
-      transition:background 120ms cubic-bezier(0.22,1,0.36,1);
+    .stamp[data-alt]{
+      display:grid;grid-template-columns:minmax(0,1fr);align-items:center;justify-items:end;
+      opacity:1;min-width:0;
     }
-    .opt:hover{background:var(--item-hover)}
-    .opt-left{display:inline-flex;align-items:center;gap:6px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .opt input{accent-color:var(--accent-check);width:14px;height:14px;margin:0;cursor:pointer;flex:none}
-    .opt-sep{height:1px;background:var(--edge-soft);margin:2px 6px}
+    .stamp[data-alt] .stamp-main{
+      grid-area:1/1;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+      opacity:0.86;transition:opacity 130ms cubic-bezier(0.22,1,0.36,1);
+    }
+    .stamp.near-reset[data-alt] .stamp-main{opacity:1}
+    .stamp[data-alt]::after{
+      content:attr(data-alt);
+      grid-area:1/1;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+      color:var(--sub);font-weight:500;opacity:0;pointer-events:none;
+      transition:opacity 130ms cubic-bezier(0.22,1,0.36,1);
+    }
+    .stamp[data-alt][data-pace="ahead"]::after{color:var(--warn-fg)}
+    .line:is(:hover,:focus-within) .stamp[data-alt] .stamp-main{opacity:0}
+    .line:is(:hover,:focus-within) .stamp[data-alt]::after{opacity:0.96}
 
+    .empty-state{
+      display:flex;flex-direction:column;align-items:center;gap:8px;
+      margin:4px 0;padding:12px 6px;text-align:center;font-size:11.5px;color:var(--muted);
+    }
+    .restore-btn{
+      height:24px;padding:0 10px;border-radius:6px;font-size:11px;font-weight:600;
+      color:var(--fg);background:var(--usage-bg);border:1px solid var(--bar-edge);
+      transition:background 120ms ease;
+    }
+    .restore-btn:hover{background:var(--usage-hover)}
     .empty-msg{margin:4px 0;padding:8px 4px;text-align:center;font-size:11.5px;color:var(--muted)}
 
-    footer{
-      display:flex;align-items:center;justify-content:space-between;gap:6px;
-      margin-top:8px;padding:8px 6px 0;border-top:1px solid var(--edge-soft);min-width:0;
-    }
-    .meta-wrap{display:inline-flex;align-items:center;gap:5px;min-width:0}
-    .health-dot{width:5px;height:5px;border-radius:50%;flex:none;opacity:0.78}
-    .health-dot.ok{background:#22a06b}
-    .health-dot.warn{background:var(--tone-warn-solid)}
-    .meta{
-      font-size:10.5px;color:var(--muted);opacity:0.88;white-space:nowrap;
-      overflow:hidden;text-overflow:ellipsis;min-width:0;
-    }
-    .actions{display:flex;align-items:center;gap:4px;flex:none}
     .icon-act{
       display:inline-flex;align-items:center;justify-content:center;
-      width:22px;height:22px;border-radius:99px;color:var(--sub);background:transparent;
+      width:20px;height:20px;border-radius:5px;color:var(--sub);background:transparent;flex:none;
       transition:background 120ms cubic-bezier(0.22,1,0.36,1),color 120ms cubic-bezier(0.22,1,0.36,1);
     }
     .icon-act:hover{background:var(--btn-hover);color:var(--fg)}
@@ -904,14 +968,6 @@ function jadeMount(host, refresh, usage, opts={}) {
     .icon-act.error{color:var(--tone-hot-solid)}
     .icon-act.spin svg{animation:jadeSpin 700ms linear infinite}
     @keyframes jadeSpin{to{transform:rotate(360deg)}}
-    .act{
-      display:inline-flex;align-items:center;justify-content:center;gap:4px;
-      height:22px;padding:0 9px;border-radius:99px;font-size:11px;font-weight:600;
-      color:var(--usage-fg);background:var(--usage-bg);white-space:nowrap;line-height:1;
-      transition:background 120ms cubic-bezier(0.22,1,0.36,1);
-    }
-    .act:hover{background:var(--usage-hover)}
-    .tools{display:flex;align-items:center;gap:6px;padding:3px 5px 6px;font-size:11px;min-width:0}
     .seg{display:inline-flex;align-items:center;gap:1px;padding:2px;border-radius:7px;background:var(--seg-bg);flex:none}
     .seg button{
       height:18px;padding:0 7px;border-radius:5px;font-size:10.5px;font-weight:600;line-height:1;
@@ -920,39 +976,29 @@ function jadeMount(host, refresh, usage, opts={}) {
     }
     .seg button:hover{color:var(--fg)}
     .seg button[aria-pressed=true]{background:var(--seg-on);color:var(--fg);box-shadow:0 0 0 1px var(--seg-edge)}
-    .modes{display:inline-flex;align-items:center;gap:2px;flex:none}
-    .tools .mode-btn{
-      display:inline-flex;align-items:center;gap:3px;height:22px;padding:0 7px;border-radius:6px;
-      color:var(--sub);font-size:10.5px;font-weight:500;line-height:1;white-space:nowrap;
-      transition:background 120ms cubic-bezier(0.22,1,0.36,1),color 120ms cubic-bezier(0.22,1,0.36,1);
-    }
-    .tools .mode-btn:hover{background:var(--btn-hover);color:var(--fg)}
-    .tools .mode-btn[aria-pressed=true]{background:var(--mode-on);color:var(--fg)}
-    .mode-btn svg{width:12px;height:12px;flex:none;opacity:0.85}
-    .tools .mode-flip{
-      margin-left:auto;display:inline-flex;align-items:center;justify-content:center;
-      height:20px;padding:0 8px;border-radius:6px;font-size:10.5px;font-weight:600;line-height:1;
-      color:var(--sub);background:var(--seg-bg);border:1px solid var(--seg-edge);white-space:nowrap;flex:none;
-      transition:background 120ms cubic-bezier(0.22,1,0.36,1),color 120ms cubic-bezier(0.22,1,0.36,1);
-    }
-    .tools .mode-flip:hover{background:var(--btn-hover);color:var(--fg)}
-    .tools .mode-flip[aria-pressed=true]{background:var(--mode-on);color:var(--fg)}
     .note{font-size:11px;color:var(--sub);line-height:1.5;padding:5px 6px;overflow-wrap:anywhere}
-    .note.urgent{color:var(--hot-fg)}
-    .ranges{padding:2px 5px 6px}
-    .trend-head{display:flex;align-items:center;gap:6px;padding:0 6px 5px}
+    .note.urgent{
+      display:flex;align-items:center;gap:6px;margin:2px 6px 6px;padding:5px 8px;border-radius:7px;
+      font-size:10.5px;font-weight:500;line-height:1.35;color:var(--hot-fg);
+      background:color-mix(in srgb,var(--tone-hot-solid) 8%,transparent);
+      border:1px solid color-mix(in srgb,var(--tone-hot-solid) 18%,transparent);
+      border-left:2px solid var(--tone-hot-solid);
+    }
+    .urgent-icon{flex:none;opacity:0.9}
+    .urgent-text{min-width:0;overflow-wrap:anywhere}
+    .trend-head{display:flex;align-items:center;gap:6px;padding:0 2px 4px}
     .trend-head .seg{flex:none}
     .trend-caption{flex:1;min-width:0;font-size:10px;color:var(--muted);line-height:1.45;text-align:right}
-    .plot{display:block;width:100%;height:54px;color:var(--fg);margin-top:5px}
-    .series{margin:5px 6px 8px;padding:8px 9px 7px;border-radius:10px;background:var(--bar-bg);border:1px solid var(--bar-edge);box-shadow:inset 0 1px 0 var(--bar-shine),var(--bar-shadow)}
+    .plot{display:block;width:100%;height:54px;color:var(--fg);margin-top:5px;cursor:crosshair;touch-action:none}
+    .scrub-line,.scrub-dot{pointer-events:none}
+    .series{margin:4px 2px 6px;padding:7px 9px 6px;border-radius:8px;background:var(--bar-bg);border:1px solid var(--edge-soft)}
     .series-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
     .series strong{font-size:11.5px;font-weight:600;display:inline-flex;align-items:center;gap:5px;min-width:0}
     .series small{color:var(--muted);font-size:10px;white-space:nowrap;flex:none}
     .series .note{padding:0;margin-top:4px;font-size:10px;color:var(--muted)}
     .advice{
-      display:flex;align-items:flex-start;gap:8px;margin:2px 6px 8px;padding:9px 10px;
-      border-radius:10px;background:var(--bar-bg);border:1px solid var(--bar-edge);
-      box-shadow:inset 0 1px 0 var(--bar-shine),var(--bar-shadow);
+      display:flex;align-items:flex-start;gap:8px;margin:2px 2px 7px;padding:8px 9px;
+      border-radius:8px;background:var(--bar-bg);border:1px solid var(--edge-soft);
     }
     .advice.warn{border-color:color-mix(in srgb,var(--tone-warn-solid) 30%,transparent)}
     .advice.hot{border-color:color-mix(in srgb,var(--tone-hot-solid) 32%,transparent)}
@@ -972,38 +1018,26 @@ function jadeMount(host, refresh, usage, opts={}) {
     .val:disabled{opacity:1;cursor:default}
     .val:hover{background:var(--btn-hover)}
     .val:disabled:hover{background:transparent}
-    .refresh-btn.done{color:#21966b}
     .bar .item-top{white-space:nowrap}
-    .line .label{white-space:normal;overflow-wrap:anywhere;line-height:1.15}
-    .line{min-height:22px;height:auto}
-    .group-head{height:auto;min-height:22px;flex-wrap:wrap}
-    .group-name,.plan{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+    .line{min-height:21px;height:auto}
+    .group-head{height:auto;min-height:21px;flex-wrap:nowrap}
+    .group-name,.plan{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .item .name{height:auto;min-height:15px;white-space:normal;overflow-wrap:anywhere}
     .shell.remaining .pct.wide{font-size:10px}
 
     @container (max-width: 242px){
-      section.group{padding:5px 6px}
-      .groups{column-gap:5px}
+      .bar-head{padding:0 6px 0 4px}
+      section.group{padding:4px 6px}
+      .groups{grid-template-columns:56px minmax(0,1fr) 34px 64px;column-gap:5px}
       .bar-items{gap:1px;padding:3px 2px}
       .item{padding-inline:0}
-      .item-top,.shell[data-open="true"] .item-top{gap:2px}
+      .item-top{gap:2px}
       .pct.wide{font-size:10px}
       .pct{font-size:11px}
       .name{font-size:10px}
       .val{font-size:11px}
       .stamp{font-size:10px}
-      .tools{gap:3px;padding-inline:2px}
       .seg button{padding:0 5px;font-size:10px}
-      .tools .mode-btn{padding:0 4px;font-size:10px;gap:2px}
-      .mode-btn svg{width:11px;height:11px}
-    }
-    @container (max-width: 225px){
-      .tools .mode-btn svg{display:none}
-      .tools .mode-btn{padding:0 4px;height:20px}
-    }
-    @container(max-width:205px){
-      .shell[data-open="true"] .gauge{width:21px;height:21px}
-      .shell[data-open="true"] .pct{font-size:10px}
     }
     @media (prefers-reduced-motion: reduce){
       *,*::before,*::after{animation:none!important;transition:none!important}
@@ -1014,35 +1048,50 @@ function jadeMount(host, refresh, usage, opts={}) {
   const bar = node(shell, "div", "bar")
   bar.setAttribute("role", "region")
   bar.setAttribute("aria-label", tr("额度摘要", "Quota summary"))
+  const barHead = node(bar, "div", "bar-head")
+  const barToggle = node(barHead, "button", "bar-toggle")
+  barToggle.type = "button"
+  const backIcon = svgPaths(barToggle, "back-icon", ["M19 12H5", "m12 19-7-7 7-7"], 12, 2)
+  backIcon.setAttribute("hidden", "")
+  const healthDot = node(barToggle, "span", "health-dot")
+  healthDot.hidden = true
+  node(barToggle, "span", "bar-title", tr("额度", "Quota"))
+  const headActions = node(barHead, "div", "head-actions")
+  const menuId = agUid + "_menu"
+  const menuBtn = node(headActions, "button", "icon-act menu-btn")
+  menuBtn.type = "button"
+  menuBtn.setAttribute("popovertarget", menuId)
+  menuBtn.setAttribute("aria-expanded", "false")
+  menuBtn.title = tr("更多", "More")
+  menuBtn.setAttribute("aria-label", tr("更多", "More"))
+  const menuSvg = svgEl("svg", {viewBox:"0 0 24 24", width:13.5, height:13.5, fill:"currentColor", "aria-hidden":"true"})
+  menuSvg.append(svgEl("circle", {cx:5, cy:12, r:1.55}), svgEl("circle", {cx:12, cy:12, r:1.55}), svgEl("circle", {cx:19, cy:12, r:1.55}))
+  menuBtn.append(menuSvg)
+  const morePop = node(headActions, "div", "more-pop")
+  morePop.id = menuId
+  morePop.setAttribute("popover", "auto")
+  morePop.setAttribute("aria-label", tr("额度操作与显示项", "Quota actions and visibility"))
+  const hasPopoverApi = typeof morePop.showPopover === "function"
+  const isMenuOpen = () => {
+    try { return morePop.matches(":popover-open") } catch { return morePop.classList.contains(":popover-open") }
+  }
+  const closeMenu = () => {
+    try {
+      if (hasPopoverApi && isMenuOpen()) morePop.hidePopover()
+      else morePop.classList.remove(":popover-open")
+    } catch {}
+  }
+  const chevBtn = node(headActions, "button", "icon-act chev-btn")
+  chevBtn.type = "button"
+  svgPaths(chevBtn, "chev-icon", ["m6 9 6 6 6-6"], 13, 2)
+  const itemsWrap = node(bar, "div", "bar-items")
   const drawer = node(shell, "div", "drawer")
   const body = node(drawer, "div", "body")
-  const foot = node(drawer, "footer", "")
-  const metaWrap = node(foot, "span", "meta-wrap")
-  const healthDot = node(metaWrap, "span", "health-dot")
-  healthDot.hidden = true
-  const meta = node(metaWrap, "span", "meta")
-  const actions = node(foot, "div", "actions")
-  const reload = node(actions, "button", "icon-act refresh-btn")
-  reload.type = "button"
-  reload.title = tr("刷新", "Refresh")
-  reload.setAttribute("aria-label", tr("刷新额度", "Refresh quotas"))
-  svgPaths(reload, "", ["M21 12a9 9 0 1 1-2.64-6.36", "M21 3v6h-6"], 13, 1.8)
-  const hideSettingsBtn = opts.hideSettingsBtn === true
-  const prefs = hideSettingsBtn ? null : node(actions, "button", "icon-act prefs-btn")
-  if (prefs) {
-    prefs.type = "button"
-    prefs.title = tr("设置", "Settings")
-    prefs.setAttribute("aria-label", tr("设置", "Settings"))
-    svgPaths(prefs, "", ["M4 6h16", "M4 12h16", "M4 18h16", "M9 4v4", "M15 10v4", "M10 16v4"], 13, 1.8)
-  }
-  const more = node(actions, "button", "act primary")
-  more.type = "button"
-  more.title = tr("打开 T3 原生用量与费用页", "Open native T3 Usage page")
-  svgPaths(more, "", ["M4 6h16", "M4 12h16", "M4 18h10"], 11, 1.8)
-  node(more, "span", "", tr("用量", "Usage"))
 
   const hiddenKey = "t3.jadeQuota.hidden.v1"
+  const hiddenChannelsKey = "t3.jadeQuota.hiddenChannels.v1"
   const hideZeroKey = "t3.jadeQuota.hideZero.v2"
+  const showAuxKey = "t3.jadeQuota.showAux.v3"
   const openKey = "t3.jadeQuota.open.v2"
 
   let hidden = []
@@ -1050,10 +1099,17 @@ function jadeMount(host, refresh, usage, opts={}) {
     const a = JSON.parse(store.get(hiddenKey))
     if (Array.isArray(a)) hidden = a.map(x => jadeDisplayName("", x))
   } catch {}
+  let hiddenChannels = []
+  try {
+    const hc = JSON.parse(store.get(hiddenChannelsKey))
+    if (Array.isArray(hc)) hiddenChannels = hc.map(x => String(x || "").trim()).filter(Boolean)
+  } catch {}
   let hideZero = store.get(hideZeroKey) !== "0"
+  let showAux = store.get(showAuxKey) !== "0"
   let open = typeof opts.open === "boolean" ? opts.open : store.get(openKey) === "1"
   let compactBar = false
-  let settings = false
+  let refreshingNow = false
+  let lastRefreshErr = ""
   const remainingKey = "jade.remaining.v2"
   let extra = "", hours = 24, usageData = null, extraData = null, remaining = store.get(remainingKey) !== "0"
   const alertedKeys = new Set()
@@ -1065,14 +1121,48 @@ function jadeMount(host, refresh, usage, opts={}) {
   health.setAttribute("role","status")
   health.hidden=true
   let okTimer
-  const stale = r => r.cached||!Number.isFinite(r.stamp)||Date.now()-r.stamp>3600000||r.items.some(w=>w.reset<=Date.now())||r.incomplete
-  const peak = r => r.items.find(w=>w.value===r.value)
+  const chFilterKey = (r, ch) => r.key + "::" + ch.id
+  const isChHidden = (r, ch) => hiddenChannels.includes(chFilterKey(r, ch)) || (ch.auxiliary === true && !showAux)
+  const emitPrefs = (patch) => {
+    if (typeof opts.onPrefsChange === "function") {
+      try { opts.onPrefsChange({ hidden: [...hidden], hiddenChannels: [...hiddenChannels], ...(patch || {}) }) } catch {}
+    }
+  }
+  const visibleRows = () => {
+    const out = []
+    for (const r of rows) {
+      if (isRowHidden(r)) continue
+      if (Array.isArray(r.channels) && r.channels.length) {
+        const visCh = r.channels.filter(ch => !isChHidden(r, ch))
+        if (!visCh.length) continue
+        const items = visCh.flatMap(ch => ch.items || [])
+        const nonAux = visCh.filter(ch => !ch.auxiliary).flatMap(ch => ch.items || [])
+        const pool = nonAux.length ? nonAux : items
+        const pctItems = pool.filter(it => !jadeIsBalanceItem(it))
+        const valSource = pctItems.length ? pctItems : pool
+        out.push({ ...r, channels: visCh, items, value: valSource.length ? Math.max(...valSource.map(x => x.value)) : null })
+      } else {
+        out.push(r)
+      }
+    }
+    return out
+  }
+  const stripOfficial = s => String(s || "").replace(/^官方(\s*·\s*)?/, "").replace(/^Official(\s*·\s*)?/i, "").trim()
+  const stale = r => r.cached||!Number.isFinite(r.stamp)||Date.now()-r.stamp>3600000||jadePrimaryItems(r).some(w=>w.reset<=Date.now())||r.incomplete
+  const peak = r => {
+    const prim = jadePrimaryItems(r)
+    const nonBal = prim.filter(it => !jadeIsBalanceItem(it))
+    const pool = nonBal.length ? nonBal : prim
+    return pool.find(w => w.value === r.value) || pool.slice().sort((a, b) => b.value - a.value)[0]
+  }
   function countdown(reset){
     if(!Number.isFinite(reset))return tr("未提供重置时间","No reset time")
     const min=Math.ceil((reset-Date.now())/60000)
     if(min<=0)return tr("待刷新","Due")
     const d=Math.floor(min/1440), hr=Math.floor(min%1440/60), m=min%60
-    return tr("距重置 "+(d?d+"天 ":"")+hr+"小时 "+m+"分", "Resets in "+(d?d+"d ":"")+hr+"h "+m+"m")
+    if(d>0)return tr("距重置 "+d+"天"+(hr?" "+hr+"小时":""), "Resets in "+d+"d"+(hr?" "+hr+"h":""))
+    if(hr>0)return tr("距重置 "+hr+"小时"+(m?" "+m+"分":""), "Resets in "+hr+"h"+(m?" "+m+"m":""))
+    return tr("距重置 "+m+"分", "Resets in "+m+"m")
   }
   function readSamples(){
     try{
@@ -1092,7 +1182,7 @@ function jadeMount(host, refresh, usage, opts={}) {
     for(const r of fresh){
       if(r.cached||r.incomplete||!r.items.length)continue
       if(!Number.isFinite(r.stamp)||now-r.stamp>3600000)continue
-      cache[r.key]={name:r.name,plan:r.plan,value:r.value,stamp:r.stamp,items:r.items}
+      cache[r.key]={name:r.name,plan:r.plan,value:r.value,stamp:r.stamp,items:r.items,channels:Array.isArray(r.channels)?r.channels:null}
       changed=true
     }
     for(const k of Object.keys(cache)){
@@ -1112,7 +1202,13 @@ function jadeMount(host, refresh, usage, opts={}) {
       const c=cache[r.key]
       if(!c||!Array.isArray(c.items)||!c.items.length||!Number.isFinite(c.stamp)||now-c.stamp>86400000)return r
       const items=c.items.map(w=>({...w,reset:Number.isFinite(w.reset)?w.reset:NaN}))
-      return {...r,items,value:items.length?Math.max(...items.map(x=>x.value)):null,plan:r.plan||c.plan||"",stamp:c.stamp,cached:true}
+      const channels=Array.isArray(c.channels)?c.channels.map(ch=>({...ch,items:(ch.items||[]).map(w=>({...w,reset:Number.isFinite(w.reset)?w.reset:NaN}))})):r.channels
+      const restored={...r,items,channels,plan:r.plan||c.plan||"",stamp:c.stamp,cached:true}
+      const prim=jadePrimaryItems(restored)
+      const pctItems=prim.filter(it=>!jadeIsBalanceItem(it))
+      const valSource=pctItems.length?pctItems:prim
+      restored.value=valSource.length?Math.max(...valSource.map(x=>x.value)):null
+      return restored
     })
   }
   function sample(){
@@ -1132,17 +1228,17 @@ function jadeMount(host, refresh, usage, opts={}) {
   function accessible(r){
     const w=peak(r)
     const note = r.cached ? tr(" · 显示上次成功读数"," · last known") : stale(r) ? tr(" · 需刷新"," · stale") : ""
+    const cleanPl = stripOfficial(trPlan(r.plan))
     if (Array.isArray(r.channels) && r.channels.length) {
       const chDesc = r.channels.map(ch => {
         const balItem = ch.items.find(it => jadeIsBalanceItem(it))
-        const tg = ch.tag ? "(" + trTag(ch.tag) + ")" : ""
-        if (balItem && ch.items.length === 1) return ch.name + tg + " " + balItem.label
+        if (balItem && ch.items.length === 1) return ch.name + " " + balItem.label
         const top = Math.max(...ch.items.map(it => it.value))
-        return ch.name + tg + " " + pct(display(top))
+        return ch.name + " " + pct(display(top))
       }).join(" · ")
-      return r.name + (r.plan ? " · " + trPlan(r.plan) : "") + " · " + chDesc + note
+      return r.name + (cleanPl ? " · " + cleanPl : "") + " · " + chDesc + note
     }
-    return r.name+(r.plan?" · "+trPlan(r.plan):"")+(w?" · "+w.fullLabel+" · "+tr("已用 ","Used ")+pct(w.value)+" · "+tr("剩余 ","Left ")+pct(100-w.value)+" · "+countdown(w.reset):tr(" · 暂不可用"," · Unavailable"))+note
+    return r.name+(cleanPl?" · "+cleanPl:"")+(w?" · "+w.fullLabel+" · "+tr("已用 ","Used ")+pct(w.value)+" · "+tr("剩余 ","Left ")+pct(100-w.value)+" · "+countdown(w.reset):tr(" · 暂不可用"," · Unavailable"))+note
   }
   const balanceAmount = w => {
     const m = /^余额\s+([^·]+?)(?:\s*·\s*今日-.+)?$/.exec(String(w?.label || "").trim())
@@ -1263,6 +1359,12 @@ function jadeMount(host, refresh, usage, opts={}) {
     if(Math.abs(n-Math.round(n))<0.05)return String(Math.round(n))
     return n.toFixed(1)
   }
+  function fmtCommaNum(v){
+    const s=fmtSimpleNum(v)
+    const [ip,fp]=s.split(".")
+    const c=ip.replace(/\B(?=(\d{3})+(?!\d))/g,",")
+    return fp?c+"."+fp:c
+  }
   function matchRelaySlug(r){
     const stats=extraData?.history?.relayStats
     if(!stats||typeof stats!=="object")return null
@@ -1354,7 +1456,8 @@ function jadeMount(host, refresh, usage, opts={}) {
     return {samples:sorted,hasBg:bgCount>0}
   }
   function adviceData(){
-    const allFresh=rows.filter(r=>r.items.length&&!stale(r))
+    const vRows=visibleRows()
+    const allFresh=vRows.filter(r=>r.items.length&&!stale(r))
     const pctFresh=allFresh.filter(r=>!isPoolRow(r))
     if(!allFresh.length)return {tone:"",title:tr("暂无新鲜数据","No fresh data"),text:tr("数据缺失、过期或正在刷新，请稍后再查看调度建议。","Data is missing, stale, or refreshing. Check back shortly.")}
     if(!pctFresh.length){
@@ -1362,34 +1465,44 @@ function jadeMount(host, refresh, usage, opts={}) {
       const slug=matchRelaySlug(first)
       const st=slug&&extraData?.history?.relayStats?.[slug]
       const burnInfo=st&&st.avgDailyBurn>0?tr("（日均 -"+fmtSimpleNum(st.avgDailyBurn)+"）"," (avg -"+fmtSimpleNum(st.avgDailyBurn)+"/d)"):""
-      return {tone:"",title:tr("积分池可用","Credits available"),text:first.name+(first.plan?" "+trPlan(first.plan):"")+tr(" 当前可用余额 "," balance ")+balanceAmount(first.items[0])+burnInfo+"。"}
+      return {tone:"",title:tr("积分池可用","Credits available"),text:first.name+(first.plan?" "+stripOfficial(trPlan(first.plan)):"")+tr(" 当前可用余额 "," balance ")+balanceAmount(first.items[0])+burnInfo+"。"}
     }
-    // Dual-pool awareness for Antigravity (Gemini vs Claude / GPT)
+    // Dual-pool awareness for Antigravity (primary Gemini vs auxiliary Claude / GPT)
     let dualPoolHint=""
     const dualPoolMap = new Map()
     const effectiveVal = r => {
-      const pctItems = r.items.filter(it => !jadeIsBalanceItem(it))
-      if (!pctItems.length) return r.value
+      const primItems = jadePrimaryItems(r).filter(it => !jadeIsBalanceItem(it))
       if (jadeBrandKind(r.key, r.driver, r.name) === "antigravity" && Array.isArray(r.channels) && r.channels.length > 1) {
-        const poolPeaks = r.channels.map(ch => ({ name: ch.name, peak: Math.max(...ch.items.map(it => it.value)), items: ch.items }))
-        const minPool = poolPeaks.slice().sort((a, b) => a.peak - b.peak)[0]
-        const maxPool = poolPeaks.slice().sort((a, b) => b.peak - a.peak)[0]
-        dualPoolMap.set(r.key, { minPool, maxPool })
-        if (maxPool.peak >= 65 && minPool.peak <= 25 && !dualPoolHint) {
-          dualPoolHint = tr(
-            " " + r.name + " 的 " + minPool.name + " 附带池当前仅用 " + pct(minPool.peak) + "，可按需切换。",
-            " " + r.name + "'s " + minPool.name + " extra pool is only " + pct(minPool.peak) + " used."
-          )
+        const primCh = r.channels.find(ch => !ch.auxiliary) || r.channels[0]
+        const auxCh = r.channels.find(ch => ch.auxiliary)
+        if (primCh && auxCh && primCh.items.length && auxCh.items.length) {
+          const primPeak = Math.max(...primCh.items.map(it => it.value))
+          const auxPeak = Math.max(...auxCh.items.map(it => it.value))
+          const primaryPool = { name: primCh.name, peak: primPeak, items: primCh.items }
+          const auxPool = { name: auxCh.name, peak: auxPeak, items: auxCh.items }
+          dualPoolMap.set(r.key, { primaryPool, auxPool })
+          if (primPeak >= 80 && auxPeak <= 25 && !dualPoolHint) {
+            dualPoolHint = remaining
+              ? tr(
+                  r.name + " 的 " + auxPool.name + " 附带池还剩 " + pct(100 - auxPeak) + "，可按需切换。",
+                  " " + r.name + "'s " + auxPool.name + " extra pool has " + pct(100 - auxPeak) + " left."
+                )
+              : tr(
+                  r.name + " 的 " + auxPool.name + " 附带池仅用 " + pct(auxPeak) + "，可按需切换。",
+                  " " + r.name + "'s " + auxPool.name + " extra pool is only " + pct(auxPeak) + " used."
+                )
+          }
+          return primPeak
         }
-        return minPool.peak
       }
-      return Math.max(...pctItems.map(it => it.value))
+      if (!primItems.length) return r.value
+      return Math.max(...primItems.map(it => it.value))
     }
     const now=Date.now()
     const resetCandidates=[]
     for(const r of pctFresh){
       if(effectiveVal(r)>=90)continue
-      for(const w of r.items){
+      for(const w of jadePrimaryItems(r)){
         if(jadeIsBalanceItem(w)||!Number.isFinite(w.reset)||w.reset<=now)continue
         const remMs=w.reset-now
         const remPct=100-w.value
@@ -1413,31 +1526,45 @@ function jadeMount(host, refresh, usage, opts={}) {
     }
     const scored=pctFresh.map(r=>{
       const eff=effectiveVal(r)
-      const hasAhead=r.items.some(w=>!jadeIsBalanceItem(w)&&computePace(w,r.key).status==="ahead")
+      const hasAhead=jadePrimaryItems(r).some(w=>!jadeIsBalanceItem(w)&&computePace(w,r.key).status==="ahead")
       return {r,eff,hasAhead,score:eff+(hasAhead?10:0)}
     }).sort((a,b)=>a.score-b.score||a.eff-b.eff)
     const first=scored[0].r,last=pctFresh.slice().sort((a,b)=>b.value-a.value)[0]
     if(scored.every(x=>x.eff>=90))return {tone:"hot",title:tr("建议等待重置","Wait for reset"),text:tr("可用来源均已接近上限，暂时没有更宽裕的选择。","All active sources are near limit.")}
     const dual = dualPoolMap.get(first.key)
-    if (dual && dual.maxPool.peak >= 65 && dual.minPool.peak <= 25 && first.key === last.key) {
+    if (dual && dual.primaryPool.peak >= 65 && dual.auxPool.peak <= 25 && first.key === last.key) {
       const paceTag = scored[0].hasAhead ? tr("（偏快）"," (fast)") : ""
       return {
         tone: "warn",
-        title: tr("切换 ","Switch ") + first.name + " · " + dual.minPool.name,
-        text: tr(
-          first.name + " 的 " + dual.maxPool.name + " 池已用 " + pct(dual.maxPool.peak) + paceTag + "，但 " + dual.minPool.name + " 附带池当前仅用 " + pct(dual.minPool.peak) + "（还剩 " + pct(100 - dual.minPool.peak) + "），可直接切换。",
-          first.name + "'s " + dual.maxPool.name + " pool is at " + pct(dual.maxPool.peak) + paceTag + " used, while " + dual.minPool.name + " extra pool has " + pct(100 - dual.minPool.peak) + " left."
-        ),
+        title: tr("切换 ","Switch ") + first.name + " · " + dual.auxPool.name,
+        text: remaining
+          ? tr(
+              first.name + " 的 " + dual.primaryPool.name + " 主池仅剩 " + pct(100 - dual.primaryPool.peak) + paceTag + "，但 " + dual.auxPool.name + " 附带池还剩 " + pct(100 - dual.auxPool.peak) + "，可直接切换。",
+              first.name + "'s " + dual.primaryPool.name + " primary pool has " + pct(100 - dual.primaryPool.peak) + paceTag + " left, while " + dual.auxPool.name + " extra pool has " + pct(100 - dual.auxPool.peak) + " left."
+            )
+          : tr(
+              first.name + " 的 " + dual.primaryPool.name + " 主池已用 " + pct(dual.primaryPool.peak) + paceTag + "，但 " + dual.auxPool.name + " 附带池仅用 " + pct(dual.auxPool.peak) + "，可直接切换。",
+              first.name + "'s " + dual.primaryPool.name + " primary pool is at " + pct(dual.primaryPool.peak) + paceTag + " used, while " + dual.auxPool.name + " extra pool is only " + pct(dual.auxPool.peak) + " used."
+            ),
       }
     }
-    const firstPctItems=dual ? dual.minPool.items : first.items.filter(it=>!jadeIsBalanceItem(it))
+    const firstPctItems=dual ? dual.primaryPool.items : jadePrimaryItems(first).filter(it=>!jadeIsBalanceItem(it))
     const w=firstPctItems.find(x=>x.value===scored[0].eff)||peak(first)
-    const winLabel = w ? ((dual ? dual.minPool.name + " " : "") + trPeriod(w.label)) : ""
-    const detail=w?tr("（"+winLabel+"还剩 "+pct(100-w.value)+"）"," ("+winLabel+" "+pct(100-w.value)+" left)"):""
+    const winLabel = w ? ((dual ? dual.primaryPool.name + " " : "") + trPeriod(w.label)) : ""
+    const detail=w
+      ? (remaining
+          ? tr("（"+winLabel+"剩 "+pct(100-w.value)+"）"," ("+winLabel+" "+pct(100-w.value)+" left)")
+          : tr("（"+winLabel+"已用 "+pct(w.value)+"）"," ("+winLabel+" "+pct(w.value)+" used)"))
+      : ""
     const paceTag=scored[0].hasAhead?tr("（当前增速偏快）"," (fast pace)"):""
-    const hintTail = dual && dual.maxPool.peak >= 65 && dual.minPool.peak <= 25 ? "" : dualPoolHint
-    const text=tr("按额度优先考虑 "+first.name+detail+paceTag+"，最宽裕可用比例还剩 "+pct(100-scored[0].eff)+"。","Best headroom: "+first.name+detail+paceTag+" ("+pct(100-scored[0].eff)+" left).")+hintTail
-    if(last.value>=70)return {tone:"warn",title:tr("优先使用 ","Prefer ")+first.name,text:tr(last.name+" 峰值已用 "+pct(last.value)+"。",last.name+" peak "+pct(last.value)+" used. ")+text}
+    const hintTail = dual && dual.primaryPool.peak >= 65 && dual.auxPool.peak <= 25 ? "" : dualPoolHint
+    const text=tr("优先考虑 "+first.name+detail+paceTag+"。","Best headroom: "+first.name+detail+paceTag+".")+hintTail
+    if(last.value>=70){
+      const prefix = remaining
+        ? tr(last.name+" 仅剩 "+pct(100-last.value)+"。",last.name+" only "+pct(100-last.value)+" left. ")
+        : tr(last.name+" 峰值已用 "+pct(last.value)+"。",last.name+" peak "+pct(last.value)+" used. ")
+      return {tone:"warn",title:tr("优先使用 ","Prefer ")+first.name,text:prefix+text}
+    }
     return {tone:"",title:tr("优先使用 ","Prefer ")+first.name,text}
   }
   function advice(){
@@ -1448,9 +1575,9 @@ function jadeMount(host, refresh, usage, opts={}) {
     const content=node(box,"div","advice-body")
     node(content,"div","advice-title",a.title)
     node(content,"div","advice-text note",a.text)
-    node(content,"div","note disclaimer",tr("仅供参考，不会自动切换模型或账号","Advisory only — never switches models automatically"))
   }
   function trends(){
+    const vRows=visibleRows()
     const head=node(body,"div","trend-head")
     const controls=node(head,"div","seg ranges")
     controls.setAttribute("role","group")
@@ -1465,20 +1592,71 @@ function jadeMount(host, refresh, usage, opts={}) {
     const merged=mergedHistorySamples(start)
     const samples=merged.samples
     const modeTag = remaining ? tr("剩余","Left") : tr("已用","Used")
-    const captionNode=node(head,"span","trend-caption",modeTag+" · "+(merged.hasBg?tr("后台连续采样","Background"):tr("仅面板打开时采样","Local only")))
-    const hasChart=rows.some(r=>{
+    const captionNode=node(head,"span","trend-caption",modeTag)
+    const hasChart=vRows.some(r=>{
       let c=0
       const keys=(r.key==="dsh"||r.key==="dsh-go"||r.key==="dsh:opencode")?["dsh","dsh:opencode","dsh-go"]:[r.key]
       for(const [,vals] of samples){if(vals.some(x=>keys.includes(x?.[0])&&Number.isFinite(x[1])))c++}
       return c>=2
     })
+    const normSlug = s => String(s || "").toLowerCase().replace(/^dsh:/, "").replace(/[^a-z0-9\u4e00-\u9fff]/g, "").replace(/local$/, "")
     const relayBals=extraData?.history?.relayBalances||{}
-    const hasRelayChart=Object.values(relayBals).some(arr=>Array.isArray(arr)&&arr.filter(p=>Array.isArray(p)&&p[0]>=start&&Number.isFinite(p[1])).length>=2)
-    if(!hasChart && !hasRelayChart && renderActivityFallback(hours===24?"24h":"7d")){
-      captionNode.textContent=tr("T3 本地活动","T3 activity")
+    const visibleChSlugs = new Set()
+    const chBySlug = new Map()
+    for (const r of vRows) {
+      for (const ch of (r.channels || [])) {
+        chBySlug.set(normSlug(ch.id), ch)
+        chBySlug.set(normSlug(ch.name), ch)
+        visibleChSlugs.add(normSlug(ch.id))
+        visibleChSlugs.add(normSlug(ch.name))
+      }
+    }
+    const allKnownChSlugs = new Set()
+    for (const r of rows) {
+      for (const ch of (r.channels || [])) {
+        allKnownChSlugs.add(normSlug(ch.id))
+        allKnownChSlugs.add(normSlug(ch.name))
+      }
+    }
+    const relayEntries = Object.entries(relayBals).filter(([slug, arr]) => {
+      if (!Array.isArray(arr) || arr.filter(p=>Array.isArray(p)&&p[0]>=start&&Number.isFinite(p[1])).length < 2) return false
+      const nsSlug = normSlug(slug)
+      if (allKnownChSlugs.has(nsSlug)) return visibleChSlugs.has(nsSlug)
+      return true
+    })
+    if(!hasChart && !relayEntries.length && renderActivityFallback(hours===24?"24h":"7d")){
+      captionNode.textContent=tr("本地活动","Activity")
       return
     }
-    for(const r of rows){
+    function attachPlotScrub(svg, readBadge, defaultText, pts, color) {
+      if (!svg || !readBadge || !pts.length) return
+      const sLine = svgEl("line", { class:"scrub-line", x1:0, y1:4, x2:0, y2:48, stroke:color, "stroke-width":1, "stroke-opacity":"0.55", "stroke-dasharray":"2 2", visibility:"hidden" })
+      const sDot = svgEl("circle", { class:"scrub-dot", cx:0, cy:0, r:3, fill:color, stroke:"var(--bar-bg)", "stroke-width":"1.2", visibility:"hidden" })
+      svg.append(sLine, sDot)
+      svg.addEventListener("pointermove", (ev) => {
+        const rect = svg.getBoundingClientRect()
+        if (!rect.width) return
+        const vx = ((ev.clientX - rect.left) / rect.width) * 240
+        let best = pts[0], bestDist = Math.abs(pts[0].x - vx)
+        for (let i = 1; i < pts.length; i++) {
+          const d = Math.abs(pts[i].x - vx)
+          if (d < bestDist) { best = pts[i]; bestDist = d }
+        }
+        sLine.setAttribute("x1", best.x.toFixed(1))
+        sLine.setAttribute("x2", best.x.toFixed(1))
+        sLine.setAttribute("visibility", "visible")
+        sDot.setAttribute("cx", best.x.toFixed(1))
+        sDot.setAttribute("cy", best.y.toFixed(1))
+        sDot.setAttribute("visibility", "visible")
+        readBadge.textContent = best.label
+      })
+      svg.addEventListener("pointerleave", () => {
+        sLine.setAttribute("visibility", "hidden")
+        sDot.setAttribute("visibility", "hidden")
+        readBadge.textContent = defaultText
+      })
+    }
+    for(const r of vRows){
       if(isPoolRow(r))continue
       const keys=(r.key==="dsh"||r.key==="dsh-go"||r.key==="dsh:opencode")?["dsh","dsh:opencode","dsh-go"]:[r.key]
       const points=[]
@@ -1492,9 +1670,9 @@ function jadeMount(host, refresh, usage, opts={}) {
       jadeIcon(name,r.key,r.name,r.driver,13)
       const trendTitle = r.key === "dsh" ? "DSH · OpenCode Go" : r.name
       node(name,"span","",trendTitle)
-      node(title,"small","",tr(points.length+" 个样本", points.length+" pts"))
+      const readBadge = node(title,"small","","")
       if(points.length<2){
-        node(div,"div","note",points.length?tr("等待更多采样","Waiting for more samples"):tr("暂无采样，后台运行超过 1 分钟后会出现曲线","No samples yet (appears after ~1m)"))
+        node(div,"div","note",points.length?tr("等待更多采样","Waiting for samples"):tr("暂无采样","No samples yet"))
         continue
       }
       const svg=svgEl("svg",{class:"plot",viewBox:"0 0 240 54",preserveAspectRatio:"none",role:"img","aria-label":r.name+" "+modeTag+" "+tr("趋势","trend")})
@@ -1507,42 +1685,48 @@ function jadeMount(host, refresh, usage, opts={}) {
       grad.append(svgEl("stop",{offset:"0%","stop-color":color,"stop-opacity":"0.18"}))
       grad.append(svgEl("stop",{offset:"100%","stop-color":color,"stop-opacity":"0"}))
       defs.append(grad); svg.append(defs)
-      let prev,run=[],runs=[],dots=[]
+      let prev,run=[],runs=[],dots=[],resetTicks=[]
       for(const [t,p] of points){
         const pv = remaining ? Math.max(0, 100 - p) : p
         const x=2+236*(t-start)/(hours*3600000),y=48-pv*.44
-        if(prev&&t-prev.t<21600000&&p>=prev.p&&run.length)run.push([x,y])
-        else{if(run.length>1)runs.push(run);run=[[x,y]]}
+        const timeGap = prev && t - prev.t >= 21600000
+        const resetDrop = prev && p < prev.p - 15
+        if(prev && !timeGap && !resetDrop && run.length)run.push([x,y])
+        else{
+          if(resetDrop && prev)resetTicks.push((prev.x + x) / 2)
+          if(run.length>1)runs.push(run)
+          run=[[x,y]]
+        }
         dots.push([x,y,t,pv])
-        prev={t,p}
+        prev={t,p,x}
       }
       if(run.length>1)runs.push(run)
+      for(const rx of resetTicks){
+        svg.append(svgEl("line",{x1:rx.toFixed(1),y1:4,x2:rx.toFixed(1),y2:48,stroke:"var(--edge-soft)","stroke-width":1,"stroke-dasharray":"2 2"}))
+      }
       for(const seg of runs){
         const line=seg.map((q,i)=>(i?"L":"M")+q[0].toFixed(1)+" "+q[1].toFixed(1)).join(" ")
         const area=line+" L"+seg.at(-1)[0].toFixed(1)+" 48 L"+seg[0][0].toFixed(1)+" 48 Z"
         svg.append(svgEl("path",{d:area,fill:`url(#${gid})`,stroke:"none"}))
         svg.append(svgEl("path",{d:line,stroke:color,"stroke-width":1.7,fill:"none","stroke-linejoin":"round","stroke-linecap":"round"}))
       }
+      const scrubPts = []
       for(const [x,y,t,pv] of dots){
         const dot=svgEl("circle",{cx:x,cy:y,r:1.7,fill:color,stroke:"var(--bar-bg)","stroke-width":"0.8"})
+        const shortTag = remaining ? tr("剩 ","Left ") : tr("用 ","Used ")
         const tip=svgEl("title",{}); tip.textContent=bjDate(t)+" · "+modeTag+" "+pct(pv)
         dot.append(tip);svg.append(dot)
+        scrubPts.push({x,y,label:bjDate(t)+" · "+shortTag+pct(pv)})
       }
       const dispVals = points.map(x => remaining ? Math.max(0, 100 - x[1]) : x[1])
       const latest=dispVals.at(-1)
-      const extremeLabel = remaining ? tr("最低剩余 ","Min left ") + pct(Math.min(...dispVals)) : tr("峰值 ","Peak ") + pct(Math.max(...dispVals))
-      node(div,"div","note",bjDate(points[0][0])+tr(" 起 · ","+ · ")+extremeLabel+tr(" · 最新 "," · Now ")+pct(latest))
+      const latestText = pct(latest)
+      const extremeLabel = remaining ? tr("最低 ","Min ") + pct(Math.min(...dispVals)) : tr("峰值 ","Peak ") + pct(Math.max(...dispVals))
+      readBadge.textContent = latestText
+      attachPlotScrub(svg, readBadge, latestText, scrubPts, color)
+      node(div,"div","note",extremeLabel)
     }
-    const normSlug = s => String(s || "").toLowerCase().replace(/^dsh:/, "").replace(/[^a-z0-9\u4e00-\u9fff]/g, "").replace(/local$/, "")
-    const chBySlug = new Map()
-    for (const r of rows) {
-      for (const ch of (r.channels || [])) {
-        chBySlug.set(normSlug(ch.id), ch)
-        chBySlug.set(normSlug(ch.name), ch)
-      }
-    }
-    for(const [slug,arr] of Object.entries(relayBals)){
-      if(!Array.isArray(arr))continue
+    for(const [slug,arr] of relayEntries){
       const pts=arr.filter(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])&&p[0]>=start).sort((a,b)=>a[0]-b[0])
       if(pts.length<2)continue
       const matchedCh = chBySlug.get(normSlug(slug))
@@ -1552,8 +1736,8 @@ function jadeMount(host, refresh, usage, opts={}) {
       const name=node(title,"strong","")
       const chBrand = matchedCh ? (matchedCh.brand || jadeBrandKind(pretty, pretty, pretty)) : (/workbuddy/i.test(slug) ? "workbuddy" : jadeBrandKind(pretty, pretty, pretty))
       jadeIcon(name, chBrand, pretty, chBrand, 13)
-      node(name,"span","","DSH · "+pretty+tr(" 余额走势"," Balance"))
-      node(title,"small","",tr(pts.length+" 个样本",pts.length+" pts"))
+      node(name,"span","","DSH · "+pretty)
+      const relayBadge = node(title,"small","","")
       const vals=pts.map(p=>p[1])
       const minV=Math.min(...vals), maxV=Math.max(...vals)
       const pad=Math.max(1,(maxV-minV)*0.15)
@@ -1578,15 +1762,19 @@ function jadeMount(host, refresh, usage, opts={}) {
       const area=line+" L"+coords.at(-1)[0].toFixed(1)+" 48 L"+coords[0][0].toFixed(1)+" 48 Z"
       svg.append(svgEl("path",{d:area,fill:`url(#${gid})`,stroke:"none"}))
       svg.append(svgEl("path",{d:line,stroke:color,"stroke-width":1.7,fill:"none","stroke-linejoin":"round","stroke-linecap":"round"}))
+      const relayScrubPts = []
       for(const [x,y,t,v] of coords){
         const dot=svgEl("circle",{cx:x,cy:y,r:1.7,fill:color,stroke:"var(--bar-bg)","stroke-width":"0.8"})
         const tip=svgEl("title",{});tip.textContent=bjDate(t)+tr(" · 余额 "," · Bal ")+fmtSimpleNum(v)
         dot.append(tip);svg.append(dot)
+        relayScrubPts.push({x,y,label:bjDate(t)+" · "+fmtSimpleNum(v)})
       }
+      const latestRelayText = fmtCommaNum(pts.at(-1)[1])
+      relayBadge.textContent = latestRelayText
+      attachPlotScrub(svg, relayBadge, latestRelayText, relayScrubPts, color)
       const st=extraData?.history?.relayStats?.[slug]
-      const extraNote=st&&st.todayBurn>0?tr(" · 今日-"," · Today -")+fmtSimpleNum(st.todayBurn):""
-      const avgNote=st&&st.avgDailyBurn>0?tr(" · 日均-"," · Avg -")+fmtSimpleNum(st.avgDailyBurn)+tr("","/d"):""
-      node(div,"div","note",tr("区间 ","Range ")+fmtSimpleNum(pts[0][1])+" → "+fmtSimpleNum(pts.at(-1)[1])+extraNote+avgNote)
+      const avgNote=st&&st.avgDailyBurn>0?tr(" · 日均 -"," · Avg -")+fmtSimpleNum(st.avgDailyBurn)+tr("","/d"):""
+      node(div,"div","note",fmtCommaNum(pts[0][1])+" → "+fmtCommaNum(pts.at(-1)[1])+avgNote)
     }
   }
   let rows = []
@@ -1594,10 +1782,18 @@ function jadeMount(host, refresh, usage, opts={}) {
   const reduced = win.matchMedia("(prefers-reduced-motion: reduce)")
   const levels = new Map()
   shell.addEventListener("keydown", e => {
-    if(open && e.key === "Escape"){
-      e.stopPropagation()
-      setOpen(false)
-      bar.querySelector(".chev-btn")?.focus({preventScroll:true})
+    if(e.key === "Escape"){
+      if(isMenuOpen()){
+        e.stopPropagation()
+        closeMenu()
+        menuBtn.focus({preventScroll:true})
+        return
+      }
+      if(open){
+        e.stopPropagation()
+        setOpen(false)
+        chevBtn.focus({preventScroll:true})
+      }
     }
   })
 
@@ -1623,27 +1819,6 @@ function jadeMount(host, refresh, usage, opts={}) {
     return "var(--bar-other)"
   }
   const isRowHidden = r => hidden.includes(r.key) || hidden.includes(r.name) || (!!r.plan && hidden.includes(r.name + " " + r.plan))
-  const ringInk = (v, key, driver="", name="") => {
-    if (v == null || (!remaining && v === 0)) return "var(--tone-zero)"
-    if (v >= 90) return "var(--tone-hot-solid)"
-    if (v >= 70) return "var(--tone-warn-solid)"
-    const k = jadeBrandKind(key, driver, name)
-    if (k === "codex") return "var(--line-codex)"
-    if (k === "antigravity") return "var(--line-ag)"
-    if (k === "dsh") return "var(--line-dsh)"
-    if (k === "claude") return "var(--line-claude)"
-    if (k === "opencode") return "var(--line-opencode)"
-    if (k === "grok") return "var(--line-grok)"
-    if (k === "cursor") return "var(--line-cursor)"
-    if (k === "pi") return "var(--line-pi)"
-    if (k === "copilot") return "var(--line-copilot)"
-    if (k === "kiro") return "var(--line-kiro)"
-    if (k === "muse") return "var(--line-muse)"
-    if (k === "workbuddy") return "var(--line-workbuddy)"
-    if (k === "relay") return jadeRelayAccent(name)
-    if (Object.prototype.hasOwnProperty.call(JADE_BRAND_GLYPHS, k)) return "var(--line-" + k + ")"
-    return "var(--line-other)"
-  }
   const lineColor = r => {
     const k = jadeBrandKind(r.key, r.driver, r.name)
     if (k === "codex") return "var(--line-codex)"
@@ -1692,17 +1867,235 @@ function jadeMount(host, refresh, usage, opts={}) {
     host.toggleAttribute("night", doc.documentElement.classList.contains("dark") || !!host.closest(".dark"))
   }
 
+  function latestStamp() {
+    const stamps = rows.map(r => r.stamp).filter(Number.isFinite)
+    return stamps.length ? Math.max(...stamps) : NaN
+  }
+
+  function syncHead() {
+    const inAnalysis = open && extra === "分析"
+    backIcon.toggleAttribute("hidden", !inAnalysis)
+    chevBtn.setAttribute("aria-expanded", String(open))
+    chevBtn.setAttribute("aria-label", open ? tr("收起额度", "Collapse quota") : tr("展开额度", "Expand quota"))
+    chevBtn.title = open ? tr("收起额度", "Collapse quota") : tr("展开额度", "Expand quota")
+    barToggle.setAttribute("aria-expanded", String(open))
+    barToggle.title = inAnalysis ? tr("返回明细", "Back to details") : chevBtn.title
+    menuBtn.setAttribute("aria-expanded", String(isMenuOpen()))
+    const vRows = visibleRows()
+    const hasStaleVisible = vRows.some(r => !r.items.length || stale(r))
+    const warn = !!(lastRefreshErr || hasStaleVisible)
+    if (warn) {
+      healthDot.hidden = false
+      healthDot.className = "health-dot warn"
+      healthDot.title = lastRefreshErr
+        ? lastRefreshErr
+        : tr("部分显示来源数据偏旧，可点击刷新", "Some visible sources are stale — refresh")
+    } else {
+      healthDot.hidden = true
+      healthDot.title = ""
+    }
+  }
+
+  function restoreAllVisible() {
+    hidden = []
+    hiddenChannels = []
+    showAux = true
+    store.set(hiddenKey, JSON.stringify(hidden))
+    store.set(hiddenChannelsKey, JSON.stringify(hiddenChannels))
+    store.set(showAuxKey, "1")
+    emitPrefs({ showAux: true })
+    renderBar()
+    if (open) details()
+    if (isMenuOpen()) renderMenu()
+  }
+
+  function renderMenu() {
+    morePop.replaceChildren()
+    const lastTs = latestStamp()
+    function addAction(iconPaths, labelText, endText, onClick, optsAct={}) {
+      const btn = node(morePop, "button", "pop-item")
+      btn.type = "button"
+      if (optsAct.disabled) btn.disabled = true
+      if (iconPaths) svgPaths(btn, "", iconPaths, 12.5, 1.8)
+      node(btn, "span", "", labelText)
+      if (endText) node(btn, "span", "pop-item-end", endText)
+      btn.onclick = () => onClick(btn)
+      return btn
+    }
+    addAction(
+      ["M3 17l5-5 4 4 7-8", "M16 8h3v3"],
+      extra === "分析" ? tr("返回明细", "Back to details") : tr("趋势分析", "Trends & advice"),
+      "",
+      () => {
+        extra = extra === "分析" ? "" : "分析"
+        closeMenu()
+        if (!open) setOpen(true)
+        else { syncHead(); details() }
+      }
+    )
+    addAction(
+      ["M4 7h11", "M4 12h7", "M4 17h16", "m18 5 3 3-3 3"],
+      remaining ? tr("显示剩余", "Showing Left") : tr("显示已用", "Showing Used"),
+      remaining ? tr("切已用", "→ Used") : tr("切剩余", "→ Left"),
+      () => {
+        flip()
+        renderMenu()
+      }
+    )
+    addAction(
+      ["M21 12a9 9 0 1 1-2.64-6.36", "M21 3v6h-6"],
+      refreshingNow ? tr("正在刷新…", "Refreshing…") : tr("立即刷新", "Refresh"),
+      Number.isFinite(lastTs) ? bjTime(lastTs) : "",
+      () => {
+        closeMenu()
+        runRefresh()
+      },
+      { disabled: refreshingNow }
+    )
+    addAction(
+      ["M5 20V14", "M10 20V8", "M15 20V11", "M20 20V5"],
+      tr("打开用量页", "Usage page"),
+      "↗",
+      () => {
+        closeMenu()
+        usage()
+      }
+    )
+
+    if (!rows.length) return
+    const sep = doc.createElement("hr")
+    sep.className = "pop-sep"
+    sep.setAttribute("aria-hidden", "true")
+    morePop.append(sep)
+    const pHead = node(morePop, "div", "pop-head")
+    node(pHead, "span", "", tr("显示项目", "Visible items"))
+    const anyHidden = hidden.length > 0 || hiddenChannels.length > 0 || !showAux
+    if (anyHidden) {
+      const rst = node(pHead, "button", "pop-reset", tr("全选", "All"))
+      rst.type = "button"
+      rst.onclick = () => restoreAllVisible()
+    }
+    const nameCounts = new Map()
+    for (const r of rows) nameCounts.set(r.name, (nameCounts.get(r.name) || 0) + 1)
+    for (const r of rows) {
+      const cleanPl = stripOfficial(trPlan(r.plan))
+      const toggleLabel = (nameCounts.get(r.name) || 0) > 1 && cleanPl ? r.name + " " + cleanPl : r.name
+      const rowChecked = !isRowHidden(r)
+      const lbl = node(morePop, "label", "pop-chk")
+      const inp = node(lbl, "input", "")
+      inp.type = "checkbox"
+      inp.checked = rowChecked
+      inp.setAttribute("aria-label", toggleLabel)
+      jadeIcon(lbl, r.key, r.name, r.driver, 12)
+      node(lbl, "span", "pop-chk-lbl", toggleLabel)
+      inp.onchange = () => {
+        if (inp.checked) {
+          hidden = hidden.filter(x => x !== toggleLabel && x !== r.name && x !== r.key)
+        } else {
+          hidden = [...new Set([...hidden, toggleLabel])]
+        }
+        store.set(hiddenKey, JSON.stringify(hidden))
+        emitPrefs()
+        renderBar()
+        if (open) details()
+        renderMenu()
+      }
+      if (Array.isArray(r.channels) && r.channels.length) {
+        for (const ch of r.channels) {
+          const ck = chFilterKey(r, ch)
+          const subLbl = node(morePop, "label", "pop-chk pop-sub")
+          const subInp = node(subLbl, "input", "")
+          subInp.type = "checkbox"
+          subInp.checked = ch.auxiliary ? (rowChecked && showAux && !hiddenChannels.includes(ck)) : (rowChecked && !isChHidden(r, ch))
+          subInp.setAttribute("aria-label", r.name + " " + ch.name)
+          jadeIcon(subLbl, ch.brand || ch.id, ch.name, ch.brand || ch.id, 11)
+          node(subLbl, "span", "pop-chk-lbl", ch.name)
+          if (ch.auxiliary) node(subLbl, "span", "pop-chk-tag", tr("附带", "Extra"))
+          subInp.onchange = () => {
+            const patch = {}
+            if (ch.auxiliary) {
+              hiddenChannels = hiddenChannels.filter(x => x !== ck)
+              if (subInp.checked) {
+                if (isRowHidden(r)) {
+                  hidden = hidden.filter(x => x !== toggleLabel && x !== r.name && x !== r.key)
+                  store.set(hiddenKey, JSON.stringify(hidden))
+                }
+                showAux = true
+                store.set(showAuxKey, "1")
+                patch.showAux = true
+              } else {
+                showAux = false
+                store.set(showAuxKey, "0")
+                patch.showAux = false
+              }
+            } else if (subInp.checked) {
+              hiddenChannels = hiddenChannels.filter(x => x !== ck)
+              if (isRowHidden(r)) {
+                hidden = hidden.filter(x => x !== toggleLabel && x !== r.name && x !== r.key)
+                store.set(hiddenKey, JSON.stringify(hidden))
+              }
+            } else {
+              hiddenChannels = [...new Set([...hiddenChannels, ck])]
+            }
+            store.set(hiddenChannelsKey, JSON.stringify(hiddenChannels))
+            emitPrefs(patch)
+            renderBar()
+            if (open) details()
+            renderMenu()
+          }
+        }
+      }
+    }
+  }
+
+  function clampPopoverFallback() {
+    try {
+      if (win.CSS && typeof win.CSS.supports === "function" && win.CSS.supports("position-area", "block-end")) return
+    } catch {}
+    const rect = menuBtn.getBoundingClientRect()
+    const pw = Math.min(218, (win.innerWidth || 320) - 16)
+    const left = Math.max(8, Math.min((win.innerWidth || 320) - pw - 8, rect.right - pw))
+    const spaceBelow = (win.innerHeight || 600) - rect.bottom - 10
+    const ph = Math.min(morePop.scrollHeight || 220, 380)
+    const top = spaceBelow >= Math.min(ph, 180) ? rect.bottom + 4 : Math.max(8, rect.top - ph - 4)
+    morePop.style.left = Math.round(left) + "px"
+    morePop.style.top = Math.round(top) + "px"
+  }
+
+  morePop.addEventListener("toggle", ev => {
+    const isNowOpen = ev && ev.newState === "open"
+    menuBtn.setAttribute("aria-expanded", String(isNowOpen))
+    if (isNowOpen) {
+      renderMenu()
+      clampPopoverFallback()
+    }
+  })
+  if (!hasPopoverApi) {
+    menuBtn.addEventListener("click", () => {
+      const next = !morePop.classList.contains(":popover-open")
+      morePop.classList.toggle(":popover-open", next)
+      menuBtn.setAttribute("aria-expanded", String(next))
+      if (next) {
+        renderMenu()
+        clampPopoverFallback()
+      }
+    })
+    doc.addEventListener("pointerdown", ev => {
+      if (!morePop.classList.contains(":popover-open")) return
+      const path = ev.composedPath ? ev.composedPath() : []
+      if (!path.includes(morePop) && !path.includes(menuBtn)) {
+        morePop.classList.remove(":popover-open")
+        menuBtn.setAttribute("aria-expanded", "false")
+      }
+    })
+  }
+
   function syncOpen() {
     shell.dataset.open = String(open)
     shell.dataset.compact = String(compactBar)
     drawer.hidden = !open
-    const chev = bar.querySelector(".chev-btn")
-    if (chev) {
-      chev.setAttribute("aria-expanded", String(open))
-      chev.setAttribute("aria-label", open ? tr("收起额度","Collapse quota") : tr("展开额度","Expand quota"))
-      chev.title = open ? tr("收起额度","Collapse quota") : tr("展开额度","Expand quota")
-    }
-    Array.from(bar.querySelectorAll(".item")).forEach(el => {
+    syncHead()
+    Array.from(itemsWrap.querySelectorAll(".item")).forEach(el => {
       el.classList.toggle("active", open && Number(el.dataset.index) === selected)
     })
   }
@@ -1714,154 +2107,92 @@ function jadeMount(host, refresh, usage, opts={}) {
     open = Boolean(next)
     store.set(openKey, open ? "1" : "0")
     if (!open) {
-      settings = false
       selected = -1
     }
     syncOpen()
     if (open) details()
-    if(keyboard) bar.querySelector(".chev-btn")?.focus({preventScroll:true})
+    if(keyboard) chevBtn.focus({preventScroll:true})
     if(!reduced.matches && before!==shell.offsetHeight){
       shell.getAnimations().forEach(a=>a.cancel())
       shell.animate([{height:before+"px",overflow:"clip"},{height:shell.offsetHeight+"px",overflow:"clip"}],{duration:160,easing:"ease-out"})
     }
   }
 
-  function resetCheck(){win.clearTimeout(okTimer);reload.classList.remove("done");reload.querySelector(".checkmark")?.remove();reload.querySelector("svg").style.display=""}
-  reload.onclick = async () => {
+  function resetCheck(){win.clearTimeout(okTimer);okTimer=null;syncHead()}
+  barToggle.onclick = () => {
+    if (open && extra === "分析") {
+      extra = ""
+      syncHead()
+      details()
+      return
+    }
+    selected = -1
+    setOpen(!open)
+  }
+  chevBtn.onclick = () => { selected = -1; setOpen(!open) }
+  async function runRefresh() {
+    if (refreshingNow) return
     resetCheck()
-    reload.disabled = true
-    reload.classList.remove("error")
-    reload.classList.add("spin")
+    refreshingNow = true
+    lastRefreshErr = ""
+    syncHead()
     try {
       await refresh()
-      health.hidden=true
-      reload.title = tr("刷新","Refresh")
-      reload.classList.add("done")
-      reload.querySelector("svg").style.display="none"
-      node(reload,"span","checkmark","✓")
-      okTimer=win.setTimeout(resetCheck,1300)
+      health.hidden = true
+      lastRefreshErr = ""
     } catch {
-      reload.classList.add("error")
-      reload.title = tr("刷新失败，点击重试","Refresh failed, click to retry")
-      health.hidden=false;health.textContent=reload.title
+      lastRefreshErr = tr("刷新失败，点击重试","Refresh failed, click to retry")
+      health.hidden = false
+      health.textContent = lastRefreshErr
     } finally {
-      reload.classList.remove("spin")
-      reload.disabled = false
+      refreshingNow = false
+      syncHead()
+      if (isMenuOpen()) renderMenu()
     }
   }
-  if (prefs) {
-    prefs.onclick = () => {
-      settings = !settings
-      details()
-    }
-  }
-  more.onclick = () => { usage() }
 
   function details() {
     body.replaceChildren()
-    if (prefs) {
-      prefs.classList.toggle("active", settings)
-      prefs.title = settings ? tr("返回","Back") : tr("设置","Settings")
-      prefs.setAttribute("aria-label", settings ? tr("返回","Back") : tr("设置","Settings"))
-    }
-    const hStat = extraData?.health || extraData?.history?.health
-    if (hStat && typeof hStat === "object") {
-      healthDot.hidden = false
-      const hasFb = Array.isArray(hStat.staleFallback) && hStat.staleFallback.length > 0
-      const warn = hasFb || hStat.stale === true || hStat.ok === false
-      healthDot.className = "health-dot " + (warn ? "warn" : "ok")
-      const sc = Array.isArray(hStat.sources) ? hStat.sources.length : 0
-      const rc = Number.isFinite(hStat.relayCount) ? hStat.relayCount : 0
-      healthDot.title = hasFb
-        ? tr("部分来源瞬断，暂用缓存：" + hStat.staleFallback.join("、"), "Transient fallback: " + hStat.staleFallback.join(", "))
-        : warn
-          ? tr("本地采集读数偏旧", "Local collector reading is stale")
-          : tr("本地采集在线 · " + sc + " 源" + (rc ? " · " + rc + " 中转" : ""), "Collector online · " + sc + " src" + (rc ? " · " + rc + " relay" : ""))
-    } else {
-      healthDot.hidden = true
-      healthDot.title = ""
-    }
-    const stamps = rows.map(r => r.stamp).filter(Number.isFinite)
-    if (stamps.length) {
-      const last = Math.max(...stamps)
-      meta.textContent = bjTime(last)
-      meta.title = tr("更新于 " + bjDate(last) + " 北京时间（共 " + rows.length + " 个来源）", "Updated " + bjDate(last) + " UTC+8 (" + rows.length + " sources)")
-    } else {
-      meta.textContent = rows.length ? tr(rows.length + " 源", rows.length + " src") : "—"
-      meta.title = ""
-    }
-
-    if (settings) {
-      const wrap = node(body, "div", "settings")
-      function addOpt(labelText, checked, onChange, iconInfo) {
-        const lbl = node(wrap, "label", "opt")
-        const left = node(lbl, "span", "opt-left")
-        if (iconInfo) jadeIcon(left, iconInfo[0], iconInfo[1], iconInfo[2])
-        node(left, "span", "", labelText)
-        const inp = node(lbl, "input", "")
-        inp.type = "checkbox"
-        inp.checked = checked
-        inp.setAttribute("aria-label", labelText)
-        inp.onchange = () => onChange(inp.checked)
-      }
-      addOpt(tr("折叠 0% 项","Hide 0% placeholders"), hideZero, v => {
-        hideZero = v
-        store.set(hideZeroKey, hideZero ? "1" : "0")
-      })
-      if (rows.length) {
-        node(wrap, "div", "opt-sep")
-        const nameCounts = new Map()
-        for (const r of rows) nameCounts.set(r.name, (nameCounts.get(r.name) || 0) + 1)
-        for (const r of rows) {
-          const toggleLabel = (nameCounts.get(r.name) || 0) > 1 && r.plan ? r.name + " " + trPlan(r.plan) : r.name
-          addOpt(tr("横幅显示 ","Show ") + toggleLabel, !isRowHidden(r), v => {
-            hidden = v ? hidden.filter(x => x !== toggleLabel && x !== r.name) : [...new Set([...hidden, toggleLabel])]
-            store.set(hiddenKey, JSON.stringify(hidden))
-            renderBar()
-          }, [r.key, r.name, r.driver])
-        }
-      }
-      return
-    }
+    syncHead()
 
     if (!rows.length) {
       node(body, "p", "empty-msg", tr("额度暂不可用","Quota unavailable"))
       return
     }
 
-    const tools=node(body,"div","tools")
-    const modes=node(tools,"div","modes")
-    const analysisBtn=node(modes,"button","mode-btn")
-    analysisBtn.type="button"
-    analysisBtn.title=tr("查看调度建议与 24 小时 / 7 天消耗趋势","Routing advice & 24h / 7d trends")
-    svgPaths(analysisBtn,"",["M4 17l5-5 3 3 7-8","M16 7h4v4"],12,1.7)
-    node(analysisBtn,"span","",tr("分析","Analyze"))
-    analysisBtn.setAttribute("aria-pressed",String(extra==="分析"))
-    analysisBtn.onclick=()=>{extra=extra==="分析"?"":"分析";details()}
-    const modeFlip=node(tools,"button","mode-flip",remaining?tr("剩余","Left"):tr("已用","Used"))
-    modeFlip.type="button"
-    modeFlip.title=remaining?tr("当前显示剩余比例，点击切换已用（预警始终按已用）","Showing remaining %. Click for used % (alerts always use used %).") : tr("当前显示已用比例，点击切换剩余（预警始终按已用）","Showing used %. Click for remaining % (alerts always use used %).")
-    modeFlip.setAttribute("aria-label",tr("切换已用和剩余","Toggle used and remaining"))
-    modeFlip.setAttribute("aria-pressed",String(remaining))
-    modeFlip.onclick=flip
+    const vRows = visibleRows()
+    if (!vRows.length) {
+      const box = node(body, "div", "empty-state")
+      node(box, "span", "", tr("已隐藏全部来源", "All sources hidden"))
+      const rb = node(box, "button", "restore-btn", tr("恢复显示", "Restore"))
+      rb.type = "button"
+      rb.onclick = () => restoreAllVisible()
+      return
+    }
+
     if(extra==="分析"){advice();trends();return}
-    for(const r of rows.filter(r=>r.value>=90&&!stale(r)&&!isPoolRow(r))){
+    for(const r of vRows.filter(r=>r.value>=90&&!stale(r)&&!isPoolRow(r))){
       const pk=peak(r)
+      if(!pk)continue
       const alertKey=r.key+":"+(pk?.reset||"")+":90"
       alertedKeys.add(alertKey)
-      node(body,"div","note urgent",r.name+" "+trPeriod(pk.label)+tr(" 仅剩 "," only ")+pct(100-r.value)+tr(" · "," left · ")+countdown(pk.reset))
+      const alertBox=node(body,"div","note urgent")
+      svgPaths(alertBox,"urgent-icon",["M12 9v4","M12 17h.01","M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"],12,1.9)
+      node(alertBox,"span","urgent-text",r.name+" "+trPeriod(pk.label)+tr(" 剩 "," ")+pct(100-r.value)+tr(" · "," left · ")+countdown(pk.reset))
     }
     const groups = node(body, "div", "groups")
-    for (const [index, r] of rows.entries()) {
-      if (index > 0) node(groups, "div", "group-sep")
-      const group = node(groups, "section", "group" + (selected === index ? " selected" : ""))
+    for (const [index, r] of vRows.entries()) {
+      const origIndex = rows.findIndex(x => x.key === r.key)
+      const isSel = selected >= 0 && (selected === origIndex || selected === index)
+      const group = node(groups, "section", "group" + (isSel ? " selected" : ""))
+      if (isSel) group.style.setProperty("--group-accent", lineColor(r))
       const head = node(group, "div", "group-head")
       jadeIcon(head, r.key, r.name, r.driver)
       node(head, "span", "group-name", r.name)
-      if (r.plan) {
-        const plText = trPlan(r.plan)
-        const pl = node(head, "span", "plan", plText)
-        pl.title = r.name + " · " + plText
+      const cleanPl = stripOfficial(trPlan(r.plan))
+      if (cleanPl) {
+        const pl = node(head, "span", "plan", cleanPl)
+        pl.title = r.name + " · " + cleanPl
       }
       const multiAccWin = r.items.find(w => Array.isArray(w.accounts) && w.accounts.length > 1)
       if (multiAccWin) {
@@ -1893,9 +2224,9 @@ function jadeMount(host, refresh, usage, opts={}) {
           const daysStr = daysLeft >= 1
             ? tr("约可用 " + daysLeft.toFixed(daysLeft >= 10 ? 0 : 1) + " 天", "~" + daysLeft.toFixed(daysLeft >= 10 ? 0 : 1) + "d left")
             : tr("不足 1 天", "<1d left")
-          return tr("日均 -", "Avg -") + fmtSimpleNum(relayStatHint.avgDailyBurn) + tr("", "/d") + " · " + daysStr
+          return { text: tr("日均 -", "Avg -") + fmtSimpleNum(relayStatHint.avgDailyBurn) + tr("", "/d") + " · " + daysStr, daysLeft }
         }
-        return ""
+        return { text: "", daysLeft: Infinity }
       }
       function renderBalanceRow(container, w, iconKey, iconDriver, chName, chTag, relayStatHint) {
         const bal = balanceAmount(w)
@@ -1907,23 +2238,19 @@ function jadeMount(host, refresh, usage, opts={}) {
         jadeIcon(row, iconKey, chName, iconDriver, 12)
         const sn = node(row, "span", "sub-name", chName)
         sn.title = chName
-        if (chTag) {
-          const tgCls = "sub-tag inline" + (chTag === "订阅" ? " sub" : "")
-          node(row, "span", tgCls, trTag(chTag))
-        }
         const right = node(row, "span", "bal-right")
         node(right, "span", "bal-val" + (emptyPool ? " hot" : ""), disp.num)
         const unitLabel = emptyPool ? tr("已用尽", "Empty") : disp.unit
         if (unitLabel) node(right, "span", "bal-unit" + (emptyPool ? " hot" : ""), unitLabel)
-        const avgText = buildAvgText(relayStatHint)
+        const avgInfo = buildAvgText(relayStatHint)
         const burnDisplay = burn ? tr(burn, burn.replace("今日-", "Today -")) : ""
-        row.title = [r.name + (chName !== r.name ? " · " + chName : ""), tr("可用余额 ", "Balance ") + disp.num + (unitLabel ? " " + unitLabel : ""), burnDisplay, avgText].filter(Boolean).join(" · ")
-        if (showPace && (burnDisplay || avgText)) {
-          node(container, "div", "bal-meta", [burnDisplay, avgText].filter(Boolean).join(" · "))
+        row.title = [r.name + (chName !== r.name ? " · " + chName : ""), tr("可用余额 ", "Balance ") + disp.num + (unitLabel ? " " + unitLabel : ""), burnDisplay, avgInfo.text].filter(Boolean).join(" · ")
+        if (showPace && (emptyPool || avgInfo.daysLeft < 7) && (burnDisplay || avgInfo.text)) {
+          node(container, "div", "bal-meta", [burnDisplay, avgInfo.text].filter(Boolean).join(" · "))
         }
         return true
       }
-      function renderWindowLine(container, w, barBrandKey, barDriver, barName, relayStatHint) {
+      function renderWindowLine(container, w, barBrandKey, barDriver, barName, relayStatHint, isAux=false) {
         const bal = balanceAmount(w)
         if (bal) {
           renderBalanceRow(container, w, barBrandKey, barDriver, barName, "", relayStatHint)
@@ -1934,13 +2261,12 @@ function jadeMount(host, refresh, usage, opts={}) {
         const dispLabel = cap ? tr("额度", "Quota") : trPeriod(w.label)
         const lbl = node(line, "span", "label", dispLabel)
         lbl.title = cap ? tr("配额已用比例", "Quota usage ratio") : w.fullLabel
-        const cls = levelClass(w.value)
+        const cls = isAux ? "" : levelClass(w.value)
         const track = node(line, "div", "track")
         const shown=display(w.value)
-        const isIdleFull = remaining && w.value === 0
-        const fill = node(track, "div", "fill" + (shown > 0 ? " nonzero" : "") + (isIdleFull ? " full-idle" : ""))
+        const fill = node(track, "div", "fill" + (shown > 0 ? " nonzero" : ""))
         fill.style.setProperty("--level", String(shown))
-        fill.style.setProperty("--tone", toneVar(w.value, barBrandKey, barDriver, barName))
+        fill.style.setProperty("--tone", isAux ? "var(--bar-claude)" : toneVar(w.value, barBrandKey, barDriver, barName))
         const paceInfo = showPace ? computePace(w, r.key) : { elapsedPct: null, status: null, etaText: "", canLast: false }
         const id = JSON.stringify([r.key,barName,w.fullLabel,w.label])
         const prev = levels.get(id)
@@ -1954,7 +2280,35 @@ function jadeMount(host, refresh, usage, opts={}) {
 
         const isUnusedPool = !Number.isFinite(w.reset) && w.value === 0 && jadeIsDistinctPoolWindow(w)
         const stampText = cap && !Number.isFinite(w.reset) ? cap : (isUnusedPool ? tr("未消耗", "Unused") : compactReset(w.reset))
-        const stamp = node(line, "span", "stamp" + (isNearReset(w.reset) ? " near-reset" : ""), stampText)
+        let hoverPace = "", hoverPaceTone = ""
+        if (showPace && !isAux && !isUnusedPool) {
+          const pMins = jadePeriodMins(w) || 0
+          const isLongCycle = pMins >= 10080 || w.kind === "weekly" || w.kind === "monthly"
+          const fastEnough = Boolean(paceInfo.etaText) || (paceInfo.status === "ahead" && w.value >= (isLongCycle ? 35 : 25))
+          if (paceInfo.etaText) {
+            hoverPace = paceInfo.etaText
+            hoverPaceTone = "ahead"
+          } else if (fastEnough) {
+            hoverPace = tr("速率偏快", "Fast pace")
+            hoverPaceTone = "ahead"
+          } else if (paceInfo.canLast) {
+            hoverPace = tr("可撑重置", "Safe pace")
+          } else if (w.value === 0 && Number.isFinite(w.reset)) {
+            hoverPace = tr("暂未消耗", "Idle")
+          } else if (paceInfo.status === "on") {
+            hoverPace = tr("速率均衡", "On pace")
+          } else if (paceInfo.status === "under" || paceInfo.status === "ahead") {
+            hoverPace = tr("速率宽裕", "Relaxed")
+          }
+        }
+        const stamp = node(line, "span", "stamp" + (isNearReset(w.reset) ? " near-reset" : ""))
+        if (hoverPace) {
+          stamp.dataset.alt = hoverPace
+          if (hoverPaceTone) stamp.dataset.pace = hoverPaceTone
+          node(stamp, "span", "stamp-main", stampText)
+        } else {
+          stamp.textContent = stampText
+        }
         const paceTipParts = []
         if (showPace && paceInfo.status) {
           paceTipParts.push(paceInfo.status === "ahead" ? tr("速率偏快","Fast pace") : paceInfo.status === "under" ? tr("速率宽裕","Relaxed pace") : tr("速率均衡","On pace"))
@@ -1975,56 +2329,52 @@ function jadeMount(host, refresh, usage, opts={}) {
         } else {
           line.title = w.fullLabel + tr(" · 已用 ", " · Used ") + pct(w.value) + paceTip
         }
-        if (showPace && (paceInfo.status === "ahead" && paceInfo.etaText) && !isNearReset(w.reset)) {
-          node(container, "div", "pace-note " + (w.value >= 90 ? "hot" : "ahead"), tr("偏快 · ","Fast · ") + paceInfo.etaText)
-        }
       }
 
       if (Array.isArray(r.channels) && r.channels.length) {
         const hasAuxLayout = r.channels.some(ch => ch.primary || ch.auxiliary)
         if (hasAuxLayout) {
-          // Antigravity: primary pool lines sit directly under carrier head; extra pool collapses into 1 quiet row.
+          // Antigravity: primary pool lines sit directly under carrier head; extra pool folds behind a quiet pure-chevron toggle.
+          const auxChannels = showAux ? r.channels.filter(c => c.auxiliary) : []
+          for (const ch of auxChannels) {
+            const auxKey = r.key + ":" + ch.id
+            const isOpenAux = expandedAux.has(auxKey)
+            const toggleBtn = node(head, "button", "aux-toggle-btn")
+            toggleBtn.type = "button"
+            toggleBtn.setAttribute("aria-expanded", String(isOpenAux))
+            toggleBtn.setAttribute("aria-label", isOpenAux ? tr("收起 " + ch.name, "Collapse " + ch.name) : tr("展开 " + ch.name, "Expand " + ch.name))
+            const tipParts = ch.items.map(w => trPeriod(w.label) + " " + (remaining ? tr("剩 ", "left ") : tr("用 ", "used ")) + pct(display(w.value)))
+            toggleBtn.title = ch.name + " · " + tipParts.join(" · ") + tr(isOpenAux ? "（点击收起）" : "（点击展开）", isOpenAux ? " (click to collapse)" : " (click to expand)")
+            svgPaths(toggleBtn, "aux-toggle-chev", ["m6 9 6 6 6-6"], 11.5, 2)
+            toggleBtn.onclick = () => {
+              if (expandedAux.has(auxKey)) expandedAux.delete(auxKey)
+              else expandedAux.add(auxKey)
+              details()
+            }
+          }
           for (const ch of r.channels.filter(c => !c.auxiliary)) {
             const chActive = ch.items.filter(w => !isZeroPlaceholder(w))
             const chVisible = hideZero && chActive.length > 0 ? chActive : ch.items
             const chBarBrand = ch.brand === "gemini" ? "antigravity" : ch.brand
             for (const w of chVisible) renderWindowLine(group, w, chBarBrand, chBarBrand, ch.name, null)
           }
-          for (const ch of r.channels.filter(c => c.auxiliary)) {
+          for (const ch of auxChannels) {
             const auxKey = r.key + ":" + ch.id
-            const isOpenAux = expandedAux.has(auxKey)
-            const allIdle = ch.items.every(w => w.value === 0 && !Number.isFinite(w.reset))
-            const sumText = allIdle
-              ? pct(display(0)) + " " + tr("未消耗", "Unused")
-              : ch.items.map(w => (trPeriod(w.label).replace(" 小时", "h").replace("每周", "周")) + " " + pct(display(w.value))).join(" · ")
-            const btn = node(group, "button", "sub-aux" + (allIdle ? "" : " active"))
-            btn.type = "button"
-            btn.setAttribute("aria-expanded", String(isOpenAux))
-            btn.title = ch.name + " · " + tr("附带额度池，点击展开或收起明细", "Extra quota pool — click to toggle details")
-            node(btn, "span", "aux-tree", "└")
-            jadeIcon(btn, ch.brand || ch.id, ch.name, ch.brand || ch.id, 11)
-            node(btn, "span", "aux-name", ch.name + " · " + tr("附带", "Extra"))
-            node(btn, "span", "aux-sum", sumText)
-            svgPaths(btn, "aux-chev", ["m6 9 6 6 6-6"], 11, 1.9)
-            btn.onclick = () => {
-              if (expandedAux.has(auxKey)) expandedAux.delete(auxKey)
-              else expandedAux.add(auxKey)
-              details()
-            }
-            if (isOpenAux) {
-              const auxBody = node(group, "div", "sub-aux-body")
-              const chBarBrand = ch.brand === "gemini" ? "antigravity" : ch.brand
-              for (const w of ch.items) renderWindowLine(auxBody, w, chBarBrand, chBarBrand, ch.name, null)
-            }
+            if (!expandedAux.has(auxKey)) continue
+            const auxBody = node(group, "div", "sub-aux-body")
+            const auxHead = node(auxBody, "div", "aux-head")
+            jadeIcon(auxHead, ch.brand || "claude", ch.name, ch.brand || "claude", 10.5)
+            node(auxHead, "span", "sub-name", ch.name)
+            const chBarBrand = ch.brand === "gemini" ? "antigravity" : ch.brand
+            for (const w of ch.items) renderWindowLine(auxBody, w, chBarBrand, chBarBrand, ch.name, null, true)
           }
         } else {
-          // Scheme A carrier tree (DSH etc.): 1.5px left guide rail, right-aligned subtle tags, single-row balance, auto-collapse > 4.
+          // Scheme A carrier tree (DSH etc.): 1.5px left guide rail, borderless quiet tags, single-row balance, auto-collapse > 4.
           const MAX_CH_VISIBLE = 4
           const isExp = expandedCarriers.has(r.key)
           const shownChannels = (!isExp && r.channels.length > MAX_CH_VISIBLE) ? r.channels.slice(0, MAX_CH_VISIBLE) : r.channels
           const subTree = node(group, "div", "sub-tree")
-          for (const [chIdx, ch] of shownChannels.entries()) {
-            if (chIdx > 0) node(subTree, "div", "sub-sep")
+          for (const ch of shownChannels) {
             const chActive = ch.items.filter(w => !isZeroPlaceholder(w))
             const chVisible = hideZero && chActive.length > 0 ? chActive : ch.items
             const chBarBrand = ch.brand === "gemini" ? "antigravity" : ch.brand
@@ -2040,7 +2390,6 @@ function jadeMount(host, refresh, usage, opts={}) {
             jadeIcon(sh, ch.brand || ch.id, ch.name, ch.brand || ch.id, 12)
             const sn = node(sh, "span", "sub-name", ch.name)
             sn.title = ch.name
-            if (ch.tag) node(sh, "span", "sub-tag" + (ch.tag === "订阅" ? " sub" : ""), trTag(ch.tag))
             for (const w of chVisible) {
               renderWindowLine(subTree, w, chBarBrand, chBarBrand, ch.name, chStat)
             }
@@ -2065,45 +2414,15 @@ function jadeMount(host, refresh, usage, opts={}) {
         }
       }
     }
-    const noticeLines = []
-    if (Array.isArray(extraData?.notices)) {
-      for (const n of extraData.notices) {
-        const s = String(n || "").trim()
-        if (s && !noticeLines.includes(s)) noticeLines.push(s)
-      }
-    }
-    const hInfo = extraData?.health || extraData?.history?.health
-    if (hInfo && Array.isArray(hInfo.staleFallback) && hInfo.staleFallback.length) {
-      noticeLines.push(tr("部分来源瞬断，暂用上次读数：", "Transient fallback: ") + hInfo.staleFallback.join(tr("、", ", ")))
-    } else if (hInfo && hInfo.stale === true && hInfo.statusAt) {
-      noticeLines.push(tr("本地采集服务读数偏旧（上次 " + bjTime(hInfo.statusAt) + "）", "Local collector stale (last " + bjTime(hInfo.statusAt) + ")"))
-    }
-    if (noticeLines.length) {
-      const nb = node(body, "div", "notice-box")
-      nb.textContent = noticeLines.slice(0, 2).join(" · ")
-      nb.title = noticeLines.join("\n")
-    }
   }
 
   const previousPercent=new Map()
   function renderBar() {
-    bar.replaceChildren()
+    itemsWrap.replaceChildren()
     shell.classList.toggle("remaining",remaining)
     shell.dataset.compact = String(compactBar)
-    const visible = []
-    for (const [index, r] of rows.entries()) {
-      if (!isRowHidden(r)) visible.push([index, r])
-    }
-    const chev = node(bar, "button", "chev-btn bar-head")
-    chev.type = "button"
-    node(chev, "span", "bar-title", tr("额度","Quota"))
-    const chevPill = node(chev, "span", "bar-chev-pill")
-    svgPaths(chevPill, "chev-icon", ["m6 9 6 6 6-6"], 13, 2)
-    chev.onclick = () => {
-      selected = -1
-      setOpen(!open)
-    }
-    const itemsWrap = node(bar, "div", "bar-items")
+    const vRows = visibleRows()
+    const visible = vRows.map(r => [rows.findIndex(x => x.key === r.key), r])
     if (visible.length) {
       bar.classList.remove("empty")
       const cols = String(Math.min(3, visible.length))
@@ -2119,9 +2438,7 @@ function jadeMount(host, refresh, usage, opts={}) {
         const poolVal = isPoolRow(r) ? balanceAmount(r.items[0]) : (allBalanceChannels ? tr(r.channels.length + " 源", r.channels.length + " src") : null)
         const poolEmpty = !allBalanceChannels && !!poolVal && r.value >= 100
         const top = node(item, "span", "item-top")
-        const gauge = node(top,"span","gauge"+((!poolVal && r.value>=90) || poolEmpty?" alert":""))
-        gauge.style.setProperty("--progress",(poolVal?100:(display(r.value)||0))+"%")
-        gauge.style.setProperty("--ink",poolEmpty?"var(--tone-hot-solid)":ringInk(poolVal?1:r.value,r.key,r.driver,r.name))
+        const gauge = node(top, "span", "gauge" + ((!poolVal && r.value >= 90) || poolEmpty ? " alert" : ""))
         jadeIcon(gauge, r.key, r.name, r.driver)
         const cls = poolVal ? (poolEmpty ? "hot" : "") : levelClass(r.value)
         const text = poolVal || pct(display(r.value))
@@ -2131,20 +2448,20 @@ function jadeMount(host, refresh, usage, opts={}) {
         if(!poolVal && oldValue!=null && r.value!=null && oldValue!==r.value && !reduced.matches){
           number.animate([{opacity:.55,transform:"translateY(2px)"},{opacity:1,transform:"translateY(0)"}],{duration:220,easing:"ease-out"})
         }
-        const tileName = (nameCounts.get(r.name) || 0) > 1 && r.plan ? r.plan : r.name
+        const cleanPl = stripOfficial(trPlan(r.plan))
+        const tileName = (nameCounts.get(r.name) || 0) > 1 && cleanPl ? cleanPl : r.name
         node(item, "span", "name", tileName)
         const mini=node(item,"span","mini-bar")
         const fill=node(mini,"span","mini-fill"+((poolVal || display(r.value)>0)?" nonzero":""))
         fill.style.setProperty("--level",String(poolVal?100:(display(r.value)||0)))
         fill.style.setProperty("--tone",poolEmpty?"var(--tone-hot)":toneVar(poolVal?1:r.value,r.key,r.driver,r.name))
-        item.title = poolVal ? (r.name + (r.plan ? " · " + trPlan(r.plan) : "") + (allBalanceChannels ? " · " + poolVal : tr(" · 余额 ", " · Bal ") + poolVal + (poolEmpty ? tr("（已用尽）", " (Empty)") : ""))) : accessible(r)
+        item.title = poolVal ? (r.name + (cleanPl ? " · " + cleanPl : "") + (allBalanceChannels ? " · " + poolVal : tr(" · 余额 ", " · Bal ") + poolVal + (poolEmpty ? tr("（已用尽）", " (Empty)") : ""))) : accessible(r)
         item.setAttribute("aria-label",item.title)
         item.onclick = () => {
-          if (open && selected === index && !settings) {
+          if (open && selected === index) {
             setOpen(false)
           } else {
             selected = index
-            settings = false
             extra=""
             setOpen(true)
           }
@@ -2152,9 +2469,12 @@ function jadeMount(host, refresh, usage, opts={}) {
       }
     } else {
       bar.classList.add("empty")
-      const fb = node(itemsWrap, "button", "empty-btn", rows.length ? tr("额度明细","Quota details") : tr("额度暂不可用","Quota unavailable"))
+      const fb = node(itemsWrap, "button", "empty-btn", rows.length ? tr("已隐藏全部来源 · 点此恢复","All hidden · Restore") : tr("额度暂不可用","Quota unavailable"))
       fb.type = "button"
-      fb.onclick = () => { selected = -1; setOpen(!open) }
+      fb.onclick = () => {
+        if (rows.length) restoreAllVisible()
+        else { selected = -1; setOpen(!open) }
+      }
     }
     syncOpen()
   }
@@ -2162,7 +2482,7 @@ function jadeMount(host, refresh, usage, opts={}) {
   const mode = new win.MutationObserver(syncTheme)
   mode.observe(doc.documentElement, {attributes:true, attributeFilter:["class"]})
   const timer = win.setInterval(() => {
-    if (open && !settings) details()
+    if (open) details()
     bar.querySelectorAll(".item").forEach(el=>{const r=rows[Number(el.dataset.index)];if(r)el.title=accessible(r)})
   }, 60000)
 
@@ -2178,6 +2498,10 @@ function jadeMount(host, refresh, usage, opts={}) {
             hideZero = extraData.hideZero
             store.set(hideZeroKey, hideZero ? "1" : "0")
           }
+          if (extraData && typeof extraData.showAux === "boolean") {
+            showAux = extraData.showAux
+            store.set(showAuxKey, showAux ? "1" : "0")
+          }
           if (extraData && typeof extraData.compactBar === "boolean") {
             compactBar = extraData.compactBar
           }
@@ -2185,13 +2509,18 @@ function jadeMount(host, refresh, usage, opts={}) {
             hidden = extraData.hidden.map(x => jadeDisplayName("", x))
             store.set(hiddenKey, JSON.stringify(hidden))
           }
+          if (extraData && Array.isArray(extraData.hiddenChannels)) {
+            hiddenChannels = extraData.hiddenChannels.map(x => String(x || "").trim()).filter(Boolean)
+            store.set(hiddenChannelsKey, JSON.stringify(hiddenChannels))
+          }
         }
         const fresh = jadeRows(Array.isArray(p) ? p : [], Array.isArray(s) ? s : [])
         rows = restoreRows(fresh, rememberRows(fresh))
         sample()
         if (selected >= rows.length) selected = -1
         renderBar()
-        if (open && !settings) details()
+        if (open) details()
+        if (isMenuOpen()) renderMenu()
         syncTheme()
       } catch {}
     },

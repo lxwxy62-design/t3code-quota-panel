@@ -1,6 +1,6 @@
-// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v0.5.0.
-// Agent-as-Carrier architecture, bilingual i18n, live health settings row, official icons & 官方/订阅/中转 tags,
-// permanent bottom lock inside the right thread details card, zero duplicate pages/panels/sidebar slots.
+// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v0.8.4.
+// Agent-as-Carrier architecture, single-row header with native popover menu, 2-level carrier/relay visibility filter,
+// bilingual i18n, quiet auxiliary pool folding & permanent bottom lock inside the right thread details card.
 return (function () {
   if (typeof host === "undefined" || !host || !host.agent || typeof host.register !== "function") return;
   const React = host.React;
@@ -415,27 +415,51 @@ return (function () {
   }
 
   let knownNames = [];
+  let knownCatalog = [];
   const knownNamesListeners = new Set();
-  function setKnownNames(next) {
+  function setKnownCatalog(nextProviders) {
     const uniq = [];
     const seen = new Set();
-    for (const n of next || []) {
-      const s = String(n || "").trim();
-      if (!s || seen.has(s)) continue;
-      seen.add(s);
-      uniq.push(s);
+    const cat = [];
+    for (const p of nextProviders || []) {
+      const name = String((p && p.displayName) || "").trim();
+      const key = String((p && p.instanceId) || name).trim();
+      if (!name || seen.has(name)) continue;
+      seen.add(name);
+      uniq.push(name);
+      let chs = [];
+      if (Array.isArray(p && p.channels) && p.channels.length) {
+        chs = p.channels.map((ch) => ({
+          id: String(ch.id || ch.name),
+          filterKey: key + "::" + String(ch.id || ch.name),
+          name: String(ch.name || ch.id),
+          aux: false,
+        }));
+      } else if (String((p && p.driver) || "").toLowerCase() === "antigravity") {
+        const wins = (p.usageLimits && Array.isArray(p.usageLimits.windows)) ? p.usageLimits.windows : [];
+        const hasGemini = wins.some((w) => /gemini|agy_(5h|weekly)$/.test(String(w.id || "").toLowerCase()));
+        const has3p = wins.some((w) => /3p[-_]|agy_3p_/.test(String(w.id || "").toLowerCase()) || /claude and gpt/i.test(String(w.label || "")));
+        if (hasGemini && has3p) {
+          chs = [
+            { id: "gemini", filterKey: key + "::gemini", name: "Gemini", aux: false },
+            { id: "3p", filterKey: key + "::3p", name: "Claude / GPT", aux: true },
+          ];
+        }
+      }
+      cat.push({ key, name, channels: chs });
     }
-    if (JSON.stringify(knownNames) === JSON.stringify(uniq)) return;
+    if (JSON.stringify(knownCatalog) === JSON.stringify(cat)) return;
     knownNames = uniq;
+    knownCatalog = cat;
     for (const fn of knownNamesListeners) {
-      try { fn(knownNames); } catch {}
+      try { fn(knownCatalog); } catch {}
     }
   }
-  function useKnownNames() {
-    const [list, setList] = React.useState(knownNames);
+  function useKnownCatalog() {
+    const [list, setList] = React.useState(knownCatalog);
     React.useEffect(() => {
       knownNamesListeners.add(setList);
-      setList(knownNames);
+      setList(knownCatalog);
       return () => { knownNamesListeners.delete(setList); };
     }, []);
     return list;
@@ -537,6 +561,21 @@ return (function () {
     }, []);
     return val;
   }
+  function useHiddenChannelsPref() {
+    const [val, setVal] = React.useState(() => normalizeHiddenNames(readRawPref("hiddenChannels", [])));
+    React.useEffect(() => {
+      setVal(normalizeHiddenNames(readRawPref("hiddenChannels", [])));
+      if (host.storage && typeof host.storage.subscribe === "function") {
+        try {
+          return host.storage.subscribe("hiddenChannels", () => {
+            setVal(normalizeHiddenNames(readRawPref("hiddenChannels", [])));
+          });
+        } catch {}
+      }
+      return undefined;
+    }, []);
+    return val;
+  }
 
   function openNativeUsagePage() {
     try {
@@ -567,9 +606,10 @@ return (function () {
     for (const p of Array.isArray(providers) ? providers : []) {
       const wins = (p && p.usageLimits && Array.isArray(p.usageLimits.windows) ? p.usageLimits.windows : []).filter((w) => {
         if (!w || !Number.isFinite(w.usedPercent)) return false;
-        const lbl = String(w.label || w.id || "");
+        const wid = String(w.id || "");
+        const lbl = String(w.label || wid);
         if (w.kind === "balance" || /余额|balance|credit/i.test(lbl)) return false;
-        if (p.driver === "antigravity" && /claude|gpt/i.test(lbl)) return false;
+        if (p.driver === "antigravity" && (/3p[-_]|agy_3p_/i.test(wid) || /claude|gpt/i.test(lbl))) return false;
         return true;
       });
       if (!wins.length) continue;
@@ -593,8 +633,10 @@ return (function () {
     const history = useSharedHistory();
     const showPace = useBoolPref("showPace", true);
     const hideZero = useBoolPref("hideZero", true);
+    const showAux = useBoolPref("showAuxEnabled", true);
     const compactBar = useBoolPref("compactBar", false);
     const hiddenNames = useHiddenNamesPref();
+    const hiddenChannels = useHiddenChannelsPref();
     const [refreshTick, bumpRefresh] = React.useReducer((n) => n + 1, 0);
     const usageBundle = React.useMemo(() => (u24 || u7d ? { "24h": u24, "7d": u7d } : null), [u24, u7d]);
     const nextData = quotaDataFromHost(state);
@@ -605,10 +647,12 @@ return (function () {
         notices: nextData.notices || [],
         showPace,
         hideZero,
+        showAux,
         hidden: hiddenNames,
+        hiddenChannels,
         compactBar,
       }),
-      [history, showPace, hideZero, hiddenNames, compactBar, JSON.stringify(nextData.notices || [])]
+      [history, showPace, hideZero, showAux, hiddenNames, hiddenChannels, compactBar, JSON.stringify(nextData.notices || [])]
     );
     const mountsRef = React.useRef(null);
     if (!mountsRef.current) mountsRef.current = new Map();
@@ -620,7 +664,7 @@ return (function () {
     extraRef.current = extraBundle;
 
     React.useEffect(() => {
-      setKnownNames(nextData.providers.map((p) => p.displayName));
+      setKnownCatalog(nextData.providers);
       try {
         const pulse = buildCarrierPulse(nextData.providers);
         if (typeof window !== "undefined") {
@@ -683,6 +727,12 @@ return (function () {
                 scope: "t3x-details",
                 hideSettingsBtn: true,
                 t: typeof host.t === "function" ? host.t : null,
+                onPrefsChange: (patch) => {
+                  if (!patch || typeof patch !== "object") return;
+                  if (Array.isArray(patch.hidden)) writeRawPref("hiddenNames", patch.hidden);
+                  if (Array.isArray(patch.hiddenChannels)) writeRawPref("hiddenChannels", patch.hiddenChannels);
+                  if (typeof patch.showAux === "boolean") writeRawPref("showAuxEnabled", patch.showAux);
+                },
               });
               entry = { slot, inner, view, lastData: null, lastUsage: null, lastExtra: null };
               mounts.set(card, entry);
@@ -789,9 +839,11 @@ return (function () {
     const t = (zh, en) => (typeof host.t === "function" ? host.t(zh, en) : zh);
     const showPace = useBoolPref("showPace", true);
     const hideZero = useBoolPref("hideZero", true);
+    const showAux = useBoolPref("showAuxEnabled", true);
     const compactBar = useBoolPref("compactBar", false);
     const hiddenNames = useHiddenNamesPref();
-    const names = useKnownNames();
+    const hiddenChannels = useHiddenChannelsPref();
+    const catalog = useKnownCatalog();
     const sharedHist = useSharedHistory();
     const [directHealth, setDirectHealth] = React.useState(null);
 
@@ -812,8 +864,8 @@ return (function () {
       t("右侧底部（已锁定）", "Right bottom (locked)")
     );
     const description = t(
-      "以接入的 Agent 为载体固定在右侧会话详情卡最底部；直连标「官方」，DSH 下按渠道标「订阅 / 中转」。",
-      "Anchored to the bottom of the right thread details card by carrier Agent; direct drivers show Official and DSH channels show Sub / Relay."
+      "以接入的 Agent 为载体固定在右侧会话详情卡最底部；点击顶栏 ⋯ 可切换剩余/已用、查看趋势分析或勾选显示项目。",
+      "Anchored to the bottom of the right thread details card by carrier Agent; use ⋯ to toggle left/used, open trends, or filter visible items."
     );
     const makeSwitch = (checked, onToggle) =>
       ui.Switch
@@ -854,25 +906,50 @@ return (function () {
         h(ui.Row, {
           key: "hideZero",
           title: t("折叠 0% 项", "Hide 0% placeholders"),
-          description: t("隐藏同一渠道下未使用的 0% 占位窗口（Antigravity 的 Claude/GPT 附带池始终以 1 行轻态保留）。", "Hide unused 0% placeholder windows (Antigravity's Claude/GPT extra pool stays as a subtle 1-line row)."),
+          description: t("隐藏同一渠道下未使用的 0% 占位窗口（不影响附带池开关）。", "Hide unused 0% placeholder windows (independent of the extra pools toggle)."),
           control: makeSwitch(hideZero, (v) => writeRawPref("hideZero", v)),
+        }),
+        h(ui.Row, {
+          key: "showAuxEnabled",
+          title: t("显示附带额度池", "Show Extra Pools"),
+          description: t("默认开启并收起在 Antigravity 右侧箭头中（不占行、不显红字）；点击箭头可展开查看 Claude / GPT 附带池，关闭则隐藏箭头。", "Enabled and folded behind a quiet chevron on Antigravity by default; click the arrow to inspect Claude / GPT, or disable to hide the arrow."),
+          control: makeSwitch(showAux, (v) => writeRawPref("showAuxEnabled", v)),
         })
       );
-      for (const name of names) {
-        const visible = !hiddenNames.includes(name);
+      for (const entry of catalog) {
+        const visible = !hiddenNames.includes(entry.name) && !hiddenNames.includes(entry.key);
         rows.push(
           h(ui.Row, {
-            key: "show:" + name,
-            title: t("横幅显示 " + name, "Show " + name),
-            description: t("控制顶部摘要栏是否显示 " + name + "。", "Toggle " + name + " in the summary bar."),
+            key: "show:" + entry.name,
+            title: t("显示 " + entry.name, "Show " + entry.name),
+            description: t("控制摘要栏、展开明细与趋势分析是否显示 " + entry.name + "。", "Toggle " + entry.name + " across summary bar, details, and trends."),
             control: makeSwitch(visible, (nextVisible) => {
               const next = nextVisible
-                ? hiddenNames.filter((x) => x !== name)
-                : [...new Set([...hiddenNames, name])];
+                ? hiddenNames.filter((x) => x !== entry.name && x !== entry.key)
+                : [...new Set([...hiddenNames, entry.name])];
               writeRawPref("hiddenNames", next);
             }),
           })
         );
+        for (const ch of entry.channels || []) {
+          if (ch.aux) continue;
+          const chVisible = visible && !hiddenChannels.includes(ch.filterKey);
+          rows.push(
+            h(ui.Row, {
+              key: "showCh:" + ch.filterKey,
+              title: t("  └ " + entry.name + " · " + ch.name, "  └ " + entry.name + " · " + ch.name),
+              description: t("单独控制该子渠道或中转是否显示。", "Toggle this sub-channel or relay independently."),
+              control: makeSwitch(chVisible, (nextVisible) => {
+                if (nextVisible) {
+                  writeRawPref("hiddenChannels", hiddenChannels.filter((x) => x !== ch.filterKey));
+                  if (!visible) writeRawPref("hiddenNames", hiddenNames.filter((x) => x !== entry.name && x !== entry.key));
+                } else {
+                  writeRawPref("hiddenChannels", [...new Set([...hiddenChannels, ch.filterKey])]);
+                }
+              }),
+            })
+          );
+        }
       }
       if (ui.Section) {
         return h(ui.Section, { title: t("显示与功能", "Display & Diagnostics") }, ...rows);

@@ -127,10 +127,8 @@ if __name__=="__main__":
     js = packed[packed.index("function JadeQuota("):]
     print("Packaged JS OK")
 
-    out_dir = base / "screenshots"
-    out_dir.mkdir(parents=True, exist_ok=True)
-
     with sync_playwright() as pw, tempfile.TemporaryDirectory() as temp:
+        out_dir = Path(temp)
         browser = pw.chromium.launch(headless=True, downloads_path=temp)
         ctx = browser.new_context(viewport=dict(width=420, height=820), accept_downloads=False)
         page = ctx.new_page()
@@ -174,7 +172,7 @@ if __name__=="__main__":
                 nameClipped: names.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent),
                 itemHSpread: span(itemRects.map(r => r.height)),
                 itemWSpread: span(itemRects.map(r => r.width)),
-                barIcons: sr.querySelectorAll('.bar .icon-box svg').length,
+                barIcons: sr.querySelectorAll('.bar-items .icon-box svg').length,
                 closedBarH: bar.getBoundingClientRect().height,
                 rings: sr.querySelectorAll('.gauge').length,
                 fullDigits: Array.from(sr.querySelectorAll('.pct')).every(e => e.scrollWidth <= e.clientWidth+1),
@@ -196,14 +194,17 @@ if __name__=="__main__":
             page.wait_for_timeout(180)
             open_m = page.evaluate("""() => {
               const card = document.querySelector('#card').getBoundingClientRect();
-              const anchorIcon = document.querySelector('#anchorRow svg').getBoundingClientRect();
               const sr = document.querySelector('#host').shadowRoot;
               const shell = sr.querySelector('.shell').getBoundingClientRect();
               const drawer = sr.querySelector('.drawer');
               const dr = drawer.getBoundingClientRect();
+              const headActions = Array.from(sr.querySelectorAll('.head-actions > button')).map(b => b.className);
+              const barHeadR = sr.querySelector('.bar-head .chev-btn').getBoundingClientRect().right;
+              const auxBtn = sr.querySelector('.aux-toggle-btn');
+              const auxBtnR = auxBtn ? auxBtn.getBoundingClientRect().right : barHeadR;
               const heads = Array.from(sr.querySelectorAll('.group-head')).map(e => e.getBoundingClientRect());
               const groupIcons = Array.from(sr.querySelectorAll('.group-head .icon-box')).map(e => e.getBoundingClientRect());
-              const footerMeta = sr.querySelector('footer .meta').getBoundingClientRect();
+              const titleRect = sr.querySelector('.bar-title').getBoundingClientRect();
               const lines = Array.from(sr.querySelectorAll('.line'));
               const lineRects = lines.map(e => e.getBoundingClientRect());
               const tracks = Array.from(sr.querySelectorAll('.drawer .track')).map(e => e.getBoundingClientRect());
@@ -216,11 +217,8 @@ if __name__=="__main__":
                 h.querySelector('.group-name')?.textContent || '',
                 h.querySelector('.plan')?.textContent || '',
               ]);
-              const footBtns = Array.from(sr.querySelectorAll('footer button'));
-              const footRects = footBtns.map(e => e.getBoundingClientRect());
               const miniBarsVisible = Array.from(sr.querySelectorAll('.mini-bar')).some(e => e.getBoundingClientRect().height > 0);
               const barNamesVisible = Array.from(sr.querySelectorAll('.bar .name')).some(e => e.getBoundingClientRect().height > 0);
-              const openBarH = sr.querySelector('.bar').getBoundingClientRect().height;
               const minFillW = Math.min(...Array.from(sr.querySelectorAll('.fill.nonzero')).map(e => e.getBoundingClientRect().width));
               const maxTrackH = Math.max(...tracks.map(r => r.height));
               const span = arr => arr.length ? Math.max(...arr) - Math.min(...arr) : 0;
@@ -228,10 +226,11 @@ if __name__=="__main__":
                 shellW: shell.width,
                 cardL: card.left, cardR: card.right,
                 drL: dr.left, drR: dr.right,
-                axisIconDelta: Math.max(...groupIcons.map(r => Math.abs(r.left - anchorIcon.left))),
-                axisFooterDelta: Math.abs(footerMeta.left - anchorIcon.left),
+                headActions,
+                barItemsDisplay: getComputedStyle(sr.querySelector('.bar-items')).display,
+                axisIconDelta: Math.max(...groupIcons.map(r => Math.abs(r.left - titleRect.left))),
+                chevRightDelta: Math.abs(barHeadR - auxBtnR),
                 drawerOverflow: drawer.scrollWidth > drawer.clientWidth + 1,
-                toolsOverflow: sr.querySelector('.tools').scrollWidth > sr.querySelector('.tools').clientWidth + 1,
                 lineOverflow: lines.some(e => e.scrollWidth > e.clientWidth + 1),
                 labelOverflow: labels.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent),
                 valOverflow: vals.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent),
@@ -242,31 +241,28 @@ if __name__=="__main__":
                 trackRSpread: span(topTracks.map(r => r.right)),
                 subTrackLSpread: span(subTracks.map(r => r.left)),
                 subTrackRSpread: span(subTracks.map(r => r.right)),
-                footHSpread: span(footRects.map(r => r.height)),
                 groupIconCount: sr.querySelectorAll('.group-head .icon-box svg').length,
                 plans,
                 selectedCount: sr.querySelectorAll('.group.selected').length,
                 miniBarsVisible,
                 barNamesVisible,
-                openBarH,
                 minFillW,
                 maxTrackH,
                 hasOldText: drawer.textContent.includes('旧数据'),
-                metaText: sr.querySelector('footer .meta').textContent.trim(),
-                moreText: sr.querySelector('footer .act.primary').textContent.trim(),
                 trackCount: tracks.length,
                 valCount: vals.length,
-                pillLeftovers: sr.querySelectorAll('.amount, .rail, .pills').length,
+                pillLeftovers: sr.querySelectorAll('.amount, .rail, .pills, .tools, footer, .notice-box').length,
                 zeroToggleCount: sr.querySelectorAll('.zero-toggle').length,
                 colors: Array.from(sr.querySelectorAll('.fill.nonzero')).map(e => { const cs = getComputedStyle(e); return cs.backgroundImage !== 'none' ? cs.backgroundImage : cs.backgroundColor; }),
               };
             }""")
             assert abs(open_m["shellW"] - metrics["shellW"]) <= 1.0, (card_w, open_m, metrics)
             assert open_m["drL"] >= open_m["cardL"] - 0.5 and open_m["drR"] <= open_m["cardR"] + 0.5, (card_w, open_m)
-            assert open_m["axisIconDelta"] <= 1.5, (card_w, open_m)
-            assert open_m["axisFooterDelta"] <= 1.5, (card_w, open_m)
+            assert len(open_m["headActions"]) == 2 and "menu-btn" in open_m["headActions"][0] and "chev-btn" in open_m["headActions"][1]
+            assert open_m["barItemsDisplay"] == "none", open_m["barItemsDisplay"]
+            assert open_m["axisIconDelta"] <= 2.5, (card_w, open_m["axisIconDelta"])
+            assert open_m["chevRightDelta"] <= 1.5, (card_w, open_m["chevRightDelta"])
             assert not open_m["drawerOverflow"], (card_w, night, open_m)
-            assert not open_m["toolsOverflow"], (card_w, night, open_m)
             assert not open_m["lineOverflow"], (card_w, night, open_m)
             assert not open_m["labelOverflow"], (card_w, night, open_m)
             assert not open_m["valOverflow"], (card_w, night, open_m)
@@ -277,43 +273,33 @@ if __name__=="__main__":
             assert open_m["trackRSpread"] <= 1.0, (card_w, night, open_m)
             assert open_m["subTrackLSpread"] <= 1.0, (card_w, night, open_m)
             assert open_m["subTrackRSpread"] <= 1.0, (card_w, night, open_m)
-            assert open_m["footHSpread"] <= 1.0, (card_w, night, open_m)
             assert open_m["groupIconCount"] == 3, (card_w, night, open_m)
-            assert open_m["plans"] == [["Codex", "官方 · Pro 200"], ["Antigravity", "官方"], ["DSH", ""]], open_m["plans"]
+            assert open_m["plans"] == [["Codex", "Pro 200"], ["Antigravity", ""], ["DSH", ""]], open_m["plans"]
             assert open_m["selectedCount"] == 0, (card_w, night, open_m)
-            assert page.locator(".bar .gauge:visible").count()==3
-            assert page.locator(".bar .gauge").evaluate_all("gs=>gs.every(g=>g.clientWidth===g.clientHeight && g.clientWidth>=21 && g.clientWidth<=24 && g.scrollWidth<=g.clientWidth+1)")
-            assert page.locator(".mini-bar:visible").count()==0
-            assert page.locator(".item-top").evaluate_all("tops=>tops.every(t=>t.scrollWidth<=t.clientWidth+1 && t.querySelector('.pct').getBoundingClientRect().left>=t.querySelector('.gauge').getBoundingClientRect().right)")
-            assert page.locator(".item").evaluate_all("items=>items.every(t=>t.scrollWidth<=t.clientWidth+1)")
             assert page.locator("#anchorRow").is_visible() and page.locator(".chev-btn").is_visible()
             assert open_m["miniBarsVisible"] is False, (card_w, night, open_m)
             assert open_m["barNamesVisible"] is False, (card_w, night, open_m)
-            assert metrics["closedBarH"] >= 50 and open_m["openBarH"] >= 45, (card_w, open_m["openBarH"], metrics["closedBarH"])
+            assert metrics["closedBarH"] >= 50, (card_w, metrics["closedBarH"])
             assert open_m["minFillW"] >= 7.5, (card_w, night, open_m["minFillW"])
             assert open_m["maxTrackH"] <= 4.5, (card_w, night, open_m["maxTrackH"])
             assert open_m["hasOldText"] is False, open_m
-            assert re.fullmatch(r"\d{2}:\d{2}", open_m["metaText"]), open_m
-            assert open_m["moreText"] == "用量", open_m
             assert open_m["trackCount"] > 0 and open_m["trackCount"] == open_m["valCount"], open_m
             assert open_m["pillLeftovers"] == 0, open_m
             assert open_m["zeroToggleCount"] == 0, open_m
             assert len(set(open_m["colors"])) >= 3, open_m["colors"]
-            assert any("linear-gradient" in c for c in open_m["colors"]), open_m["colors"]
-            print(f"PASS width={card_w} night={night} bars={open_m['trackCount']} axis=OK plans=OK colors=3")
+            assert all("linear-gradient" not in c for c in open_m["colors"]), open_m["colors"]
+            print(f"PASS width={card_w} night={night} bars={open_m['trackCount']} axis=OK chev=OK plans=OK colors=3")
 
             # Default mode is Remaining (95% left for 5% used Codex)
             assert page.locator(".val").first.inner_text()=="95%"
             assert page.locator(".pct").first.inner_text()=="95%"
-            assert page.locator(".tools .mode-flip").inner_text()=="剩余"
             page.locator(".val").first.click()
             assert page.locator(".val").first.inner_text()=="5%"
             assert page.locator(".pct").first.inner_text()=="5%"
-            assert page.locator(".tools .mode-flip").inner_text()=="已用"
             assert "距重置" in page.locator(".stamp").first.get_attribute("title")
             assert page.locator(".chev-btn").evaluate("e=>getComputedStyle(e,'::before').content") in ("none","normal")
             assert page.locator(".drawer").evaluate("e=>e.scrollWidth<=e.clientWidth+1")
-            page.locator(".tools .mode-flip").click()
+            page.locator(".val").first.click()
             if card_w == 280 and not night:
                 page.locator(".chev-btn").click()
                 page.locator(".item[data-index='1']").click()
@@ -323,44 +309,42 @@ if __name__=="__main__":
                 page.locator(".chev-btn").click()
                 assert page.locator(".group.selected").count() == 0
 
-                before_n = page.locator(".line").count()
-                page.locator(".refresh-btn").click()
+                page.locator(".menu-btn").click()
+                page.wait_for_timeout(60)
+                page.locator(".pop-item").nth(2).click()
                 page.wait_for_timeout(50)
                 assert page.evaluate("window.reloads") == 1
-                page.locator(".prefs-btn").click()
-                page.locator("input[aria-label='折叠 0% 项']").uncheck()
-                page.locator(".prefs-btn").click()
-                after_n = page.locator(".line").count()
-                assert after_n > before_n, (before_n, after_n)
-                assert page.locator(".drawer").evaluate("e => e.scrollWidth <= e.clientWidth + 1")
-                page.locator(".prefs-btn").click()
-                page.locator("input[aria-label='横幅显示 Codex']").uncheck()
+                page.locator(".menu-btn").click()
+                page.wait_for_timeout(60)
+                page.locator("input[aria-label='Codex']").uncheck()
                 assert page.locator(".item").count() == 2
-                page.locator("input[aria-label='横幅显示 Codex']").check()
-                page.locator("input[aria-label='折叠 0% 项']").check()
-                page.locator(".prefs-btn").click()
-                assert page.locator(".line").count() == before_n
-                page.locator("footer .act.primary").click()
+                page.locator("input[aria-label='Codex']").check()
+                assert page.locator(".item").count() == 3
+                page.locator(".pop-item").nth(3).click()
                 assert page.evaluate("window.more") == 1
 
             page.locator(".chev-btn").click()
             assert page.locator(".drawer").is_hidden()
 
         page.evaluate("""()=>{const t=Date.now();localStorage.setItem('jade.history.v1.local',JSON.stringify([[t-90000000,[['codex',1,t-90000000]]],[t-1200000,[['codex',3,t-1200000]]],[t-600000,[['codex',4,t-600000]]]]));view.setOpen(true)}""")
-        page.locator(".tools .mode-btn").click()
-        assert page.locator(".plot").count()==1 and "2 个样本" in page.locator(".series").first.inner_text()
+        page.locator(".menu-btn").click()
+        page.wait_for_timeout(60)
+        page.locator(".pop-item").nth(0).click()
+        page.wait_for_timeout(60)
+        assert page.locator(".plot").count()==1 and page.locator(".series .series-head small").first.inner_text()=="96%"
+        assert "最低 96%" in page.locator(".series .note").first.inner_text()
         assert "Codex" in page.locator(".advice-text").inner_text() or "Codex" in page.locator(".advice-title").inner_text()
-        page.locator(".ranges button").last.click()
-        assert "3 个样本" in page.locator(".series").first.inner_text()
+        page.locator(".seg button").last.click()
+        page.wait_for_timeout(40)
+        assert "最低 96%" in page.locator(".series .note").first.inner_text()
         page.evaluate("document.querySelector('#card').style.width='210px'")
         assert page.locator(".drawer").evaluate("e=>e.scrollWidth<=e.clientWidth+1")
-        page.locator(".tools .mode-btn").click()
+        page.locator(".bar-toggle").click()
         page.evaluate("view.setOpen(false)")
         page.evaluate("""()=>view.update([{instanceId:'codex',driver:'codex',enabled:true,usageLimits:{checkedAt:new Date().toISOString(),windows:[{kind:'weekly',usedPercent:90}]}}],[])""")
         page.evaluate("view.setOpen(true)")
         # Default remaining = 10% for 90% used
         assert page.locator(".pct.hot").inner_text()=="10%"
-        assert page.locator(".gauge").evaluate("e=>getComputedStyle(e,'::after').animationName")=="jadePulse"
         assert "10%" in page.locator(".urgent").inner_text()
         page.locator(".val").first.click()
         assert page.locator(".pct.hot").inner_text()=="90%"
@@ -411,6 +395,6 @@ if __name__=="__main__":
         browser.close()
         assert not errors, errors
 
-        shot_pair(pw, js, snapshot, out_dir / "额度助手-272-浅色.png", night=False, card_w=272)
-        shot_pair(pw, js, snapshot, out_dir / "额度助手-272-深色.png", night=True, card_w=272)
-        print("PASS ALL + SAVED SCREENSHOTS")
+        shot_pair(pw, js, snapshot, out_dir / "light.png", night=False, card_w=272)
+        shot_pair(pw, js, snapshot, out_dir / "dark.png", night=True, card_w=272)
+        print("PASS ALL")

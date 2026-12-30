@@ -147,6 +147,30 @@ def mock_js() -> str:
     ],
     notices: [],
   };
+  window.__AUX_LOW_GROUP = {
+    groups: [
+      { id: "codex", driver: "codex", name: "Codex", windows: [win("weekly:primary", "weekly", "每周", 2, h(168), "Codex", "ChatGPT Pro 200 Subscription")] },
+      {
+        id: "antigravity", driver: "antigravity", name: "Antigravity",
+        windows: [
+          win("session:gemini-5h", "session", "5 小时", 9, m(210), "Antigravity", "Google account"),
+          win("weekly:gemini-weekly", "weekly", "每周", 19, h(125), "Antigravity", "Google account"),
+          win("session:3p-5h", "session", "5 小时", 89, m(210), "Antigravity", "Google account"),
+          win("weekly:3p-weekly", "weekly", "每周", 94, m(6 * 1440 + 10 * 60 + 2), "Antigravity", "Google account"),
+        ],
+      },
+      { id: "a2", driver: null, name: "DSH · OpenCode Go", windows: opencodeWins },
+      { id: "a8", driver: null, name: "DSH · WorkBuddy", windows: wbWins },
+    ],
+    notices: [],
+  };
+  window.__PRIMARY_URGENT_GROUP = {
+    groups: [
+      { id: "codex", driver: "codex", name: "Codex", windows: [win("weekly:primary", "weekly", "每周", 94, m(6 * 1440 + 10 * 60 + 2), "Codex", "ChatGPT Pro 200 Subscription")] },
+      { id: "a2", driver: null, name: "DSH · OpenCode Go", windows: opencodeWins },
+    ],
+    notices: [],
+  };
   window.__MOCK_HISTORY = {
     hours: 168,
     samples: Array.from({ length: 12 }, (_, i) => {
@@ -260,6 +284,7 @@ def run_tests(save_shots: bool) -> int:
                         collect(out);
                         return rows;
                       },
+                      setStorage: (k, v) => storageMap.set(k, v),
                       cleanup: () => { for (const s of states) if (s && typeof s.cleanup === "function") try { s.cleanup(); } catch {} },
                     };
                     return host;
@@ -277,16 +302,80 @@ def run_tests(save_shots: bool) -> int:
                   if (openSR.querySelector('.shell').dataset.open !== "true") openSR.querySelector('.chev-btn').click();
                   await wait(80);
 
+                  // Check v0.8.2 minimal header (2 icon buttons only: ⋯ + ⌃; healthy dot hidden)
+                  const headActionButtons = Array.from(openSR.querySelectorAll('.head-actions > button')).map((b) => b.className);
+                  const healthyDotHidden = openSR.querySelector('.health-dot').hidden === true;
+                  const menuBtn = openSR.querySelector('.menu-btn');
+                  const morePop = openSR.querySelector('.more-pop');
+                  const noMenuRole = !menuBtn.hasAttribute('aria-haspopup') && !morePop.hasAttribute('role');
+
                   const tiles = Array.from(closedSR.querySelectorAll('.item')).map((el) => ({ name: el.querySelector('.name')?.textContent, pct: el.querySelector('.pct')?.textContent }));
                   const agyGrp = Array.from(openSR.querySelectorAll('section.group'))[1];
                   const agySubHeads = agyGrp.querySelectorAll('.sub-head').length;
-                  const agyPaceNotes = Array.from(agyGrp.querySelectorAll('.pace-note')).map((n) => n.textContent);
-                  const auxBtn = agyGrp.querySelector('.sub-aux');
-                  const auxCollapsed = { text: auxBtn?.textContent || "", expanded: auxBtn?.getAttribute('aria-expanded'), lines: agyGrp.querySelectorAll('.sub-aux-body .line').length };
-                  auxBtn.click(); await wait(40);
+                  const agyPaceNotes = openSR.querySelectorAll('.pace-note').length;
+                  const auxInlineCount = openSR.querySelectorAll('.aux-inline-btn').length;
+                  const auxToggleBtn = agyGrp.querySelector('.group-head .aux-toggle-btn');
+                  const auxCollapsedInfo = {
+                    exists: !!auxToggleBtn,
+                    text: auxToggleBtn ? auxToggleBtn.textContent.trim() : null,
+                    expanded: auxToggleBtn ? auxToggleBtn.getAttribute('aria-expanded') : null,
+                    lines: agyGrp.querySelectorAll('.sub-aux-body .line').length,
+                  };
+                  const noticeBoxDefault = openSR.querySelectorAll('.notice-box').length;
+                  // Check default menu has NO 全选 button (default-enabled collapsed arrow is NOT hidden)
+                  menuBtn.click(); await wait(50);
+                  const defaultPopResetCount = morePop.querySelectorAll('.pop-reset').length;
+                  const auxChkDefaultChecked = Array.from(morePop.querySelectorAll('.pop-chk input')).find((i) => i.getAttribute('aria-label') === 'Antigravity Claude / GPT')?.checked ?? null;
+                  if (morePop.matches(':popover-open')) morePop.hidePopover();
+                  await wait(30);
+                  // Click pure chevron arrow -> expands borderless hairline footnote .sub-aux-body with icon + zero warn/hot vals
+                  auxToggleBtn.click(); await wait(50);
                   const agyGrpExp = Array.from(openSR.querySelectorAll('section.group'))[1];
-                  const auxExpandedLines = agyGrpExp.querySelectorAll('.sub-aux-body .line').length;
-                  agyGrpExp.querySelector('.sub-aux').click(); await wait(40);
+                  const auxBodyEl = agyGrpExp.querySelector('.sub-aux-body');
+                  const auxBodyCs = getComputedStyle(auxBodyEl);
+                  const auxBtnExpBg = getComputedStyle(agyGrpExp.querySelector('.aux-toggle-btn')).backgroundColor;
+                  const auxHead = agyGrpExp.querySelector('.sub-aux-body .aux-head');
+                  const auxExpInfo = {
+                    expanded: agyGrpExp.querySelector('.aux-toggle-btn')?.getAttribute('aria-expanded'),
+                    lines: agyGrpExp.querySelectorAll('.sub-aux-body .line').length,
+                    hasIcon: !!auxHead?.querySelector('.brand-svg'),
+                    headText: auxHead?.textContent?.trim() || '',
+                    loudVals: agyGrpExp.querySelectorAll('.sub-aux-body .val.warn, .sub-aux-body .val.hot').length,
+                    clipped: Array.from(agyGrpExp.querySelectorAll('.sub-aux-body .label, .sub-aux-body .val, .sub-aux-body .stamp')).filter((el) => el.scrollWidth > el.clientWidth + 0.5).length,
+                    borderless: {
+                      bg: auxBodyCs.backgroundColor,
+                      bt: auxBodyCs.borderTopWidth,
+                      br: auxBodyCs.borderRightWidth,
+                      bb: auxBodyCs.borderBottomWidth,
+                      bl: auxBodyCs.borderLeftWidth,
+                      btnBg: auxBtnExpBg,
+                    },
+                  };
+                  // Subgrid pixel-perfect alignment check across Codex + Antigravity primary + Antigravity aux + DSH OpenCode Go
+                  const allTracks = Array.from(openSR.querySelectorAll('section.group .line .track'));
+                  const trackLefts = allTracks.map((t) => Math.round(t.getBoundingClientRect().left * 10) / 10);
+                  const trackRights = allTracks.map((t) => Math.round(t.getBoundingClientRect().right * 10) / 10);
+                  const allVals = Array.from(openSR.querySelectorAll('section.group .line .val'));
+                  const valRights = allVals.map((v) => Math.round(v.getBoundingClientRect().right * 10) / 10);
+                  const alignSpreads = {
+                    trackLeft: Math.round((Math.max(...trackLefts) - Math.min(...trackLefts)) * 10) / 10,
+                    trackRight: Math.round((Math.max(...trackRights) - Math.min(...trackRights)) * 10) / 10,
+                    valRight: Math.round((Math.max(...valRights) - Math.min(...valRights)) * 10) / 10,
+                    trackCount: allTracks.length,
+                  };
+                  // Click chevron again -> collapses back cleanly
+                  agyGrpExp.querySelector('.aux-toggle-btn').click(); await wait(40);
+                  const auxLinesAfterFold = Array.from(openSR.querySelectorAll('section.group'))[1].querySelectorAll('.sub-aux-body .line').length;
+                  // Uncheck Antigravity Claude / GPT in ⋯ -> hides arrow & shows 全选; 全选 restores arrow collapsed
+                  menuBtn.click(); await wait(50);
+                  Array.from(morePop.querySelectorAll('.pop-chk input')).find((i) => i.getAttribute('aria-label') === 'Antigravity Claude / GPT').click(); await wait(50);
+                  const auxToggleWhenUnchecked = openSR.querySelectorAll('.aux-toggle-btn').length;
+                  const popResetWhenUnchecked = morePop.querySelectorAll('.pop-reset').length;
+                  morePop.querySelector('.pop-reset').click(); await wait(50);
+                  const auxToggleAfterReset = openSR.querySelectorAll('.aux-toggle-btn').length;
+                  const auxLinesAfterReset = openSR.querySelectorAll('.sub-aux-body .line').length;
+                  if (morePop.matches(':popover-open')) morePop.hidePopover();
+                  await wait(30);
 
                   const dshGrp = Array.from(openSR.querySelectorAll('section.group'))[2];
                   const hasSubTree = !!dshGrp.querySelector('.sub-tree');
@@ -294,22 +383,180 @@ def run_tests(save_shots: bool) -> int:
                   const balInfo = {
                     val: balRow?.querySelector('.bal-val')?.textContent,
                     unit: balRow?.querySelector('.bal-unit')?.textContent,
-                    tag: balRow?.querySelector('.sub-tag')?.textContent,
+                    hasSubTag: dshGrp.querySelectorAll('.sub-tag').length,
                     tracksInBalRow: balRow ? balRow.querySelectorAll('.track').length : -1,
+                    balMetaCount: dshGrp.querySelectorAll('.bal-meta').length,
                   };
+                  const cardTextClean = openSR.querySelector('.groups').textContent;
+                  const noNoiseWords = !cardTextClean.includes("官方") && !cardTextClean.includes("订阅") && !cardTextClean.includes("中转");
                   const trackHeight = parseFloat(getComputedStyle(openSR.querySelector('.track')).height);
-                  const healthDotOk = !!openSR.querySelector('.health-dot.ok') && !openSR.querySelector('.health-dot').hidden;
+                  const primaryTracks = Array.from(openSR.querySelectorAll('section.group .line .track'));
+                  const primaryFills = Array.from(openSR.querySelectorAll('section.group .line .fill.nonzero'));
+                  const primaryBarMeta = {
+                    trackShadows: primaryTracks.every((t) => getComputedStyle(t).boxShadow === 'none'),
+                    fillNoGrad: primaryFills.every((f) => getComputedStyle(f).backgroundImage === 'none'),
+                    fillNoShadow: primaryFills.every((f) => getComputedStyle(f).boxShadow === 'none'),
+                    fillFullOpacity: primaryFills.every((f) => getComputedStyle(f).opacity === '1'),
+                    fullIdleCount: openSR.querySelectorAll('.fill.full-idle').length,
+                    distinctColors: new Set(primaryFills.map((f) => getComputedStyle(f).backgroundColor)).size,
+                    altStamps: Array.from(openSR.querySelectorAll('section.group .line .stamp[data-alt]')).map((s) => ({
+                      text: s.textContent,
+                      mainText: s.querySelector('.stamp-main')?.textContent ?? null,
+                      alt: s.dataset.alt || '',
+                      pace: s.dataset.pace || '',
+                    })),
+                  };
+                  const noPaceBox = document.createElement('div');
+                  noPaceBox.style.width = '292px';
+                  document.body.appendChild(noPaceBox);
+                  const noPaceView = jadeMount(noPaceBox, async () => {}, () => {}, { persist: false, open: true });
+                  noPaceView.update([{ instanceId: "codex", driver: "codex", enabled: true, displayName: "Codex", usageLimits: { checkedAt: new Date().toISOString(), windows: [{ id: "primary", kind: "weekly", label: "Weekly", usedPercent: 12, resetsAt: new Date(Date.now() + 108 * 3600000).toISOString() }] } }], [], null, { showPace: false });
+                  const noPaceAltCount = noPaceBox.shadowRoot.querySelectorAll('.stamp[data-alt]').length;
+                  noPaceView.dispose();
+                  noPaceBox.remove();
                   const settingsRowKeys = runHost.getSettingsRows().map((r) => r.key);
+                  const bloatCounts = {
+                    barItemsDisplay: getComputedStyle(openSR.querySelector('.bar-items')).display,
+                    tools: openSR.querySelectorAll('.tools').length,
+                    footer: openSR.querySelectorAll('footer').length,
+                    groupSep: openSR.querySelectorAll('.group-sep').length,
+                    subSep: openSR.querySelectorAll('.sub-sep').length,
+                    subAux: openSR.querySelectorAll('.sub-aux').length,
+                    headHeight: Math.round(openSR.querySelector('.bar-head').getBoundingClientRect().height * 10) / 10,
+                    shellHeight: Math.round(openSR.querySelector('.shell').getBoundingClientRect().height * 10) / 10,
+                  };
 
-                  // Trend chart follows Remaining (default) -> flip to Used
-                  openSR.querySelector('.tools .mode-btn').click(); await wait(60);
+                  // Popover actions: open ⋯, verify :popover-open, toggle Remaining -> Used without closing, open Trends
+                  menuBtn.click(); await wait(80);
+                  const popOpen1 = morePop.matches(':popover-open');
+                  const flipItem = Array.from(morePop.querySelectorAll('.pop-item'))[1];
+                  flipItem.click(); await wait(50);
+                  const popStayedOpen = morePop.matches(':popover-open');
+                  const flipUpdated = Array.from(morePop.querySelectorAll('.pop-item'))[1].textContent;
+                  // flip back to Remaining
+                  Array.from(morePop.querySelectorAll('.pop-item'))[1].click(); await wait(40);
+                  // open Trends & verify back arrow + clean analysis (no disclaimer, no "12 个样本")
+                  Array.from(morePop.querySelectorAll('.pop-item'))[0].click(); await wait(60);
+                  const backArrowVisible = !openSR.querySelector('.back-icon').hasAttribute('hidden');
+                  const analysisNoDisclaimer = !openSR.querySelector('.body').textContent.includes('仅供参考');
                   const trendCaptionRem = openSR.querySelector('.trend-caption')?.textContent || "";
                   const trendNoteRem = openSR.querySelector('.series .note')?.textContent || "";
-                  openSR.querySelector('.mode-flip').click(); await wait(60);
+                  const defaultBadge = openSR.querySelector('.series .series-head small')?.textContent || "";
+                  // hover scrub updates badge & leaving restores current value
+                  const firstPlot = openSR.querySelector('.series .plot');
+                  const firstBadge = openSR.querySelector('.series .series-head small');
+                  const plotRect = firstPlot.getBoundingClientRect();
+                  firstPlot.dispatchEvent(new PointerEvent('pointermove', { clientX: plotRect.left + plotRect.width * 0.5, clientY: plotRect.top + 10, bubbles: true }));
+                  const scrubActive = firstBadge?.textContent || '';
+                  const scrubLineVis = firstPlot.querySelector('.scrub-line')?.getAttribute('visibility') || '';
+                  firstPlot.dispatchEvent(new PointerEvent('pointerleave', { bubbles: true }));
+                  const scrubRestored = firstBadge?.textContent || '';
+                  // flip to Used from popover
+                  menuBtn.click(); await wait(50);
+                  Array.from(morePop.querySelectorAll('.pop-item'))[1].click(); await wait(50);
                   const trendCaptionUsed = openSR.querySelector('.trend-caption')?.textContent || "";
                   const trendNoteUsed = openSR.querySelector('.series .note')?.textContent || "";
-                  openSR.querySelector('.mode-flip').click(); await wait(40);
-                  openSR.querySelector('.tools .mode-btn').click(); await wait(40);
+                  Array.from(morePop.querySelectorAll('.pop-item'))[1].click(); await wait(40);
+                  // close popover, click back toggle to return to details
+                  if (morePop.matches(':popover-open')) morePop.hidePopover();
+                  openSR.querySelector('.bar-toggle').click(); await wait(50);
+                  const returnedToDetails = !!openSR.querySelector('.groups') && openSR.querySelector('.back-icon').hasAttribute('hidden');
+
+                  // Two-level visibility filter test via ⋯ popover checkboxes
+                  menuBtn.click(); await wait(60);
+                  const getChk = (lbl) => Array.from(morePop.querySelectorAll('.pop-chk input')).find((i) => i.getAttribute('aria-label') === lbl);
+                  // 1) Uncheck WorkBuddy sub-relay -> hides WorkBuddy in details AND analysis balance chart
+                  getChk('DSH WorkBuddy').click(); await wait(70);
+                  const dshAfterHideWb = Array.from(openSR.querySelectorAll('section.group')).find((g) => g.querySelector('.group-name')?.textContent === 'DSH').textContent;
+                  // 2) Uncheck Codex -> hides Codex in summary bar, details, AND trends
+                  getChk('Codex').click(); await wait(70);
+                  const barAfterHideCodex = Array.from(closedSR.querySelectorAll('.item .name')).map((el) => el.textContent);
+                  const grpAfterHideCodex = Array.from(openSR.querySelectorAll('.group-name')).map((el) => el.textContent);
+                  // Check Trends respects both hidden Codex & hidden WorkBuddy
+                  if (morePop.matches(':popover-open')) morePop.hidePopover();
+                  menuBtn.click(); await wait(50);
+                  Array.from(morePop.querySelectorAll('.pop-item'))[0].click(); await wait(50);
+                  const trendTitlesFiltered = Array.from(openSR.querySelectorAll('.series-head strong')).map((el) => el.textContent);
+                  const trendSegPad = getComputedStyle(openSR.querySelector('.trend-head .seg')).padding;
+                  // Restore all via popover 全选 button
+                  menuBtn.click(); await wait(50);
+                  morePop.querySelector('.pop-reset').click(); await wait(70);
+                  const allTrendText = openSR.querySelector('.body').textContent;
+                  const trendHasCommaBalance = allTrendText.includes('5,740 → 5,551');
+                  if (morePop.matches(':popover-open')) morePop.hidePopover();
+                  openSR.querySelector('.bar-toggle').click(); await wait(50);
+                  const restoredGroups = Array.from(openSR.querySelectorAll('.group-name')).map((el) => el.textContent);
+                  const auxStillCollapsedAfterRestoreAll = openSR.querySelectorAll('.aux-toggle-btn').length === 1 && openSR.querySelectorAll('.sub-aux-body').length === 0;
+
+                  // v0.8.1: background staleFallback/notices must NOT render .notice-box or orange dot when visible live rows are fresh!
+                  const fbBox = document.createElement('div');
+                  fbBox.style.width = '292px';
+                  document.body.appendChild(fbBox);
+                  const fbView = jadeMount(fbBox, async () => {}, () => {}, { persist: false, open: true });
+                  fbView.update([
+                    { instanceId: "codex", driver: "codex", enabled: true, displayName: "Codex", usageLimits: { checkedAt: new Date().toISOString(), windows: [{ id: "primary", kind: "weekly", label: "Weekly", usedPercent: 2, resetsAt: new Date(Date.now() + 90 * 3600000).toISOString() }] } },
+                    { instanceId: "antigravity", driver: "antigravity", enabled: true, displayName: "Antigravity", usageLimits: { checkedAt: new Date().toISOString(), windows: [
+                      { id: "gemini-5h", kind: "session", label: "Session", usedPercent: 26, windowDurationMins: 300, resetsAt: new Date(Date.now() + 3 * 3600000).toISOString() },
+                      { id: "gemini-weekly", kind: "weekly", label: "Weekly", usedPercent: 23, windowDurationMins: 10080, resetsAt: new Date(Date.now() + 96 * 3600000).toISOString() },
+                    ] } },
+                  ], [], null, { health: { ok: false, stale: true, staleFallback: ['antigravity', 'codex'] }, notices: ['部分来源瞬断'] });
+                  const fbNoticeCount = fbBox.shadowRoot.querySelectorAll('.notice-box').length;
+                  const fbDotHidden = fbBox.shadowRoot.querySelector('.health-dot').hidden === true;
+                  fbView.dispose();
+                  fbBox.remove();
+
+                  // Verify warning dot DOES appear when a visible row is genuinely stale (checkedAt 2h ago), with clean tooltip (no raw ids)
+                  const warnBox = document.createElement('div');
+                  warnBox.style.width = '292px';
+                  document.body.appendChild(warnBox);
+                  const warnView = jadeMount(warnBox, async () => {}, () => {}, { persist: false, open: true });
+                  warnView.update([{ instanceId: "codex", driver: "codex", enabled: true, displayName: "Codex", usageLimits: { checkedAt: new Date(Date.now() - 2 * 3600000).toISOString(), windows: [{ id: "primary", kind: "weekly", label: "Weekly", usedPercent: 10, resetsAt: new Date(Date.now() + 90 * 3600000).toISOString() }] } }], [], null, { health: { ok: false, stale: true, staleFallback: ['antigravity', 'codex'] } });
+                  const warnDotEl = warnBox.shadowRoot.querySelector('.health-dot');
+                  const warnDotVisible = !warnDotEl.hidden && warnDotEl.classList.contains('warn');
+                  const warnDotNoRawIds = !warnDotEl.title.includes('antigravity') && !warnDotEl.title.includes('codex');
+                  warnView.dispose();
+                  warnBox.remove();
+
+                  // Non-truncation gate across 292px standard card, 238px narrow card, AND English mode
+                  function checkNoTrunc(widthPx, labelFn, isEn) {
+                    const box = document.createElement('div');
+                    box.style.width = widthPx + 'px';
+                    document.body.appendChild(box);
+                    const now = new Date().toISOString();
+                    const resetTue = new Date(Date.now() + 4 * 86400000).toISOString();
+                    const resetMon = new Date(Date.now() + 5 * 86400000).toISOString();
+                    const v = jadeMount(box, async () => {}, () => {}, { persist: false, open: true, t: isEn ? (_z, e) => e : undefined });
+                    v.update([
+                      { instanceId: "codex", driver: "codex", enabled: true, displayName: "Codex", plan: "Pro 200", official: true, usageLimits: { checkedAt: now, windows: [{ id: "primary", kind: "weekly", label: "Weekly", usedPercent: 2, resetsAt: new Date(Date.now() + 192 * 3600000).toISOString() }] } },
+                      { instanceId: "antigravity", driver: "antigravity", enabled: true, displayName: "Antigravity", official: true, usageLimits: { checkedAt: now, windows: [
+                        { id: "gemini-5h", kind: "session", label: "Session", usedPercent: 0, windowDurationMins: 300, resetsAt: new Date(Date.now() + 180 * 60000).toISOString() },
+                        { id: "gemini-weekly", kind: "weekly", label: "Weekly", usedPercent: 23, windowDurationMins: 10080, resetsAt: resetTue },
+                      ] } },
+                      { instanceId: "dsh", driver: "dsh", enabled: true, displayName: "DSH", official: false, channels: [
+                        { id: "dsh:opencode", brand: "opencode", name: "OpenCode Go", tag: "订阅", windows: [
+                          { id: "go_rolling", kind: "session", label: "5 小时", usedPercent: 0, resetsAt: new Date(Date.now() + 240 * 60000).toISOString() },
+                          { id: "go_weekly", kind: "weekly", label: "每周", usedPercent: 5, resetsAt: resetMon },
+                          { id: "go_monthly", kind: "monthly", label: "Monthly", usedPercent: 13, resetsAt: new Date(Date.now() + 360 * 3600000).toISOString() },
+                        ] },
+                      ], usageLimits: { checkedAt: now, windows: [] } },
+                    ], [], null, { showPace: true, hideZero: false });
+                    const clipped = [];
+                    for (const el of box.shadowRoot.querySelectorAll('.stamp, .val, .label')) {
+                      const h = el.getBoundingClientRect().height;
+                      if (el.scrollWidth > el.clientWidth + 0.5 || h > 24) {
+                        clipped.push({ cls: el.className, text: el.textContent, sw: el.scrollWidth, cw: el.clientWidth, h: Math.round(h * 10) / 10 });
+                      }
+                    }
+                    const stamps = Array.from(box.shadowRoot.querySelectorAll('.stamp')).map((s) => s.textContent);
+                    v.dispose();
+                    box.remove();
+                    return { widthPx, isEn, clipped, stamps };
+                  }
+                  const truncChecks = [
+                    checkNoTrunc(292, null, false),
+                    checkNoTrunc(238, null, false),
+                    checkNoTrunc(292, null, true),
+                  ];
 
                   // Multi-relay 6-channel auto-collapse stress test
                   runHost.setLimits(window.__MANY_RELAYS_GROUP);
@@ -321,9 +568,42 @@ def run_tests(save_shots: bool) -> int:
                   const dshManyExp = Array.from(openSR.querySelectorAll('section.group'))[2];
                   const expandedChCount = dshManyExp.querySelectorAll('.sub-head, .bal-row').length;
                   const manyNames = Array.from(dshManyExp.querySelectorAll('.sub-name')).map((x) => x.textContent);
-                  const dshRect = dshManyExp.getBoundingClientRect();
-                  const anyTagClipped = Array.from(dshManyExp.querySelectorAll('.sub-tag')).some((t) => t.getBoundingClientRect().right > dshRect.right + 1.5);
                   const hasBanned = closedSR.textContent.includes("\u53cd\u4ee3") || openSR.textContent.includes("\u53cd\u4ee3");
+
+                  // Regression: Auxiliary pool low (11%/6% left) must NEVER hijack Antigravity primary (91%/81% left)
+                  runHost.setLimits(window.__AUX_LOW_GROUP);
+                  await wait(90);
+                  const auxLowTiles = Array.from(openSR.querySelectorAll('.item')).map((el) => ({
+                    name: el.querySelector('.name')?.textContent,
+                    pct: el.querySelector('.pct')?.textContent,
+                    alert: !!el.querySelector('.gauge.alert'),
+                  }));
+                  const auxLowUrgentCount = openSR.querySelectorAll('.note.urgent').length;
+                  const auxLowPulse = window.__t3xCarrierPulse?.carriers?.antigravity?.remPct ?? null;
+                  const auxLowAgyGrp = Array.from(openSR.querySelectorAll('section.group'))[1];
+                  const auxLowToggle = auxLowAgyGrp.querySelector('.group-head .aux-toggle-btn');
+                  const auxLowHasInlineBtn = openSR.querySelectorAll('.aux-inline-btn').length > 0;
+                  const auxLowPureChevron = !!auxLowToggle && auxLowToggle.textContent.trim() === '' && auxLowToggle.getAttribute('aria-expanded') === 'false';
+                  const auxLowCollapsedByDefault = auxLowAgyGrp.querySelectorAll('.sub-aux-body').length === 0;
+                  const auxLowHasRawCorner = (auxLowAgyGrp?.textContent || '').includes('└');
+                  // Expand pure chevron -> calm 3px slim bars with ZERO warn/hot red-amber values
+                  auxLowToggle.click(); await wait(50);
+                  const auxLowExpGrp = Array.from(openSR.querySelectorAll('section.group'))[1];
+                  const auxExpTrackH = parseFloat(getComputedStyle(auxLowExpGrp.querySelector('.sub-aux-body .track')).height);
+                  const auxLowLoudVals = auxLowExpGrp.querySelectorAll('.sub-aux-body .val.warn, .sub-aux-body .val.hot').length;
+                  const maxLineHeight = Math.max(0, ...Array.from(openSR.querySelectorAll('.line')).map((el) => Math.round(el.getBoundingClientRect().height * 10) / 10));
+                  auxLowExpGrp.querySelector('.aux-toggle-btn').click(); await wait(40);
+                  // Toggle showAuxEnabled off -> hides pure chevron arrow completely
+                  runHost.storage.set('showAuxEnabled', false);
+                  runHost.setLimits(Object.assign({}, window.__AUX_LOW_GROUP));
+                  await wait(70);
+                  const auxHiddenWhenOff = openSR.querySelectorAll('.aux-toggle-btn').length === 0 && openSR.querySelectorAll('.sub-aux-body').length === 0 && openSR.querySelectorAll('.aux-inline-btn').length === 0;
+                  runHost.storage.set('showAuxEnabled', true);
+
+                  // Genuine primary >= 90% urgent banner -> compact countdown without minutes when days > 0
+                  runHost.setLimits(window.__PRIMARY_URGENT_GROUP);
+                  await wait(90);
+                  const primaryUrgentText = openSR.querySelector('.note.urgent')?.textContent || '';
 
                   disposeFn();
                   runHost.cleanup();
@@ -331,7 +611,7 @@ def run_tests(save_shots: bool) -> int:
                   // Full English i18n check (ZERO CJK characters in rendered UI!)
                   const enBox = document.createElement('div');
                   document.body.appendChild(enBox);
-                  const enView = jadeMount(enBox, async () => {}, () => {}, { persist: false, open: true, hideSettingsBtn: true, t: (_z, e) => e });
+                  const enView = jadeMount(enBox, async () => {}, () => {}, { persist: false, open: true, t: (_z, e) => e });
                   enView.update([
                     { instanceId: "codex", driver: "codex", enabled: true, displayName: "Codex", plan: "官方 · Pro 200", official: true, usageLimits: { checkedAt: new Date().toISOString(), windows: [{ id: "primary", kind: "weekly", label: "Weekly", usedPercent: 12, resetsAt: new Date(Date.now() + 90 * 3600000).toISOString() }] } },
                     { instanceId: "antigravity", driver: "antigravity", enabled: true, displayName: "Antigravity", plan: "官方", official: true, usageLimits: { checkedAt: new Date().toISOString(), windows: [
@@ -343,46 +623,163 @@ def run_tests(save_shots: bool) -> int:
                       { id: "dsh:opencode", brand: "opencode", name: "OpenCode Go", tag: "订阅", windows: [{ id: "go_weekly", kind: "weekly", label: "每周", usedPercent: 5, resetsAt: new Date(Date.now() + 96 * 3600000).toISOString() }] },
                       { id: "dsh:workbuddy", brand: "workbuddy", name: "WorkBuddy", tag: "中转", windows: [{ id: "wb_bal", kind: "other", label: "余额 5553", usedPercent: 0, resetsAt: null }] },
                     ], usageLimits: { checkedAt: new Date().toISOString(), windows: [] } },
-                  ], [], null, { history: window.__MOCK_HISTORY, showPace: true, hideZero: true });
+                  ], [], null, { history: window.__MOCK_HISTORY, showPace: true, hideZero: true, showAux: true });
+                  enBox.shadowRoot.querySelector('.aux-toggle-btn').click(); await wait(30);
+                  const enAltStamps = Array.from(enBox.shadowRoot.querySelectorAll('.stamp[data-alt]')).map((s) => s.dataset.alt || '');
                   const enTextCard = enBox.shadowRoot.textContent;
-                  enBox.shadowRoot.querySelector('.tools .mode-btn').click();
+                  enBox.shadowRoot.querySelector('.menu-btn').click(); await wait(40);
+                  const enTextMenu = enBox.shadowRoot.querySelector('.more-pop').textContent;
+                  Array.from(enBox.shadowRoot.querySelectorAll('.pop-item'))[0].click(); await wait(40);
                   const enTextAnalysis = enBox.shadowRoot.textContent;
                   enView.dispose();
                   enBox.remove();
 
+                  // Dark-mode color-scheme check
+                  document.documentElement.classList.add('dark');
+                  const dkBox = document.createElement('div');
+                  document.body.appendChild(dkBox);
+                  const dkView = jadeMount(dkBox, async () => {}, () => {}, { persist: false, open: true });
+                  const darkColorScheme = getComputedStyle(dkBox).colorScheme;
+                  dkView.dispose();
+                  dkBox.remove();
+                  document.documentElement.classList.remove('dark');
+
                   return {
-                    tiles, agySubHeads, agyPaceNotes, auxCollapsed, auxExpandedLines,
-                    hasSubTree, balInfo, trackHeight, healthDotOk, settingsRowKeys,
-                    trendCaptionRem, trendNoteRem, trendCaptionUsed, trendNoteUsed,
-                    collapsedChCount, moreBtnText, expandedChCount, manyNames, anyTagClipped, hasBanned,
-                    enTextCard, enTextAnalysis,
+                    headActionButtons, healthyDotHidden, noMenuRole, fbNoticeCount, fbDotHidden, warnDotVisible, warnDotNoRawIds,
+                    tiles, agySubHeads, agyPaceNotes, auxInlineCount, auxCollapsedInfo, noticeBoxDefault,
+                    defaultPopResetCount, auxChkDefaultChecked, auxExpInfo, alignSpreads,
+                    auxLinesAfterFold, auxToggleWhenUnchecked, popResetWhenUnchecked, auxToggleAfterReset, auxLinesAfterReset,
+                    hasSubTree, balInfo, noNoiseWords, trackHeight, primaryBarMeta, noPaceAltCount, settingsRowKeys, bloatCounts,
+                    popOpen1, popStayedOpen, flipUpdated, backArrowVisible, analysisNoDisclaimer,
+                    trendCaptionRem, trendNoteRem, defaultBadge, scrubActive, scrubLineVis, scrubRestored,
+                    trendCaptionUsed, trendNoteUsed, returnedToDetails,
+                    dshAfterHideWb, barAfterHideCodex, grpAfterHideCodex, trendTitlesFiltered, trendSegPad, trendHasCommaBalance, restoredGroups, auxStillCollapsedAfterRestoreAll,
+                    truncChecks,
+                    collapsedChCount, moreBtnText, expandedChCount, manyNames, hasBanned,
+                    auxLowTiles, auxLowUrgentCount, auxLowPulse, auxLowHasInlineBtn, auxLowPureChevron, auxLowCollapsedByDefault, auxLowHasRawCorner,
+                    auxExpTrackH, auxLowLoudVals, maxLineHeight, auxHiddenWhenOff, primaryUrgentText, darkColorScheme,
+                    enTextCard, enTextMenu, enTextAnalysis, enAltStamps,
                   };
                 }""",
                 [t3x_web_js],
             )
-            print("UI_050:", json.dumps({k: v for k, v in res.items() if not k.startswith("enText")}, ensure_ascii=False, indent=2))
+            print("UI_083:", json.dumps({k: v for k, v in res.items() if not k.startswith("enText")}, ensure_ascii=False, indent=2))
+            assert len(res["headActionButtons"]) == 2 and "menu-btn" in res["headActionButtons"][0] and "chev-btn" in res["headActionButtons"][1], res["headActionButtons"]
+            assert res["healthyDotHidden"] is True and res["fbNoticeCount"] == 0 and res["fbDotHidden"] is True, (res["healthyDotHidden"], res["fbNoticeCount"], res["fbDotHidden"])
+            assert res["warnDotVisible"] is True and res["warnDotNoRawIds"] is True, (res["warnDotVisible"], res["warnDotNoRawIds"])
+            assert res["noMenuRole"] is True, "Popover trigger/panel must not carry ARIA menu roles"
             assert [t["pct"] for t in res["tiles"]] == ["88%", "62%", "87%"], res["tiles"]
             assert res["agySubHeads"] == 0, "Redundant Gemini sub-header should be removed"
-            assert res["agyPaceNotes"] == [], f"Bogus weekly ETA leaked: {res['agyPaceNotes']}"
-            assert res["auxCollapsed"]["expanded"] == "false" and res["auxCollapsed"]["lines"] == 0
-            assert "100% 未消耗" in res["auxCollapsed"]["text"], res["auxCollapsed"]
-            assert res["auxExpandedLines"] == 2
+            assert res["agyPaceNotes"] == 0, f"No .pace-note rows allowed on card: {res['agyPaceNotes']}"
+            assert res["auxInlineCount"] == 0, "No .aux-inline-btn allowed"
+            assert res["auxCollapsedInfo"] == {"exists": True, "text": "", "expanded": "false", "lines": 0}, res["auxCollapsedInfo"]
+            assert res["defaultPopResetCount"] == 0 and res["auxChkDefaultChecked"] is True, (res["defaultPopResetCount"], res["auxChkDefaultChecked"])
+            assert res["noticeBoxDefault"] == 0, res["noticeBoxDefault"]
+            exp_b = res["auxExpInfo"]["borderless"]
+            assert res["auxExpInfo"]["expanded"] == "true" and res["auxExpInfo"]["lines"] == 2 and res["auxExpInfo"]["hasIcon"] is True and res["auxExpInfo"]["headText"] == "Claude / GPT" and res["auxExpInfo"]["loudVals"] == 0 and res["auxExpInfo"]["clipped"] == 0, res["auxExpInfo"]
+            assert exp_b == {"bg": "rgba(0, 0, 0, 0)", "bt": "1px", "br": "0px", "bb": "0px", "bl": "0px", "btnBg": "rgba(0, 0, 0, 0)"}, exp_b
+            assert res["auxLinesAfterFold"] == 0 and res["auxToggleWhenUnchecked"] == 0 and res["popResetWhenUnchecked"] == 1
+            assert res["auxToggleAfterReset"] == 1 and res["auxLinesAfterReset"] == 0
+            al = res["alignSpreads"]
+            assert al["trackCount"] >= 8 and al["trackLeft"] <= 1.5 and al["trackRight"] <= 1.5 and al["valRight"] <= 1.5, f"Subgrid alignment drift: {al}"
+            for tc in res["truncChecks"]:
+                assert not tc["clipped"], f"Clipped text detected: {tc}"
             assert res["hasSubTree"] is True
-            assert res["balInfo"] == {"val": "5,553", "unit": "积分", "tag": "中转", "tracksInBalRow": 0}, res["balInfo"]
-            assert abs(res["trackHeight"] - 4.0) <= 0.2, res["trackHeight"]
-            assert res["healthDotOk"] is True
-            assert "health" in res["settingsRowKeys"], res["settingsRowKeys"]
-            assert "剩余" in res["trendCaptionRem"] and "最低剩余" in res["trendNoteRem"], (res["trendCaptionRem"], res["trendNoteRem"])
-            assert "已用" in res["trendCaptionUsed"] and "峰值" in res["trendNoteUsed"], (res["trendCaptionUsed"], res["trendNoteUsed"])
+            assert res["balInfo"] == {"val": "5,553", "unit": "积分", "hasSubTag": 0, "tracksInBalRow": 0, "balMetaCount": 0}, res["balInfo"]
+            assert res["noNoiseWords"] is True, "Redundant 官方/订阅/中转 text leaked on card"
+            assert abs(res["trackHeight"] - 3.5) <= 0.2, res["trackHeight"]
+            pbm = res["primaryBarMeta"]
+            assert pbm["trackShadows"] is True and pbm["fillNoGrad"] is True and pbm["fillNoShadow"] is True, pbm
+            assert pbm["fillFullOpacity"] is True and pbm["fullIdleCount"] == 0 and pbm["distinctColors"] >= 3, pbm
+            assert len(pbm["altStamps"]) >= 6 and all(a["text"] == a["mainText"] and a["alt"] and "NaN" not in a["alt"] and "undefined" not in a["alt"] for a in pbm["altStamps"]), pbm["altStamps"]
+            assert res["noPaceAltCount"] == 0, res["noPaceAltCount"]
+            assert "health" in res["settingsRowKeys"] and "showAuxEnabled" in res["settingsRowKeys"] and "showAuxPool" not in res["settingsRowKeys"] and "showAux" not in res["settingsRowKeys"], res["settingsRowKeys"]
+            assert not any("3p" in k for k in res["settingsRowKeys"] if k.startswith("showCh:")), res["settingsRowKeys"]
+            assert any(k.startswith("showCh:") for k in res["settingsRowKeys"]), res["settingsRowKeys"]
+            bc = res["bloatCounts"]
+            assert bc["barItemsDisplay"] == "none", bc
+            assert bc["tools"] == 0 and bc["footer"] == 0 and bc["groupSep"] == 0 and bc["subSep"] == 0 and bc["subAux"] == 0, bc
+            assert bc["headHeight"] <= 28.0 and bc["shellHeight"] <= 350.0, bc
+            assert res["popOpen1"] is True and res["popStayedOpen"] is True and "已用" in res["flipUpdated"]
+            assert res["backArrowVisible"] is True and res["analysisNoDisclaimer"] is True and res["returnedToDetails"] is True
+            assert res["trendCaptionRem"] == "剩余" and "最低" in res["trendNoteRem"] and "当前" not in res["trendNoteRem"], (res["trendCaptionRem"], res["trendNoteRem"])
+            assert res["trendCaptionUsed"] == "已用" and "峰值" in res["trendNoteUsed"] and "当前" not in res["trendNoteUsed"], (res["trendCaptionUsed"], res["trendNoteUsed"])
+            assert res["trendSegPad"] == "2px", res["trendSegPad"]
+            assert res["trendHasCommaBalance"] is True, "Relay balance trend summary should use thousands commas"
+            assert res["defaultBadge"] == "88%" and res["scrubLineVis"] == "visible" and res["scrubActive"] != "" and res["scrubRestored"] == res["defaultBadge"], (res["defaultBadge"], res["scrubActive"], res["scrubRestored"])
+            # Two-level filtering assertions
+            assert "WorkBuddy" not in res["dshAfterHideWb"] and "OpenCode Go" in res["dshAfterHideWb"]
+            assert "Codex" not in res["barAfterHideCodex"] and "Codex" not in res["grpAfterHideCodex"]
+            assert not any("Codex" in t or "WorkBuddy" in t for t in res["trendTitlesFiltered"]), res["trendTitlesFiltered"]
+            assert res["restoredGroups"] == ["Codex", "Antigravity", "DSH"], res["restoredGroups"]
+            assert res["auxStillCollapsedAfterRestoreAll"] is True
             assert res["collapsedChCount"] == 4 and "2" in res["moreBtnText"]
-            assert res["expandedChCount"] == 6 and not res["anyTagClipped"]
+            assert res["expandedChCount"] == 6
             assert "OpenRouter 备用" in res["manyNames"] and "星火 DeepSeek 中转" in res["manyNames"]
             assert not res["hasBanned"]
-            # Check zero CJK in English mode
+            assert [t["pct"] for t in res["auxLowTiles"]] == ["98%", "81%", "87%"], res["auxLowTiles"]
+            assert not any(t["alert"] for t in res["auxLowTiles"]), res["auxLowTiles"]
+            assert res["auxLowUrgentCount"] == 0, res["auxLowUrgentCount"]
+            assert res["auxLowPulse"] == 91, res["auxLowPulse"]
+            assert res["auxLowHasInlineBtn"] is False and res["auxLowPureChevron"] is True and res["auxLowCollapsedByDefault"] is True and res["auxLowHasRawCorner"] is False
+            assert abs(res["auxExpTrackH"] - 2.5) <= 0.2 and res["auxLowLoudVals"] == 0, (res["auxExpTrackH"], res["auxLowLoudVals"])
+            assert 18.0 <= res["maxLineHeight"] <= 30.0, f"line wrapped vertically: {res['maxLineHeight']}px"
+            assert res["auxHiddenWhenOff"] is True, "showAuxEnabled=false must hide .aux-toggle-btn"
+            assert res["darkColorScheme"] == "dark", res["darkColorScheme"]
+            assert "6天 10小时" in res["primaryUrgentText"] and "分" not in res["primaryUrgentText"], res["primaryUrgentText"]
             cjk_re = re.compile(r"[\u4e00-\u9fff]")
             assert not cjk_re.search(res["enTextCard"]), f"CJK leaked in EN card: {res['enTextCard']}"
+            assert not cjk_re.search(res["enTextMenu"]), f"CJK leaked in EN menu: {res['enTextMenu']}"
             assert not cjk_re.search(res["enTextAnalysis"]), f"CJK leaked in EN analysis: {res['enTextAnalysis']}"
-            assert "Official" in res["enTextCard"] and "Extra" in res["enTextCard"] and "pts" in res["enTextCard"] and "Left" in res["enTextCard"]
+            assert len(res["enAltStamps"]) >= 2 and all(a and not cjk_re.search(a) for a in res["enAltStamps"]), res["enAltStamps"]
+            assert "Claude / GPT" in res["enTextCard"] and "pts" in res["enTextCard"] and "Visible items" in res["enTextMenu"] and "Extra" in res["enTextMenu"]
+            # Real Playwright hover check for S2 in-place crossfade (fresh mount so card is in live __LIVE_GROUPS state)
+            hover_pt = page.evaluate(
+                r"""() => {
+                  const box = document.createElement('div');
+                  box.id = 'hover-test-box';
+                  box.style.width = '292px';
+                  box.style.padding = '12px';
+                  document.body.appendChild(box);
+                  const now = new Date().toISOString();
+                  const v = jadeMount(box, async () => {}, () => {}, { persist: false, open: true });
+                  v.update([
+                    { instanceId: "antigravity", driver: "antigravity", enabled: true, displayName: "Antigravity", official: true, usageLimits: { checkedAt: now, windows: [
+                      { id: "gemini-5h", kind: "session", label: "Session", usedPercent: 38, windowDurationMins: 300, resetsAt: new Date(Date.now() + 62 * 60000).toISOString(), pace: "on", timeLeftPercent: 21 },
+                    ] } },
+                  ], [], null, { showPace: true });
+                  window.__hoverView = v;
+                  const line = box.shadowRoot.querySelector('.line');
+                  const r = line.getBoundingClientRect();
+                  return { x: r.left + r.width * 0.5, y: r.top + r.height * 0.5, beforeH: Math.round(r.height * 10) / 10 };
+                }"""
+            )
+            page.mouse.move(hover_pt["x"], hover_pt["y"])
+            page.wait_for_timeout(220)
+            hover_m = page.evaluate(
+                r"""() => {
+                  const box = document.getElementById('hover-test-box');
+                  const line = box.shadowRoot.querySelector('.line');
+                  const stamp = line.querySelector('.stamp');
+                  const main = stamp.querySelector('.stamp-main');
+                  const r = line.getBoundingClientRect();
+                  const out = {
+                    afterH: Math.round(r.height * 10) / 10,
+                    mainOpacity: parseFloat(getComputedStyle(main).opacity),
+                    altOpacity: parseFloat(getComputedStyle(stamp, '::after').opacity),
+                    altContent: getComputedStyle(stamp, '::after').content,
+                    stampOverflow: stamp.scrollWidth > stamp.clientWidth + 0.5,
+                  };
+                  window.__hoverView.dispose();
+                  box.remove();
+                  delete window.__hoverView;
+                  return out;
+                }"""
+            )
+            assert hover_m["afterH"] <= 22.0 and abs(hover_m["afterH"] - hover_pt["beforeH"]) <= 0.5, (hover_pt, hover_m)
+            assert hover_m["mainOpacity"] <= 0.05 and hover_m["altOpacity"] >= 0.9 and not hover_m["stampOverflow"], hover_m
+            assert "速率" in hover_m["altContent"] or "耗尽" in hover_m["altContent"] or "可撑" in hover_m["altContent"], hover_m
+            print("HOVER_S2_OK:", json.dumps(hover_m, ensure_ascii=False))
             assert not console_errors, console_errors
             ctx.close()
 
@@ -404,12 +801,12 @@ def run_tests(save_shots: bool) -> int:
                           const h = (hrs) => new Date(Date.now() + hrs * 3600000).toISOString();
                           const m = (mins) => new Date(Date.now() + mins * 60000).toISOString();
                           const provs = [
-                            { instanceId: "codex", driver: "codex", enabled: true, displayName: "Codex", plan: "官方 · Pro 200", official: true, usageLimits: { checkedAt: now, windows: [{ id: "primary", kind: "weekly", label: "Weekly", usedPercent: 12, resetsAt: h(108) }] } },
+                            { instanceId: "codex", driver: "codex", enabled: true, displayName: "Codex", plan: "官方 · Pro 200", official: true, usageLimits: { checkedAt: now, windows: [{ id: "primary", kind: "weekly", label: "Weekly", usedPercent: 2, resetsAt: h(168) }] } },
                             { instanceId: "antigravity", driver: "antigravity", enabled: true, displayName: "Antigravity", plan: "官方", official: true, usageLimits: { checkedAt: now, windows: [
-                              { id: "gemini-5h", kind: "session", label: "Session", usedPercent: 38, windowDurationMins: 300, resetsAt: m(62), pace: "on", timeLeftPercent: 21 },
-                              { id: "gemini-weekly", kind: "weekly", label: "Weekly", usedPercent: 10, windowDurationMins: 10080, resetsAt: h(164) },
-                              { id: "3p-5h", kind: "session", label: "Claude and GPT session", usedPercent: 0, windowDurationMins: 300, resetsAt: null },
-                              { id: "3p-weekly", kind: "weekly", label: "Claude and GPT weekly", usedPercent: 0, windowDurationMins: 10080, resetsAt: null },
+                              { id: "gemini-5h", kind: "session", label: "Session", usedPercent: 26, windowDurationMins: 300, resetsAt: m(210), pace: "on", timeLeftPercent: 70 },
+                              { id: "gemini-weekly", kind: "weekly", label: "Weekly", usedPercent: 23, windowDurationMins: 10080, resetsAt: h(125) },
+                              { id: "3p-5h", kind: "session", label: "Claude and GPT session", usedPercent: 89, windowDurationMins: 300, resetsAt: m(210) },
+                              { id: "3p-weekly", kind: "weekly", label: "Claude and GPT weekly", usedPercent: 94, windowDurationMins: 10080, resetsAt: m(6 * 1440 + 10 * 60 + 2) },
                             ] } },
                             { instanceId: "dsh", driver: "dsh", enabled: true, displayName: "DSH", plan: "", official: false, channels: [
                               { id: "dsh:opencode", brand: "opencode", name: "OpenCode Go", tag: "订阅", windows: [
@@ -429,18 +826,95 @@ def run_tests(save_shots: bool) -> int:
                             root.appendChild(c);
                             return c.querySelector(".mount");
                           };
-                          jadeMount(makeMount(), async () => {}, () => {}, { persist: false, open: false, hideSettingsBtn: true }).update(provs, [], null, { history: window.__MOCK_HISTORY, showPace: true, hideZero: true });
-                          jadeMount(makeMount(), async () => {}, () => {}, { persist: false, open: true, hideSettingsBtn: true }).update(provs, [], null, { history: window.__MOCK_HISTORY, showPace: true, hideZero: true });
+                          jadeMount(makeMount(), async () => {}, () => {}, { persist: false, open: false }).update(provs, [], null, { history: window.__MOCK_HISTORY, showPace: true, hideZero: true });
+                          const openEl = makeMount();
+                          jadeMount(openEl, async () => {}, () => {}, { persist: false, open: true }).update(provs, [], null, { history: window.__MOCK_HISTORY, showPace: true, hideZero: true, health: { ok: false, stale: true, staleFallback: ["antigravity", "codex"] } });
+                        }"""
+                    )
+                    # Show collapsed card (left) + open card (middle) + expanded calm extra pool (right)
+                    sp.evaluate(
+                        r"""() => {
+                          const root = document.getElementById("shot-root");
+                          const now = new Date().toISOString();
+                          const h = (hrs) => new Date(Date.now() + hrs * 3600000).toISOString();
+                          const m = (mins) => new Date(Date.now() + mins * 60000).toISOString();
+                          const provs = [
+                            { instanceId: "codex", driver: "codex", enabled: true, displayName: "Codex", plan: "官方 · Pro 200", official: true, usageLimits: { checkedAt: now, windows: [{ id: "primary", kind: "weekly", label: "Weekly", usedPercent: 2, resetsAt: h(168) }] } },
+                            { instanceId: "antigravity", driver: "antigravity", enabled: true, displayName: "Antigravity", plan: "官方", official: true, usageLimits: { checkedAt: now, windows: [
+                              { id: "gemini-5h", kind: "session", label: "Session", usedPercent: 26, windowDurationMins: 300, resetsAt: m(210), pace: "on", timeLeftPercent: 70 },
+                              { id: "gemini-weekly", kind: "weekly", label: "Weekly", usedPercent: 23, windowDurationMins: 10080, resetsAt: h(125) },
+                              { id: "3p-5h", kind: "session", label: "Claude and GPT session", usedPercent: 89, windowDurationMins: 300, resetsAt: m(210) },
+                              { id: "3p-weekly", kind: "weekly", label: "Claude and GPT weekly", usedPercent: 94, windowDurationMins: 10080, resetsAt: m(6 * 1440 + 10 * 60 + 2) },
+                            ] } },
+                            { instanceId: "dsh", driver: "dsh", enabled: true, displayName: "DSH", plan: "", official: false, channels: [
+                              { id: "dsh:opencode", brand: "opencode", name: "OpenCode Go", tag: "订阅", windows: [
+                                { id: "go_rolling", kind: "session", label: "5 小时", usedPercent: 0, resetsAt: m(290) },
+                                { id: "go_weekly", kind: "weekly", label: "每周", usedPercent: 5, resetsAt: h(96) },
+                                { id: "go_monthly", kind: "monthly", label: "每月", usedPercent: 13, resetsAt: h(360) },
+                              ] },
+                              { id: "dsh:workbuddy", brand: "workbuddy", name: "WorkBuddy", tag: "中转", windows: [
+                                { id: "wb_bal", kind: "other", label: "余额 5553", usedPercent: 0, resetsAt: null },
+                              ] },
+                            ], usageLimits: { checkedAt: now, windows: [] } },
+                          ];
+                          const c = document.createElement("div");
+                          c.className = "card";
+                          c.innerHTML = '<div class="proj-head"><span>agent工作区</span><span style="opacity:.55;font-weight:400">main</span></div><div class="meta-row"><span>本地工作副本</span><span>D:\\agent工作区</span></div><div class="mount"></div>';
+                          root.appendChild(c);
+                          const mt = c.querySelector(".mount");
+                          jadeMount(mt, async () => {}, () => {}, { persist: false, open: true }).update(provs, [], null, { history: window.__MOCK_HISTORY, showPace: true, hideZero: true });
+                          mt.shadowRoot.querySelector('.aux-toggle-btn').click();
                         }"""
                     )
                     sp.wait_for_timeout(180)
                     bb = sp.evaluate("() => { const r = document.body.getBoundingClientRect(); return { width: Math.ceil(r.width), height: Math.ceil(r.height) }; }")
-                    sp.set_viewport_size({"width": max(620, bb["width"] + 4), "height": max(320, bb["height"] + 4)})
+                    sp.set_viewport_size({"width": max(940, bb["width"] + 4), "height": max(320, bb["height"] + 4)})
                     sp.wait_for_timeout(80)
                     sp.screenshot(path=str(SHOT_DIR / f"card-{theme}.png"), full_page=True)
 
+                    # Popover screenshot (clean card + open ⋯ popover)
+                    sp.set_viewport_size({"width": 360, "height": 540})
                     sp.evaluate(
                         r"""() => {
+                          const root = document.getElementById("shot-root");
+                          root.innerHTML = "";
+                          const now = new Date().toISOString();
+                          const h = (hrs) => new Date(Date.now() + hrs * 3600000).toISOString();
+                          const m = (mins) => new Date(Date.now() + mins * 60000).toISOString();
+                          const provs = [
+                            { instanceId: "codex", driver: "codex", enabled: true, displayName: "Codex", plan: "官方 · Pro 200", official: true, usageLimits: { checkedAt: now, windows: [{ id: "primary", kind: "weekly", label: "Weekly", usedPercent: 2, resetsAt: h(168) }] } },
+                            { instanceId: "antigravity", driver: "antigravity", enabled: true, displayName: "Antigravity", plan: "官方", official: true, usageLimits: { checkedAt: now, windows: [
+                              { id: "gemini-5h", kind: "session", label: "Session", usedPercent: 26, windowDurationMins: 300, resetsAt: m(210), pace: "on", timeLeftPercent: 70 },
+                              { id: "gemini-weekly", kind: "weekly", label: "Weekly", usedPercent: 23, windowDurationMins: 10080, resetsAt: h(125) },
+                              { id: "3p-5h", kind: "session", label: "Claude and GPT session", usedPercent: 89, windowDurationMins: 300, resetsAt: m(210) },
+                              { id: "3p-weekly", kind: "weekly", label: "Claude and GPT weekly", usedPercent: 94, windowDurationMins: 10080, resetsAt: m(6 * 1440 + 10 * 60 + 2) },
+                            ] } },
+                            { instanceId: "dsh", driver: "dsh", enabled: true, displayName: "DSH", plan: "", official: false, channels: [
+                              { id: "dsh:opencode", brand: "opencode", name: "OpenCode Go", tag: "订阅", windows: [
+                                { id: "go_rolling", kind: "session", label: "5 小时", usedPercent: 0, resetsAt: m(290) },
+                                { id: "go_weekly", kind: "weekly", label: "每周", usedPercent: 5, resetsAt: h(96) },
+                                { id: "go_monthly", kind: "monthly", label: "每月", usedPercent: 13, resetsAt: h(360) },
+                              ] },
+                              { id: "dsh:workbuddy", brand: "workbuddy", name: "WorkBuddy", tag: "中转", windows: [
+                                { id: "wb_bal", kind: "other", label: "余额 5553", usedPercent: 0, resetsAt: null },
+                              ] },
+                            ], usageLimits: { checkedAt: now, windows: [] } },
+                          ];
+                          const c = document.createElement("div");
+                          c.className = "card";
+                          c.style.width = "292px";
+                          c.innerHTML = '<div class="proj-head"><span>agent工作区</span><span style="opacity:.55;font-weight:400">main</span></div><div class="meta-row"><span>本地工作副本</span><span>D:\\agent工作区</span></div><div class="mount"></div>';
+                          root.appendChild(c);
+                          const mt = c.querySelector(".mount");
+                          jadeMount(mt, async () => {}, () => {}, { persist: false, open: true }).update(provs, [], null, { history: window.__MOCK_HISTORY, showPace: true, hideZero: true });
+                          mt.shadowRoot.querySelector('.menu-btn').click();
+                        }"""
+                    )
+                    sp.wait_for_timeout(200)
+                    sp.screenshot(path=str(SHOT_DIR / f"popover-{theme}.png"), full_page=True)
+
+                    sp.evaluate(
+                        r"""async () => {
                           const root = document.getElementById("shot-root");
                           root.innerHTML = "";
                           const now = new Date().toISOString();
@@ -465,8 +939,10 @@ def run_tests(save_shots: bool) -> int:
                           c.innerHTML = '<div class="proj-head"><span>agent工作区</span><span style="opacity:.55;font-weight:400">main</span></div><div class="meta-row"><span>本地工作副本</span><span>D:\\agent工作区</span></div><div class="mount"></div>';
                           root.appendChild(c);
                           const mt = c.querySelector(".mount");
-                          jadeMount(mt, async () => {}, () => {}, { persist: false, open: true, hideSettingsBtn: true }).update(provs, [], null, { history: window.__MOCK_HISTORY, showPace: true, hideZero: true });
-                          mt.shadowRoot.querySelector('.tools .mode-btn').click();
+                          jadeMount(mt, async () => {}, () => {}, { persist: false, open: true }).update(provs, [], null, { history: window.__MOCK_HISTORY, showPace: true, hideZero: true });
+                          mt.shadowRoot.querySelector('.menu-btn').click();
+                          await new Promise((r) => setTimeout(r, 40));
+                          Array.from(mt.shadowRoot.querySelectorAll('.pop-item'))[0].click();
                         }"""
                     )
                     sp.wait_for_timeout(180)
@@ -477,7 +953,7 @@ def run_tests(save_shots: bool) -> int:
                     sctx.close()
         finally:
             browser.close()
-    print("ALL_050_UI_E2E_OK" + ("_WITH_SCREENSHOTS" if save_shots else ""))
+    print("ALL_084_UI_E2E_OK" + ("_WITH_SCREENSHOTS" if save_shots else ""))
     return 0
 
 

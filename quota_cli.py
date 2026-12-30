@@ -111,13 +111,12 @@ def _antigravity_pool_stats(account: dict) -> tuple[float | None, float | None, 
     gem_vals = [w["used"] for w in wins if w.get("used") is not None and "3p" not in str(w.get("period") or "").lower()]
     tp_vals = [w["used"] for w in wins if w.get("used") is not None and "3p" in str(w.get("period") or "").lower()]
     if not (gem_vals and tp_vals):
-        return None, None, ""
+        return (max(gem_vals) if gem_vals else None), (max(tp_vals) if tp_vals else None), ""
     g_peak = max(gem_vals)
     t_peak = max(tp_vals)
-    if max(g_peak, t_peak) >= 65 and min(g_peak, t_peak) <= 25:
-        idle_name = "Claude / GPT" if t_peak <= g_peak else "Gemini"
-        idle_pct = round(min(g_peak, t_peak), 1)
-        hint = f"Antigravity 的 {idle_name} 附带池当前仅用 {idle_pct:g}%（剩 {100 - idle_pct:g}%），可按需切换。"
+    if g_peak >= 80 and t_peak <= 25:
+        idle_pct = round(t_peak, 1)
+        hint = f"Antigravity 的 Claude / GPT 附带池当前仅用 {idle_pct:g}%（剩 {100 - idle_pct:g}%），可按需切换。"
         return g_peak, t_peak, hint
     return g_peak, t_peak, ""
 
@@ -254,10 +253,10 @@ def report():
         if not a["eligible"]:
             continue
         if a["provider"] == "antigravity":
-            g_peak, t_peak, hint = _antigravity_pool_stats(a)
+            g_peak, _t_peak, hint = _antigravity_pool_stats(a)
             if hint and not dual_pool_hint:
                 dual_pool_hint = hint
-            eff = min(g_peak, t_peak) if (g_peak is not None and t_peak is not None) else max(w["used"] for w in a["windows"])
+            eff = g_peak if g_peak is not None else max(w["used"] for w in a["windows"])
         else:
             eff = max(w["used"] for w in a["windows"])
         scored.append((eff, a["provider"]))

@@ -1,4 +1,4 @@
-// Read-only T3X background bridge for T3 Quota Panel v0.5.0 (apiVersion 11, entries.server).
+// Read-only T3X background bridge for T3 Quota Panel v0.8.4 (apiVersion 11, entries.server).
 // Exposes 7-day background samples, relay balance history, read-only health summary, and throttled loopback refresh.
 // Never prints, logs, or returns route tokens, URLs, or credentials. Cross-platform (Windows/macOS/Linux).
 import fsp from "node:fs/promises";
@@ -71,6 +71,10 @@ export function downsample(points, limit = MAX_POINTS) {
     out.push(points[idx]);
   }
   return out;
+}
+
+export function isAuxiliaryWindow(driver, rawId) {
+  return String(driver || "").toLowerCase() === "antigravity" && /3p[-_]|agy_3p_|claude|gpt/i.test(String(rawId || ""));
 }
 
 export function normalizeWindowKey(rawId) {
@@ -221,12 +225,17 @@ async function loadHistory(rawHours) {
         const checkedSec = Number(info[0]);
         const ptSec = Number.isFinite(checkedSec) && checkedSec > 0 ? checkedSec : tsSec;
         let peak = -1;
+        let auxPeak = -1;
         for (const w of info[1]) {
           if (!Array.isArray(w)) continue;
           const used = Number(w[1]);
           if (!Number.isFinite(used) || used < 0) continue;
           const clamped = Math.min(100, used);
-          if (clamped > peak) peak = clamped;
+          if (isAuxiliaryWindow(drv, w[0])) {
+            if (clamped > auxPeak) auxPeak = clamped;
+          } else {
+            if (clamped > peak) peak = clamped;
+          }
           if (ptSec >= recentCutoffSec && ptSec <= nowSec + 60) {
             const wKey = normalizeWindowKey(w[0]);
             if (wKey) {
@@ -239,8 +248,9 @@ async function loadHistory(rawHours) {
             }
           }
         }
-        if (peak >= 0) {
-          vals.push([mappedKey, round2(peak)]);
+        const effectivePeak = peak >= 0 ? peak : auxPeak;
+        if (effectivePeak >= 0) {
+          vals.push([mappedKey, round2(effectivePeak)]);
         }
       }
       if (vals.length) {

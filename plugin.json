@@ -2,14 +2,14 @@
   "id": "t3-quota-panel",
   "apiVersion": 11,
   "name": "T3 额度面板",
-  "version": "0.5.1",
-  "description": "Agent 载体极简额度面板：树形引导轨与单行积分池余额（去假满格条）、Antigravity 附带池轻态折叠、默认剩余且趋势图同步、全中英双语、多中转四级命名与超 4 自动折叠、GLM/MiniMax/OpenAI 协议、CLI 与 CI 全闭环。",
+  "version": "0.8.4",
+  "description": "极简减法版 Agent 载体额度面板：顶栏两键收纳（⋯ + ⌃）、附带池纯箭头默认收起（展开仅留发丝分隔线）、统一低饱和纯色 3.5px 精密条（悬停时间就地切速率/耗尽）、扁平去重趋势与全双语。",
   "author": "lxwxy62-design",
   "repository": "https://github.com/lxwxy62-design/t3code-quota-panel",
   "locales": {
     "en": {
       "name": "T3 Quota Panel",
-      "description": "Minimal Agent-as-carrier quota card: left tree guide & single-row credit balances (no fake full bar), quiet collapsible Antigravity extra pool, Remaining-first UI & synced trends, full bilingual i18n, 4-tier multi-relay naming/collapse, GLM/MiniMax/Billing, CLI & CI."
+      "description": "Ultra-clean Agent-as-carrier quota card: two-button header (⋯ + ⌃), borderless hairline extra pool behind a quiet chevron, unified matte 3.5px brand bars with hover in-place pace/ETA, flat trends & bilingual i18n."
     }
   },
   "permissions": ["ui", "agent", "server"],

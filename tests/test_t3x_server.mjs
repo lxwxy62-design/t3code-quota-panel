@@ -9,6 +9,7 @@ import {
   buildHealthSummary,
   computeRelaySeries,
   downsample,
+  isAuxiliaryWindow,
   isValidRouteToken,
   normalizeWindowKey,
 } from "../t3x-server.mjs";
@@ -38,6 +39,17 @@ test("normalizeWindowKey maps provider window ids", () => {
   assert.equal(normalizeWindowKey("go_rolling"), "5h");
   assert.equal(normalizeWindowKey("monthly"), "monthly");
   assert.equal(normalizeWindowKey("daily"), "daily");
+});
+
+test("isAuxiliaryWindow identifies Antigravity 3p windows only", () => {
+  assert.equal(isAuxiliaryWindow("antigravity", "3p-5h"), true);
+  assert.equal(isAuxiliaryWindow("antigravity", "3p-weekly"), true);
+  assert.equal(isAuxiliaryWindow("antigravity", "agy_3p_weekly"), true);
+  assert.equal(isAuxiliaryWindow("antigravity", "Claude and GPT weekly"), true);
+  assert.equal(isAuxiliaryWindow("antigravity", "gemini-5h"), false);
+  assert.equal(isAuxiliaryWindow("antigravity", "gemini-weekly"), false);
+  assert.equal(isAuxiliaryWindow("claudeAgent", "seven_day"), false);
+  assert.equal(isAuxiliaryWindow("codex", "3p-weekly"), false);
 });
 
 test("buildHealthSummary covers ok, stale, fallback and missing", () => {
@@ -99,8 +111,8 @@ test("activate serves history/health RPCs with corrupted JSON fallback and zero 
     await fs.writeFile(
       path.join(qDir, "samples.json"),
       JSON.stringify([
-        [nowSec - 1800, { codex: [nowSec - 1800, [["primary", 10, null]]], "dsh-go": [nowSec - 1800, [["go_weekly", 5, null]]] }],
-        [nowSec - 60, { codex: [nowSec - 60, [["primary", 12, null]]], "dsh-go": [nowSec - 60, [["go_weekly", 6, null]]] }],
+        [nowSec - 1800, { codex: [nowSec - 1800, [["primary", 10, null]]], "dsh-go": [nowSec - 1800, [["go_weekly", 5, null]]], antigravity: [nowSec - 1800, [["gemini-5h", 9, null], ["gemini-weekly", 19, null], ["3p-5h", 89, null], ["3p-weekly", 94, null]]] }],
+        [nowSec - 60, { codex: [nowSec - 60, [["primary", 12, null]]], "dsh-go": [nowSec - 60, [["go_weekly", 6, null]]], antigravity: [nowSec - 60, [["gemini-5h", 9, null], ["gemini-weekly", 19, null], ["3p-5h", 89, null], ["3p-weekly", 94, null]]] }],
       ]),
       "utf8"
     );
@@ -119,6 +131,8 @@ test("activate serves history/health RPCs with corrupted JSON fallback and zero 
     const dispose = await activate({ handle: (name, fn) => handlers.set(name, fn) });
     const hist = await handlers.get("history")({ hours: 24 });
     assert.equal(hist.samples.length, 2);
+    const agyEntry = hist.samples[0][1].find((x) => x[0] === "antigravity");
+    assert.deepEqual(agyEntry, ["antigravity", 19]);
     assert.equal(hist.health.ok, true);
     assert.equal(hist.relayStats["workbuddy-local"].latest, 5553);
     assert.ok(!JSON.stringify(hist).includes(secretRoute), "route token must never leak");
@@ -139,4 +153,16 @@ test("activate serves history/health RPCs with corrupted JSON fallback and zero 
     else process.env.USERPROFILE = oldUserProfile;
     await fs.rm(tmpHome, { recursive: true, force: true });
   }
+});
+
+test("plugin.json satisfies T3X manifest length and version constraints", async () => {
+  const root = path.resolve(import.meta.dirname, "..");
+  const manifest = JSON.parse(await fs.readFile(path.join(root, "plugin.json"), "utf8"));
+  const ver = (await fs.readFile(path.join(root, "VERSION"), "utf8")).trim();
+  assert.equal(manifest.version, ver);
+  assert.ok(manifest.name.length > 0 && manifest.name.length <= 60, `name length ${manifest.name.length}`);
+  assert.ok(manifest.description.length <= 300, `description length ${manifest.description.length}`);
+  assert.ok(manifest.author.length <= 60, `author length ${manifest.author.length}`);
+  assert.ok(manifest.locales.en.name.length > 0 && manifest.locales.en.name.length <= 60, `en name length ${manifest.locales.en.name.length}`);
+  assert.ok(manifest.locales.en.description.length <= 300, `en description length ${manifest.locales.en.description.length}`);
 });
