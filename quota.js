@@ -585,7 +585,7 @@ function jadeMount(host, refresh, usage, opts={}) {
       --line-deepseek:#4d6bfe;--line-glm:#2563eb;--line-minimax:#e11d48;--line-kimi:#334155;--line-qwen:#6d28d9;--line-codebuddy:#0284c7;--line-qoder:#0f766e;--line-gemini:#4285f4;--line-cline:#475569;--line-amp:#f59e0b;--line-auggie:#7c3aed;--line-goose:#0f766e;--line-devin:#059669;--line-junie:#16a34a;--line-openrouter:#6366f1;--line-siliconflow:#8b5cf6;
       --tone-warn:#cc8424;--tone-hot:#cf4b58;
       --tone-warn-solid:#cc8424;--tone-hot-solid:#cf4b58;--tone-zero:rgba(23,19,10,0.22);
-      --dsh-icon:#4d6bfe;--accent-check:#3b3732;--focus:rgba(77,107,254,0.50);
+      --dsh-icon:#4d6bfe;--chk-bg:rgba(23,19,10,0.03);--chk-edge:rgba(23,19,10,0.24);--chk-on:#3b3732;--chk-mark:#ffffff;--focus:rgba(77,107,254,0.50);
       --seg-bg:rgba(23,19,10,0.055);--seg-on:#ffffff;--seg-edge:rgba(23,19,10,0.08);
     }
     :host([data-flush-top]){border-top:none;margin-top:0;padding-top:4px;}
@@ -616,7 +616,7 @@ function jadeMount(host, refresh, usage, opts={}) {
       --line-deepseek:#758eff;--line-glm:#60a5fa;--line-minimax:#fb7185;--line-kimi:#cbd5e1;--line-qwen:#a78bfa;--line-codebuddy:#38bdf8;--line-qoder:#2dd4bf;--line-gemini:#60a5fa;--line-cline:#cbd5e1;--line-amp:#fbbf24;--line-auggie:#a78bfa;--line-goose:#2dd4bf;--line-devin:#34d399;--line-junie:#4ade80;--line-openrouter:#818cf8;--line-siliconflow:#a78bfa;
       --tone-warn:#dfa03a;--tone-hot:#e3626e;
       --tone-warn-solid:#dfa03a;--tone-hot-solid:#e3626e;--tone-zero:rgba(255,255,255,0.24);
-      --dsh-icon:#758eff;--accent-check:#9a97a8;--focus:rgba(117,142,255,0.55);
+      --dsh-icon:#758eff;--chk-bg:rgba(255,255,255,0.04);--chk-edge:rgba(255,255,255,0.22);--chk-on:#464454;--chk-mark:#e8e6f2;--focus:rgba(117,142,255,0.55);
       --seg-bg:rgba(255,255,255,0.085);--seg-on:rgba(255,255,255,0.16);--seg-edge:rgba(255,255,255,0.08);
     }
     *,*::before,*::after{box-sizing:border-box;font-variant-numeric:tabular-nums;-webkit-app-region:no-drag}
@@ -710,7 +710,18 @@ function jadeMount(host, refresh, usage, opts={}) {
     }
     .pop-chk:hover{background:var(--item-hover)}
     .pop-chk.pop-sub{padding-left:22px;font-size:11px;color:var(--sub)}
-    .pop-chk input{accent-color:var(--accent-check);width:13px;height:13px;margin:0;cursor:pointer;flex:none}
+    .pop-chk input{
+      appearance:none;-webkit-appearance:none;position:relative;
+      width:13px;height:13px;margin:0;border-radius:3.5px;flex:none;cursor:pointer;
+      background:var(--chk-bg);border:1px solid var(--chk-edge);
+      transition:background 110ms ease,border-color 110ms ease;
+    }
+    .pop-chk input:hover{border-color:var(--sub)}
+    .pop-chk input:checked{background:var(--chk-on);border-color:var(--chk-on)}
+    .pop-chk input:checked::after{
+      content:"";position:absolute;left:3.5px;top:1.2px;width:4px;height:7px;
+      border:solid var(--chk-mark);border-width:0 1.6px 1.6px 0;transform:rotate(45deg);
+    }
     .pop-chk-lbl{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
     .pop-chk-tag{font-size:9.5px;color:var(--muted);flex:none;white-space:nowrap}
     .pop-foot{
@@ -1008,16 +1019,23 @@ function jadeMount(host, refresh, usage, opts={}) {
     .urgent-text{min-width:0;overflow-wrap:anywhere}
     .trend-head{display:flex;align-items:center;gap:6px;padding:0 2px 4px}
     .trend-head .seg{flex:none}
-    .trend-caption{flex:1;min-width:0;font-size:10px;color:var(--muted);line-height:1.45;text-align:right}
-    .plot{display:block;width:100%;height:54px;color:var(--fg);margin-top:5px;cursor:crosshair;touch-action:none}
+    .trend-caption{
+      margin-left:auto;height:20px;padding:0 6px;border-radius:5px;
+      font-size:10.5px;font-weight:500;color:var(--muted);line-height:1;
+      display:inline-flex;align-items:center;flex:none;white-space:nowrap;
+      transition:background 120ms cubic-bezier(0.22,1,0.36,1),color 120ms ease;
+    }
+    .trend-caption:hover{background:var(--btn-hover);color:var(--fg)}
+    .trend-caption:disabled:hover{background:transparent;color:var(--muted)}
+    .plot{display:block;width:100%;height:40px;color:var(--fg);margin-top:4px;cursor:crosshair;touch-action:none}
     .scrub-line,.scrub-dot{pointer-events:none}
-    .series{margin:4px 2px 6px;padding:7px 9px 6px;border-radius:8px;background:var(--bar-bg);border:1px solid var(--edge-soft)}
+    .series{margin:3px 2px 5px;padding:6px 8px 5px;border-radius:8px;background:var(--bar-bg);border:1px solid var(--edge-soft)}
     .series-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
     .series strong{font-size:11.5px;font-weight:600;display:inline-flex;align-items:center;gap:5px;min-width:0}
     .series small{color:var(--muted);font-size:10px;white-space:nowrap;flex:none}
-    .series .note{padding:0;margin-top:4px;font-size:10px;color:var(--muted)}
+    .series .note{padding:0;margin-top:3px;font-size:10px;color:var(--muted)}
     .advice{
-      display:flex;align-items:flex-start;gap:8px;margin:2px 2px 7px;padding:8px 9px;
+      display:flex;align-items:flex-start;gap:8px;margin:2px 2px 6px;padding:7px 9px;
       border-radius:8px;background:var(--bar-bg);border:1px solid var(--edge-soft);
     }
     .advice.warn{border-color:color-mix(in srgb,var(--tone-warn-solid) 30%,transparent)}
@@ -1325,10 +1343,10 @@ function jadeMount(host, refresh, usage, opts={}) {
     const totalTok = pts.reduce((s, [, v]) => s + v.tok, 0)
     node(head, "small", "", fmtTok(totalTok) + " tok")
     const maxV = Math.max(...pts.map(([, v]) => totalCost > 0 ? v.cost : v.tok), 1)
-    const svg = svgEl("svg", {class:"plot", viewBox:"0 0 240 54", preserveAspectRatio:"none", role:"img", "aria-label":tr("T3 本地用量活动趋势","T3 local activity trend")})
+    const svg = svgEl("svg", {class:"plot", viewBox:"0 0 240 40", preserveAspectRatio:"none", role:"img", "aria-label":tr("T3 本地用量活动趋势","T3 local activity trend")})
     div.append(svg)
     const color = "var(--line-dsh)"
-    for (const y of [4, 26, 48]) svg.append(svgEl("path", {d:"M0 "+y+"H240", stroke:"var(--edge-soft)", "stroke-width":1}))
+    for (const y of [4, 20, 36]) svg.append(svgEl("path", {d:"M0 "+y+"H240", stroke:"var(--edge-soft)", "stroke-width":1}))
     const defs = svgEl("defs")
     const gid = "jadeAct"+agUid+"_"+(++iconCounter)
     const grad = svgEl("linearGradient", {id:gid, x1:"0", y1:"0", x2:"0", y2:"1"})
@@ -1338,19 +1356,14 @@ function jadeMount(host, refresh, usage, opts={}) {
     const coords = pts.map(([k, v], i) => {
       const x = pts.length === 1 ? 120 : 4 + (232 * i) / (pts.length - 1)
       const val = totalCost > 0 ? v.cost : v.tok
-      const y = 48 - (val / maxV) * 42
+      const y = 36 - (val / maxV) * 32
       return [x, y, k, v]
     })
     if (coords.length > 1) {
       const line = coords.map(([x, y], i) => (i ? "L" : "M") + x.toFixed(1) + " " + y.toFixed(1)).join(" ")
-      const area = line + " L" + coords.at(-1)[0].toFixed(1) + " 48 L" + coords[0][0].toFixed(1) + " 48 Z"
+      const area = line + " L" + coords.at(-1)[0].toFixed(1) + " 36 L" + coords[0][0].toFixed(1) + " 36 Z"
       svg.append(svgEl("path", {d:area, fill:`url(#${gid})`, stroke:"none"}))
-      svg.append(svgEl("path", {d:line, stroke:color, "stroke-width":1.7, fill:"none", "stroke-linejoin":"round", "stroke-linecap":"round"}))
-    }
-    for (const [x, y, k, v] of coords) {
-      const dot = svgEl("circle", {cx:x, cy:y, r:2, fill:color, stroke:"var(--bar-bg)", "stroke-width":"0.8"})
-      const tip = svgEl("title", {}); tip.textContent = String(k).slice(5, 16).replace("T", " ") + " · " + fmtTok(v.tok) + " tok" + (v.cost > 0 ? " · " + fmtUsd(v.cost) : "")
-      dot.append(tip); svg.append(dot)
+      svg.append(svgEl("path", {d:line, stroke:color, "stroke-width":1.65, fill:"none", "stroke-linejoin":"round", "stroke-linecap":"round"}))
     }
     node(div, "div", "note", tr("额度样本不足 2 个，先展示 " + (rangeKey === "24h" ? "24 小时" : "7 天") + " T3 本地活动" + (totalCost > 0 ? "（" + fmtUsd(totalCost) + "）" : ""), "Fewer than 2 quota samples; showing " + rangeKey + " T3 local activity" + (totalCost > 0 ? " (" + fmtUsd(totalCost) + ")" : "")))
     return true
@@ -1621,7 +1634,10 @@ function jadeMount(host, refresh, usage, opts={}) {
     const merged=mergedHistorySamples(start)
     const samples=merged.samples
     const modeTag = remaining ? tr("剩余","Left") : tr("已用","Used")
-    const captionNode=node(head,"span","trend-caption",modeTag)
+    const captionNode=node(head,"button","trend-caption",modeTag)
+    captionNode.type="button"
+    captionNode.title=tr("点击切换剩余 / 已用","Click to toggle left / used")
+    captionNode.onclick=()=>flip()
     const hasChart=vRows.some(r=>{
       let c=0
       const keys=(r.key==="dsh"||r.key==="dsh-go"||r.key==="dsh:opencode")?["dsh","dsh:opencode","dsh-go"]:[r.key]
@@ -1655,12 +1671,14 @@ function jadeMount(host, refresh, usage, opts={}) {
     })
     if(!hasChart && !relayEntries.length && renderActivityFallback(hours===24?"24h":"7d")){
       captionNode.textContent=tr("本地活动","Activity")
+      captionNode.disabled=true
+      captionNode.onclick=null
       return
     }
     function attachPlotScrub(svg, readBadge, defaultText, pts, color) {
       if (!svg || !readBadge || !pts.length) return
-      const sLine = svgEl("line", { class:"scrub-line", x1:0, y1:4, x2:0, y2:48, stroke:color, "stroke-width":1, "stroke-opacity":"0.55", "stroke-dasharray":"2 2", visibility:"hidden" })
-      const sDot = svgEl("circle", { class:"scrub-dot", cx:0, cy:0, r:3, fill:color, stroke:"var(--bar-bg)", "stroke-width":"1.2", visibility:"hidden" })
+      const sLine = svgEl("line", { class:"scrub-line", x1:0, y1:4, x2:0, y2:36, stroke:color, "stroke-width":1, "stroke-opacity":"0.55", "stroke-dasharray":"2 2", visibility:"hidden" })
+      const sDot = svgEl("circle", { class:"scrub-dot", cx:0, cy:0, r:2.8, fill:color, stroke:"var(--pop-bg)", "stroke-width":"1.4", visibility:"hidden" })
       svg.append(sLine, sDot)
       svg.addEventListener("pointermove", (ev) => {
         const rect = svg.getBoundingClientRect()
@@ -1704,10 +1722,10 @@ function jadeMount(host, refresh, usage, opts={}) {
         node(div,"div","note",points.length?tr("等待更多采样","Waiting for samples"):tr("暂无采样","No samples yet"))
         continue
       }
-      const svg=svgEl("svg",{class:"plot",viewBox:"0 0 240 54",preserveAspectRatio:"none",role:"img","aria-label":r.name+" "+modeTag+" "+tr("趋势","trend")})
+      const svg=svgEl("svg",{class:"plot",viewBox:"0 0 240 40",preserveAspectRatio:"none",role:"img","aria-label":r.name+" "+modeTag+" "+tr("趋势","trend")})
       div.append(svg)
       const color=lineColor(r)
-      for(const y of [4,26,48])svg.append(svgEl("path",{d:"M0 "+y+"H240",stroke:"var(--edge-soft)","stroke-width":1}))
+      for(const y of [4,20,36])svg.append(svgEl("path",{d:"M0 "+y+"H240",stroke:"var(--edge-soft)","stroke-width":1}))
       const defs=svgEl("defs")
       const gid="jadeT"+agUid+"_"+(++iconCounter)
       const grad=svgEl("linearGradient",{id:gid,x1:"0",y1:"0",x2:"0",y2:"1"})
@@ -1717,7 +1735,7 @@ function jadeMount(host, refresh, usage, opts={}) {
       let prev,run=[],runs=[],dots=[],resetTicks=[]
       for(const [t,p] of points){
         const pv = remaining ? Math.max(0, 100 - p) : p
-        const x=2+236*(t-start)/(hours*3600000),y=48-pv*.44
+        const x=2+236*(t-start)/(hours*3600000),y=36-pv*.32
         const timeGap = prev && t - prev.t >= 21600000
         const resetDrop = prev && p < prev.p - 15
         if(prev && !timeGap && !resetDrop && run.length)run.push([x,y])
@@ -1731,20 +1749,17 @@ function jadeMount(host, refresh, usage, opts={}) {
       }
       if(run.length>1)runs.push(run)
       for(const rx of resetTicks){
-        svg.append(svgEl("line",{x1:rx.toFixed(1),y1:4,x2:rx.toFixed(1),y2:48,stroke:"var(--edge-soft)","stroke-width":1,"stroke-dasharray":"2 2"}))
+        svg.append(svgEl("line",{x1:rx.toFixed(1),y1:4,x2:rx.toFixed(1),y2:36,stroke:"var(--edge-soft)","stroke-width":1,"stroke-dasharray":"2 2"}))
       }
       for(const seg of runs){
         const line=seg.map((q,i)=>(i?"L":"M")+q[0].toFixed(1)+" "+q[1].toFixed(1)).join(" ")
-        const area=line+" L"+seg.at(-1)[0].toFixed(1)+" 48 L"+seg[0][0].toFixed(1)+" 48 Z"
+        const area=line+" L"+seg.at(-1)[0].toFixed(1)+" 36 L"+seg[0][0].toFixed(1)+" 36 Z"
         svg.append(svgEl("path",{d:area,fill:`url(#${gid})`,stroke:"none"}))
-        svg.append(svgEl("path",{d:line,stroke:color,"stroke-width":1.7,fill:"none","stroke-linejoin":"round","stroke-linecap":"round"}))
+        svg.append(svgEl("path",{d:line,stroke:color,"stroke-width":1.65,fill:"none","stroke-linejoin":"round","stroke-linecap":"round"}))
       }
       const scrubPts = []
       for(const [x,y,t,pv] of dots){
-        const dot=svgEl("circle",{cx:x,cy:y,r:1.7,fill:color,stroke:"var(--bar-bg)","stroke-width":"0.8"})
         const shortTag = remaining ? tr("剩 ","Left ") : tr("用 ","Used ")
-        const tip=svgEl("title",{}); tip.textContent=bjDate(t)+" · "+modeTag+" "+pct(pv)
-        dot.append(tip);svg.append(dot)
         scrubPts.push({x,y,label:bjDate(t)+" · "+shortTag+pct(pv)})
       }
       const dispVals = points.map(x => remaining ? Math.max(0, 100 - x[1]) : x[1])
@@ -1772,10 +1787,10 @@ function jadeMount(host, refresh, usage, opts={}) {
       const pad=Math.max(1,(maxV-minV)*0.15)
       const lo=Math.max(0,minV-pad), hi=maxV+pad
       const span=Math.max(1,hi-lo)
-      const svg=svgEl("svg",{class:"plot",viewBox:"0 0 240 54",preserveAspectRatio:"none",role:"img","aria-label":pretty+" 余额走势"})
+      const svg=svgEl("svg",{class:"plot",viewBox:"0 0 240 40",preserveAspectRatio:"none",role:"img","aria-label":pretty+" 余额走势"})
       div.append(svg)
-      const color=chBrand==="relay"?jadeRelayAccent(pretty):lineColor({key:chBrand,driver:chBrand,name:pretty})
-      for(const y of [4,26,48])svg.append(svgEl("path",{d:"M0 "+y+"H240",stroke:"var(--edge-soft)","stroke-width":1}))
+      const color="var(--line-dsh)"
+      for(const y of [4,20,36])svg.append(svgEl("path",{d:"M0 "+y+"H240",stroke:"var(--edge-soft)","stroke-width":1}))
       const defs=svgEl("defs")
       const gid="jadeR"+agUid+"_"+(++iconCounter)
       const grad=svgEl("linearGradient",{id:gid,x1:"0",y1:"0",x2:"0",y2:"1"})
@@ -1784,18 +1799,15 @@ function jadeMount(host, refresh, usage, opts={}) {
       defs.append(grad);svg.append(defs)
       const coords=pts.map(([t,v],i)=>{
         const x=pts.length===1?120:2+(236*(t-start))/(hours*3600000)
-        const y=48-((v-lo)/span)*42
+        const y=36-((v-lo)/span)*30
         return [x,y,t,v]
       })
       const line=coords.map(([x,y],i)=>(i?"L":"M")+x.toFixed(1)+" "+y.toFixed(1)).join(" ")
-      const area=line+" L"+coords.at(-1)[0].toFixed(1)+" 48 L"+coords[0][0].toFixed(1)+" 48 Z"
+      const area=line+" L"+coords.at(-1)[0].toFixed(1)+" 36 L"+coords[0][0].toFixed(1)+" 36 Z"
       svg.append(svgEl("path",{d:area,fill:`url(#${gid})`,stroke:"none"}))
-      svg.append(svgEl("path",{d:line,stroke:color,"stroke-width":1.7,fill:"none","stroke-linejoin":"round","stroke-linecap":"round"}))
+      svg.append(svgEl("path",{d:line,stroke:color,"stroke-width":1.65,fill:"none","stroke-linejoin":"round","stroke-linecap":"round"}))
       const relayScrubPts = []
       for(const [x,y,t,v] of coords){
-        const dot=svgEl("circle",{cx:x,cy:y,r:1.7,fill:color,stroke:"var(--bar-bg)","stroke-width":"0.8"})
-        const tip=svgEl("title",{});tip.textContent=bjDate(t)+tr(" · 余额 "," · Bal ")+fmtSimpleNum(v)
-        dot.append(tip);svg.append(dot)
         relayScrubPts.push({x,y,label:bjDate(t)+" · "+fmtSimpleNum(v)})
       }
       const latestRelayText = fmtCommaNum(pts.at(-1)[1])

@@ -466,21 +466,26 @@ def run_tests(save_shots: bool) -> int:
                   const trendCaptionRem = openSR.querySelector('.trend-caption')?.textContent || "";
                   const trendNoteRem = openSR.querySelector('.series .note')?.textContent || "";
                   const defaultBadge = openSR.querySelector('.series .series-head small')?.textContent || "";
-                  // hover scrub updates badge & leaving restores current value
+                  // hover scrub updates badge & leaving restores current value + T1/T2/T3 checks
                   const firstPlot = openSR.querySelector('.series .plot');
                   const firstBadge = openSR.querySelector('.series .series-head small');
+                  const plotHeight = parseFloat(getComputedStyle(firstPlot).height);
+                  const permDotsCount = openSR.querySelectorAll('.series .plot circle:not(.scrub-dot)').length;
+                  const trendCapBtn = openSR.querySelector('.trend-caption');
+                  const trendCapTag = trendCapBtn?.tagName || '';
                   const plotRect = firstPlot.getBoundingClientRect();
                   firstPlot.dispatchEvent(new PointerEvent('pointermove', { clientX: plotRect.left + plotRect.width * 0.5, clientY: plotRect.top + 10, bubbles: true }));
                   const scrubActive = firstBadge?.textContent || '';
                   const scrubLineVis = firstPlot.querySelector('.scrub-line')?.getAttribute('visibility') || '';
                   firstPlot.dispatchEvent(new PointerEvent('pointerleave', { bubbles: true }));
                   const scrubRestored = firstBadge?.textContent || '';
-                  // flip to Used from popover
-                  menuBtn.click(); await wait(50);
-                  Array.from(morePop.querySelectorAll('.pop-item'))[1].click(); await wait(50);
+                  // T2: click inline trend-caption button directly to toggle Left -> Used -> Left
+                  trendCapBtn.click(); await wait(50);
                   const trendCaptionUsed = openSR.querySelector('.trend-caption')?.textContent || "";
                   const trendNoteUsed = openSR.querySelector('.series .note')?.textContent || "";
-                  Array.from(morePop.querySelectorAll('.pop-item'))[1].click(); await wait(40);
+                  openSR.querySelector('.trend-caption').click(); await wait(40);
+                  const wbPlot = Array.from(openSR.querySelectorAll('.series')).find((s) => s.textContent.includes('WorkBuddy'));
+                  const wbStroke = wbPlot ? wbPlot.querySelector('.plot path[fill="none"]')?.getAttribute('stroke') : '';
                   // close popover, click back toggle to return to details
                   if (morePop.matches(':popover-open')) morePop.hidePopover();
                   openSR.querySelector('.bar-toggle').click(); await wait(50);
@@ -660,11 +665,15 @@ def run_tests(save_shots: bool) -> int:
                   enView.dispose();
                   enBox.remove();
 
-                  // Dark-mode color-scheme check
+                  // Dark-mode color-scheme & custom rounded checkbox check
                   document.documentElement.classList.add('dark');
                   const dkBox = document.createElement('div');
                   document.body.appendChild(dkBox);
                   const dkView = jadeMount(dkBox, async () => {}, () => {}, { persist: false, open: true });
+                  dkView.update([{ instanceId: "codex", driver: "codex", enabled: true, displayName: "Codex", usageLimits: { checkedAt: new Date().toISOString(), windows: [{ id: "primary", kind: "weekly", label: "Weekly", usedPercent: 12, resetsAt: new Date(Date.now() + 90 * 3600000).toISOString() }] } }], [], null, {});
+                  dkBox.shadowRoot.querySelector('.menu-btn').click(); await wait(30);
+                  const dkChk = dkBox.shadowRoot.querySelector('.pop-chk input');
+                  const dkChkMeta = { appearance: getComputedStyle(dkChk).appearance, bg: getComputedStyle(dkChk).backgroundColor };
                   const darkColorScheme = getComputedStyle(dkBox).colorScheme;
                   dkView.dispose();
                   dkBox.remove();
@@ -677,13 +686,13 @@ def run_tests(save_shots: bool) -> int:
                     auxLinesAfterFold, auxToggleWhenUnchecked, popResetWhenUnchecked, auxToggleAfterReset, auxLinesAfterReset,
                     hasSubTree, railMeta, carrierColors, balInfo, noPaceTips, nearResetAltCount, popChkLabels, noNoiseWords, trackHeight, primaryBarMeta, settingsRowKeys, bloatCounts,
                     popOpen1, popFootZh, refreshBtnEnd, popStayedOpen, flipUpdated, backArrowVisible, analysisNoDisclaimer,
-                    trendCaptionRem, trendNoteRem, defaultBadge, scrubActive, scrubLineVis, scrubRestored,
+                    trendCaptionRem, trendNoteRem, defaultBadge, plotHeight, permDotsCount, trendCapTag, wbStroke, scrubActive, scrubLineVis, scrubRestored,
                     trendCaptionUsed, trendNoteUsed, returnedToDetails,
                     dshAfterHideWb, barAfterHideCodex, grpAfterHideCodex, trendTitlesFiltered, trendSegPad, trendHasCommaBalance, restoredGroups, auxStillCollapsedAfterRestoreAll,
                     truncChecks,
                     collapsedChCount, moreBtnText, expandedChCount, manyNames, hasBanned,
                     auxLowTiles, auxLowUrgentCount, auxLowPulse, auxLowHasInlineBtn, auxLowPureChevron, auxLowCollapsedByDefault, auxLowHasRawCorner,
-                    auxExpTrackH, auxLowLoudVals, maxLineHeight, auxHiddenWhenOff, primaryUrgentText, darkColorScheme,
+                    auxExpTrackH, auxLowLoudVals, maxLineHeight, auxHiddenWhenOff, primaryUrgentText, darkColorScheme, dkChkMeta,
                     enTextCard, enTextMenu, enTextAnalysis, enAltStamps, enBalAlt, enPopFoot,
                   };
                 }""",
@@ -740,6 +749,8 @@ def run_tests(save_shots: bool) -> int:
             assert res["trendSegPad"] == "2px", res["trendSegPad"]
             assert res["trendHasCommaBalance"] is True, "Relay balance trend summary should use thousands commas"
             assert res["defaultBadge"] == "88%" and res["scrubLineVis"] == "visible" and res["scrubActive"] != "" and res["scrubRestored"] == res["defaultBadge"], (res["defaultBadge"], res["scrubActive"], res["scrubRestored"])
+            assert abs(res["plotHeight"] - 40.0) <= 0.5 and res["permDotsCount"] == 0 and res["trendCapTag"] == "BUTTON" and res["wbStroke"] == "var(--line-dsh)", (res["plotHeight"], res["permDotsCount"], res["trendCapTag"], res["wbStroke"])
+            assert res["dkChkMeta"] == {"appearance": "none", "bg": "rgb(70, 68, 84)"}, res["dkChkMeta"]
             # Two-level filtering assertions
             assert "WorkBuddy" not in res["dshAfterHideWb"] and "OpenCode Go" in res["dshAfterHideWb"]
             assert "Codex" not in res["barAfterHideCodex"] and "Codex" not in res["grpAfterHideCodex"]
@@ -1058,7 +1069,7 @@ def run_tests(save_shots: bool) -> int:
                     sctx.close()
         finally:
             browser.close()
-    print("ALL_087_UI_E2E_OK" + ("_WITH_SCREENSHOTS" if save_shots else ""))
+    print("ALL_100_UI_E2E_OK" + ("_WITH_SCREENSHOTS" if save_shots else ""))
     return 0
 
 

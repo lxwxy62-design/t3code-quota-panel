@@ -1,4 +1,4 @@
-// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v0.8.7.
+// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v1.0.0.
 // Agent-as-Carrier architecture, single-row header with native popover menu, 2-level carrier/relay visibility filter,
 // bilingual i18n, quiet auxiliary pool folding & permanent bottom lock inside the right thread details card.
 return (function () {
