@@ -963,7 +963,6 @@ function jadeMount(host, refresh, usage, opts={}) {
       color:var(--sub);font-weight:500;opacity:0;pointer-events:none;
       transition:opacity 130ms cubic-bezier(0.22,1,0.36,1);
     }
-    .stamp[data-alt][data-pace="ahead"]::after{color:var(--warn-fg)}
     .line:is(:hover,:focus-within) .stamp[data-alt] .stamp-main{opacity:0}
     .line:is(:hover,:focus-within) .stamp[data-alt]::after{opacity:0.96}
 
@@ -1143,7 +1142,7 @@ function jadeMount(host, refresh, usage, opts={}) {
   health.hidden=true
   let okTimer
   const chFilterKey = (r, ch) => r.key + "::" + ch.id
-  const isChHidden = (r, ch) => hiddenChannels.includes(chFilterKey(r, ch)) || (ch.auxiliary === true && !showAux)
+  const isChHidden = (r, ch) => ch.primary ? false : (hiddenChannels.includes(chFilterKey(r, ch)) || (ch.auxiliary === true && !showAux))
   const emitPrefs = (patch) => {
     if (typeof opts.onPrefsChange === "function") {
       try { opts.onPrefsChange({ hidden: [...hidden], hiddenChannels: [...hiddenChannels], ...(patch || {}) }) } catch {}
@@ -1184,6 +1183,15 @@ function jadeMount(host, refresh, usage, opts={}) {
     if(d>0)return tr("距重置 "+d+"天"+(hr?" "+hr+"小时":""), "Resets in "+d+"d"+(hr?" "+hr+"h":""))
     if(hr>0)return tr("距重置 "+hr+"小时"+(m?" "+m+"分":""), "Resets in "+hr+"h"+(m?" "+m+"m":""))
     return tr("距重置 "+m+"分", "Resets in "+m+"m")
+  }
+  function compactCountdown(reset){
+    if(!Number.isFinite(reset))return ""
+    const min=Math.ceil((reset-Date.now())/60000)
+    if(min<=30)return ""
+    const d=Math.floor(min/1440), hr=Math.floor(min%1440/60), m=min%60
+    if(d>0)return hr>0?tr("剩 "+d+"天"+hr+"h",d+"d "+hr+"h"):tr("剩 "+d+"天",d+"d left")
+    if(hr>0)return m>0?tr("剩 "+hr+"h"+m+"m",hr+"h "+m+"m"):tr("剩 "+hr+"小时",hr+"h left")
+    return tr("剩 "+m+"分",m+"m left")
   }
   function readSamples(){
     try{
@@ -1995,7 +2003,7 @@ function jadeMount(host, refresh, usage, opts={}) {
     morePop.append(sep)
     const pHead = node(morePop, "div", "pop-head")
     node(pHead, "span", "", tr("显示项目", "Visible items"))
-    const anyHidden = hidden.length > 0 || hiddenChannels.length > 0 || !showAux
+    const anyHidden = hidden.length > 0 || hiddenChannels.some(k => !k.endsWith("::gemini")) || !showAux
     if (anyHidden) {
       const rst = node(pHead, "button", "pop-reset", tr("全选", "All"))
       rst.type = "button"
@@ -2028,6 +2036,7 @@ function jadeMount(host, refresh, usage, opts={}) {
       }
       if (Array.isArray(r.channels) && r.channels.length) {
         for (const ch of r.channels) {
+          if (ch.primary) continue
           const ck = chFilterKey(r, ch)
           const subLbl = node(morePop, "label", "pop-chk pop-sub")
           const subInp = node(subLbl, "input", "")
@@ -2244,7 +2253,6 @@ function jadeMount(host, refresh, usage, opts={}) {
         continue
       }
 
-      const showPace = extraData?.showPace !== false
       function buildAvgText(relayStatHint) {
         if (relayStatHint && relayStatHint.avgDailyBurn > 0) {
           const daysLeft = relayStatHint.latest > 0 ? relayStatHint.latest / relayStatHint.avgDailyBurn : 0
@@ -2267,20 +2275,9 @@ function jadeMount(host, refresh, usage, opts={}) {
         sn.title = chName
         const avgInfo = buildAvgText(relayStatHint)
         const burnDisplay = burn ? tr(burn, burn.replace("今日-", "Today -")) : ""
-        let balHoverAlt = ""
-        if (showPace && !emptyPool) {
-          const bm = /^今日-(.+)$/.exec(burn || "")
-          const todayNum = bm ? bm[1].trim() : (relayStatHint && relayStatHint.todayBurn > 0 ? fmtSimpleNum(relayStatHint.todayBurn) : "")
-          const hasAvg = Boolean(relayStatHint && relayStatHint.avgDailyBurn > 0)
-          const dl = avgInfo.daysLeft
-          const daysCompact = hasAvg
-            ? (dl >= 1 ? tr("约" + (dl >= 10 ? Math.round(dl) : dl.toFixed(1)) + "天", "~" + (dl >= 10 ? Math.round(dl) : dl.toFixed(1)) + "d") : tr("不足1天", "<1d"))
-            : ""
-          if (todayNum && daysCompact) balHoverAlt = tr("今日-" + todayNum + " · " + daysCompact, "Today -" + todayNum + " · " + daysCompact)
-          else if (hasAvg) balHoverAlt = tr("日均-" + fmtSimpleNum(relayStatHint.avgDailyBurn) + " · " + daysCompact, "Avg -" + fmtSimpleNum(relayStatHint.avgDailyBurn) + " · " + daysCompact)
-          else if (todayNum) balHoverAlt = tr("今日-" + todayNum, "Today -" + todayNum)
-          else balHoverAlt = tr("今日无消耗", "No burn today")
-        }
+        const bm = /^今日-(.+)$/.exec(burn || "")
+        const todayNum = bm ? bm[1].trim() : (relayStatHint && relayStatHint.todayBurn > 0 ? fmtSimpleNum(relayStatHint.todayBurn) : "")
+        const balHoverAlt = (!emptyPool && todayNum) ? tr("今日 -" + todayNum, "Today -" + todayNum) : ""
         const balRight = node(row, "span", "bal-right")
         const unitLabel = emptyPool ? tr("已用尽", "Empty") : disp.unit
         if (balHoverAlt) {
@@ -2294,7 +2291,7 @@ function jadeMount(host, refresh, usage, opts={}) {
           if (unitLabel) node(balRight, "span", "bal-unit" + (emptyPool ? " hot" : ""), unitLabel)
         }
         row.title = [r.name + (chName !== r.name ? " · " + chName : ""), tr("可用余额 ", "Balance ") + disp.num + (unitLabel ? " " + unitLabel : ""), burnDisplay, avgInfo.text].filter(Boolean).join(" · ")
-        if (showPace && (emptyPool || avgInfo.daysLeft < 7) && (burnDisplay || avgInfo.text)) {
+        if ((emptyPool || avgInfo.daysLeft < 7) && (burnDisplay || avgInfo.text)) {
           node(container, "div", "bal-meta", [burnDisplay, avgInfo.text].filter(Boolean).join(" · "))
         }
         return true
@@ -2316,7 +2313,6 @@ function jadeMount(host, refresh, usage, opts={}) {
         const fill = node(track, "div", "fill" + (shown > 0 ? " nonzero" : ""))
         fill.style.setProperty("--level", String(shown))
         fill.style.setProperty("--tone", isAux ? "var(--bar-claude)" : toneVar(w.value, barBrandKey, barDriver, barName))
-        const paceInfo = showPace ? computePace(w, r.key) : { elapsedPct: null, status: null, etaText: "", canLast: false }
         const id = JSON.stringify([r.key,barName,w.fullLabel,w.label])
         const prev = levels.get(id)
         levels.set(id,shown)
@@ -2329,54 +2325,26 @@ function jadeMount(host, refresh, usage, opts={}) {
 
         const isUnusedPool = !Number.isFinite(w.reset) && w.value === 0 && jadeIsDistinctPoolWindow(w)
         const stampText = cap && !Number.isFinite(w.reset) ? cap : (isUnusedPool ? tr("未消耗", "Unused") : compactReset(w.reset))
-        let hoverPace = "", hoverPaceTone = ""
-        if (showPace && !isAux && !isUnusedPool) {
-          const pMins = jadePeriodMins(w) || 0
-          const isLongCycle = pMins >= 10080 || w.kind === "weekly" || w.kind === "monthly"
-          const fastEnough = Boolean(paceInfo.etaText) || (paceInfo.status === "ahead" && w.value >= (isLongCycle ? 35 : 25))
-          if (paceInfo.etaText) {
-            hoverPace = paceInfo.etaText
-            hoverPaceTone = "ahead"
-          } else if (fastEnough) {
-            hoverPace = tr("速率偏快", "Fast pace")
-            hoverPaceTone = "ahead"
-          } else if (paceInfo.canLast) {
-            hoverPace = tr("可撑重置", "Safe pace")
-          } else if (w.value === 0 && Number.isFinite(w.reset)) {
-            hoverPace = tr("暂未消耗", "Idle")
-          } else if (paceInfo.status === "on") {
-            hoverPace = tr("速率均衡", "On pace")
-          } else if (paceInfo.status === "under" || paceInfo.status === "ahead") {
-            hoverPace = tr("速率宽裕", "Relaxed")
-          }
-        }
+        const hoverCd = (!isAux && !isUnusedPool && !(cap && !Number.isFinite(w.reset))) ? compactCountdown(w.reset) : ""
         const stamp = node(line, "span", "stamp" + (isNearReset(w.reset) ? " near-reset" : ""))
-        if (hoverPace) {
-          stamp.dataset.alt = hoverPace
-          if (hoverPaceTone) stamp.dataset.pace = hoverPaceTone
+        if (hoverCd) {
+          stamp.dataset.alt = hoverCd
           node(stamp, "span", "stamp-main", stampText)
         } else {
           stamp.textContent = stampText
         }
-        const paceTipParts = []
-        if (showPace && paceInfo.status) {
-          paceTipParts.push(paceInfo.status === "ahead" ? tr("速率偏快","Fast pace") : paceInfo.status === "under" ? tr("速率宽裕","Relaxed pace") : tr("速率均衡","On pace"))
-        }
-        if (showPace && paceInfo.etaText) paceTipParts.push(paceInfo.etaText)
-        else if (showPace && paceInfo.canLast) paceTipParts.push(tr("按当前速率可撑到重置","On track to last until reset"))
-        const paceTip = paceTipParts.length ? " · " + paceTipParts.join(" · ") : ""
         if (Number.isFinite(w.reset)) {
           const full = new Date(w.reset).toLocaleString("zh-CN", {timeZone:"Asia/Shanghai"}) + tr(" 北京时间重置", " UTC+8 reset")
-          stamp.title = full+" · "+countdown(w.reset)+paceTip
+          stamp.title = full+" · "+countdown(w.reset)
           line.title = w.fullLabel + tr(" · 已用 ", " · Used ") + pct(w.value) + " · " + stamp.title
         } else if (isUnusedPool) {
           stamp.title = w.fullLabel + tr(" · 已用 0% · 尚未触发周期计时（100% 可用）", " · 0% used · cycle timer inactive (100% left)")
           line.title = stamp.title
         } else if (cap) {
-          stamp.title = tr("剩余 / 总额：", "Left / Total: ") + cap + paceTip
-          line.title = tr("已用 ", "Used ") + pct(w.value) + tr(" · 剩余/总额 ", " · Left/Total ") + cap + paceTip
+          stamp.title = tr("剩余 / 总额：", "Left / Total: ") + cap
+          line.title = tr("已用 ", "Used ") + pct(w.value) + tr(" · 剩余/总额 ", " · Left/Total ") + cap
         } else {
-          line.title = w.fullLabel + tr(" · 已用 ", " · Used ") + pct(w.value) + paceTip
+          line.title = w.fullLabel + tr(" · 已用 ", " · Used ") + pct(w.value)
         }
       }
 

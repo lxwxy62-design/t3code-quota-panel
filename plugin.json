@@ -2,14 +2,14 @@
   "id": "t3-quota-panel",
   "apiVersion": 11,
   "name": "T3 额度面板",
-  "version": "0.8.6",
-  "description": "极简减法版 Agent 载体额度面板：顶栏两键收纳（⋯ + ⌃）、附带池纯箭头默认收起（展开仅留发丝线）、按载体统一哑光 3.5px 精密条（DSH 全系钴蓝 / Antigravity 翠绿）、悬停时间与积分就地切速率/日耗、菜单底更新戳与全双语。",
+  "version": "0.8.7",
+  "description": "极简减法版 Agent 载体额度面板：顶栏两键收纳（⋯ + ⌃）、附带池纯箭头收起、按载体统一哑光 3.5px 精密条（DSH 全蓝 / Antigravity 翠绿）、悬停切精确倒计时（零速率杂字，积分仅当日有消耗时显今日扣减）、菜单精简与全双语。",
   "author": "lxwxy62-design",
   "repository": "https://github.com/lxwxy62-design/t3code-quota-panel",
   "locales": {
     "en": {
       "name": "T3 Quota Panel",
-      "description": "Ultra-clean Agent-as-carrier quota card: two-button header (⋯ + ⌃), borderless hairline extra pool, carrier-unified matte 3.5px bars (DSH blue, Antigravity teal), hover pace & credit burn, popover timestamp & bilingual i18n."
+      "description": "Ultra-clean Agent-as-carrier quota card: two-button header (⋯ + ⌃), borderless hairline extra pool, carrier-unified matte 3.5px bars, hover reset countdown (zero pace clutter; credits stay static unless spent today) & bilingual i18n."
     }
   },
   "permissions": ["ui", "agent", "server"],

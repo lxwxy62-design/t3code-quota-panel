@@ -325,6 +325,7 @@ def run_tests(save_shots: bool) -> int:
                   // Check default menu has NO 全选 button (default-enabled collapsed arrow is NOT hidden)
                   menuBtn.click(); await wait(50);
                   const defaultPopResetCount = morePop.querySelectorAll('.pop-reset').length;
+                  const popChkLabels = Array.from(morePop.querySelectorAll('.pop-chk input')).map((i) => i.getAttribute('aria-label'));
                   const auxChkDefaultChecked = Array.from(morePop.querySelectorAll('.pop-chk input')).find((i) => i.getAttribute('aria-label') === 'Antigravity Claude / GPT')?.checked ?? null;
                   if (morePop.matches(':popover-open')) morePop.hidePopover();
                   await wait(30);
@@ -397,6 +398,14 @@ def run_tests(save_shots: bool) -> int:
                     balMetaCount: dshGrp.querySelectorAll('.bal-meta').length,
                     alt: balRight?.dataset?.alt || '',
                   };
+                  const noPaceTips = Array.from(openSR.querySelectorAll('.line, .stamp')).every((el) => !(el.title || '').includes('速率'));
+                  const nearResetBox = document.createElement('div');
+                  document.body.appendChild(nearResetBox);
+                  const nearView = jadeMount(nearResetBox, async () => {}, () => {}, { persist: false, open: true });
+                  nearView.update([{ instanceId: "codex", driver: "codex", enabled: true, displayName: "Codex", usageLimits: { checkedAt: new Date().toISOString(), windows: [{ id: "5h", kind: "session", label: "5 小时", usedPercent: 20, resetsAt: new Date(Date.now() + 20 * 60000).toISOString() }] } }], [], null, {});
+                  const nearResetAltCount = nearResetBox.shadowRoot.querySelectorAll('.stamp[data-alt]').length;
+                  nearView.dispose();
+                  nearResetBox.remove();
                   const cardTextClean = openSR.querySelector('.groups').textContent;
                   const noNoiseWords = !cardTextClean.includes("官方") && !cardTextClean.includes("订阅") && !cardTextClean.includes("中转");
                   const trackHeight = parseFloat(getComputedStyle(openSR.querySelector('.track')).height);
@@ -666,7 +675,7 @@ def run_tests(save_shots: bool) -> int:
                     tiles, agySubHeads, agyPaceNotes, auxInlineCount, auxCollapsedInfo, noticeBoxDefault,
                     defaultPopResetCount, auxChkDefaultChecked, auxExpInfo, alignSpreads,
                     auxLinesAfterFold, auxToggleWhenUnchecked, popResetWhenUnchecked, auxToggleAfterReset, auxLinesAfterReset,
-                    hasSubTree, railMeta, carrierColors, balInfo, noNoiseWords, trackHeight, primaryBarMeta, noPaceAltCount, settingsRowKeys, bloatCounts,
+                    hasSubTree, railMeta, carrierColors, balInfo, noPaceTips, nearResetAltCount, popChkLabels, noNoiseWords, trackHeight, primaryBarMeta, settingsRowKeys, bloatCounts,
                     popOpen1, popFootZh, refreshBtnEnd, popStayedOpen, flipUpdated, backArrowVisible, analysisNoDisclaimer,
                     trendCaptionRem, trendNoteRem, defaultBadge, scrubActive, scrubLineVis, scrubRestored,
                     trendCaptionUsed, trendNoteUsed, returnedToDetails,
@@ -691,6 +700,9 @@ def run_tests(save_shots: bool) -> int:
             assert res["auxInlineCount"] == 0, "No .aux-inline-btn allowed"
             assert res["auxCollapsedInfo"] == {"exists": True, "text": "", "expanded": "false", "lines": 0}, res["auxCollapsedInfo"]
             assert res["defaultPopResetCount"] == 0 and res["auxChkDefaultChecked"] is True, (res["defaultPopResetCount"], res["auxChkDefaultChecked"])
+            assert "Antigravity Gemini" not in res["popChkLabels"], res["popChkLabels"]
+            for need_lbl in ("Antigravity Claude / GPT", "DSH OpenCode Go", "DSH WorkBuddy"):
+                assert need_lbl in res["popChkLabels"], res["popChkLabels"]
             assert res["noticeBoxDefault"] == 0, res["noticeBoxDefault"]
             exp_b = res["auxExpInfo"]["borderless"]
             assert res["auxExpInfo"]["expanded"] == "true" and res["auxExpInfo"]["lines"] == 2 and res["auxExpInfo"]["hasIcon"] is True and res["auxExpInfo"]["headText"] == "Claude / GPT" and res["auxExpInfo"]["loudVals"] == 0 and res["auxExpInfo"]["clipped"] == 0, res["auxExpInfo"]
@@ -705,16 +717,16 @@ def run_tests(save_shots: bool) -> int:
             assert res["railMeta"] == {"width": "1px", "top": "9px", "bottom": "10px"}, res["railMeta"]
             cc = res["carrierColors"]
             assert cc["codex"] == "rgb(74, 71, 66)" and cc["agy"] == "rgb(59, 140, 116)" and cc["dshBar"] == "rgb(78, 109, 216)" and cc["dshBar"] == cc["dshMini"], cc
-            assert res["balInfo"] == {"val": "5,553", "unit": "积分", "hasSubTag": 0, "tracksInBalRow": 0, "balMetaCount": 0, "alt": "今日-62 · 约38天"}, res["balInfo"]
+            assert res["balInfo"] == {"val": "5,553", "unit": "积分", "hasSubTag": 0, "tracksInBalRow": 0, "balMetaCount": 0, "alt": "今日 -62"}, res["balInfo"]
+            assert res["noPaceTips"] is True and res["nearResetAltCount"] == 0, (res["noPaceTips"], res["nearResetAltCount"])
             assert res["noNoiseWords"] is True, "Redundant 官方/订阅/中转 text leaked on card"
             assert abs(res["trackHeight"] - 3.5) <= 0.2, res["trackHeight"]
             pbm = res["primaryBarMeta"]
             assert pbm["trackShadows"] is True and pbm["fillNoGrad"] is True and pbm["fillNoShadow"] is True, pbm
             assert pbm["fillFullOpacity"] is True and pbm["fullIdleCount"] == 0 and pbm["distinctColors"] >= 3, pbm
-            assert len(pbm["altStamps"]) >= 6 and all(a["text"] == a["mainText"] and a["alt"] and "NaN" not in a["alt"] and "undefined" not in a["alt"] for a in pbm["altStamps"]), pbm["altStamps"]
-            assert res["noPaceAltCount"] == 0, res["noPaceAltCount"]
-            assert "health" in res["settingsRowKeys"] and "showAuxEnabled" in res["settingsRowKeys"] and "showAuxPool" not in res["settingsRowKeys"] and "showAux" not in res["settingsRowKeys"], res["settingsRowKeys"]
-            assert not any("3p" in k for k in res["settingsRowKeys"] if k.startswith("showCh:")), res["settingsRowKeys"]
+            assert len(pbm["altStamps"]) >= 6 and all(a["text"] == a["mainText"] and "剩 " in a["alt"] and "速率" not in a["alt"] and "暂未消耗" not in a["alt"] and "NaN" not in a["alt"] and "undefined" not in a["alt"] for a in pbm["altStamps"]), pbm["altStamps"]
+            assert "health" in res["settingsRowKeys"] and "showAuxEnabled" in res["settingsRowKeys"] and "pace" not in res["settingsRowKeys"] and "showAuxPool" not in res["settingsRowKeys"] and "showAux" not in res["settingsRowKeys"], res["settingsRowKeys"]
+            assert not any("3p" in k or "antigravity::gemini" in k for k in res["settingsRowKeys"] if k.startswith("showCh:")), res["settingsRowKeys"]
             assert any(k.startswith("showCh:") for k in res["settingsRowKeys"]), res["settingsRowKeys"]
             bc = res["bloatCounts"]
             assert bc["barItemsDisplay"] == "none", bc
@@ -752,8 +764,8 @@ def run_tests(save_shots: bool) -> int:
             assert not cjk_re.search(res["enTextCard"]), f"CJK leaked in EN card: {res['enTextCard']}"
             assert not cjk_re.search(res["enTextMenu"]), f"CJK leaked in EN menu: {res['enTextMenu']}"
             assert not cjk_re.search(res["enTextAnalysis"]), f"CJK leaked in EN analysis: {res['enTextAnalysis']}"
-            assert len(res["enAltStamps"]) >= 2 and all(a and not cjk_re.search(a) for a in res["enAltStamps"]), res["enAltStamps"]
-            assert res["enBalAlt"] == "Today -62 · ~38d" and not cjk_re.search(res["enBalAlt"]), res["enBalAlt"]
+            assert len(res["enAltStamps"]) >= 2 and all(a and not cjk_re.search(a) and ("left" in a or "h " in a or "d " in a) for a in res["enAltStamps"]), res["enAltStamps"]
+            assert res["enBalAlt"] == "Today -62" and not cjk_re.search(res["enBalAlt"]), res["enBalAlt"]
             assert res["enPopFoot"].startswith("Updated ") and not cjk_re.search(res["enPopFoot"]), res["enPopFoot"]
             assert "Claude / GPT" in res["enTextCard"] and "pts" in res["enTextCard"] and "Visible items" in res["enTextMenu"] and "Extra" in res["enTextMenu"]
             # Real Playwright hover check for S2 in-place crossfade (fresh mount so card is in live __LIVE_GROUPS state)
@@ -801,8 +813,8 @@ def run_tests(save_shots: bool) -> int:
             )
             assert hover_m["afterH"] <= 22.0 and abs(hover_m["afterH"] - hover_pt["beforeH"]) <= 0.5, (hover_pt, hover_m)
             assert hover_m["mainOpacity"] <= 0.05 and hover_m["altOpacity"] >= 0.9 and not hover_m["stampOverflow"], hover_m
-            assert "速率" in hover_m["altContent"] or "耗尽" in hover_m["altContent"] or "可撑" in hover_m["altContent"], hover_m
-            print("HOVER_S2_OK:", json.dumps(hover_m, ensure_ascii=False))
+            assert "剩 " in hover_m["altContent"] and "速率" not in hover_m["altContent"], hover_m
+            print("HOVER_H1_OK:", json.dumps(hover_m, ensure_ascii=False))
             # Real Playwright hover check for P1 credit balance row in-place crossfade
             bal_pt = page.evaluate(
                 r"""() => {
@@ -848,12 +860,12 @@ def run_tests(save_shots: bool) -> int:
             )
             assert bal_hm["afterH"] <= 24.0 and abs(bal_hm["afterH"] - bal_pt["beforeH"]) <= 0.5, (bal_pt, bal_hm)
             assert bal_hm["mainOpacity"] <= 0.05 and bal_hm["altOpacity"] >= 0.9 and not bal_hm["rowOverflow"], bal_hm
-            assert "今日-62" in bal_hm["altContent"] and "38天" in bal_hm["altContent"], bal_hm
+            assert "今日 -62" in bal_hm["altContent"], bal_hm
             print("HOVER_P1_OK:", json.dumps(bal_hm, ensure_ascii=False))
-            # Zero-burn fallback regression check (matches live WorkBuddy todayBurn=0, avgDailyBurn=0)
+            # Zero-burn credit row stays completely static on hover (no flicker text)
             zero_bal = page.evaluate(
                 r"""() => {
-                  const make = (isEn, showPace) => {
+                  const make = (isEn) => {
                     const box = document.createElement('div');
                     box.style.width = '292px';
                     document.body.appendChild(box);
@@ -862,17 +874,17 @@ def run_tests(save_shots: bool) -> int:
                       { instanceId: "dsh", driver: "dsh", enabled: true, displayName: "DSH", channels: [
                         { id: "dsh:workbuddy", brand: "workbuddy", name: "WorkBuddy", tag: "中转", windows: [{ id: "wb_bal", kind: "other", label: "余额 5553", usedPercent: 0, resetsAt: null }] },
                       ], usageLimits: { checkedAt: new Date().toISOString(), windows: [] } },
-                    ], [], null, { showPace, history: { relayStats: { "workbuddy-local": { avgDailyBurn: 0, todayBurn: 0, spanDays: 0.85, latest: 5553 } } } });
+                    ], [], null, { history: { relayStats: { "workbuddy-local": { avgDailyBurn: 0, todayBurn: 0, spanDays: 0.85, latest: 5553 } } } });
                     const alt = box.shadowRoot.querySelector('.bal-right')?.dataset?.alt || '';
                     v.dispose();
                     box.remove();
                     return alt;
                   };
-                  return { zh: make(false, true), en: make(true, true), off: make(false, false) };
+                  return { zh: make(false), en: make(true) };
                 }"""
             )
-            assert zero_bal == {"zh": "今日无消耗", "en": "No burn today", "off": ""}, zero_bal
-            print("ZERO_BURN_FALLBACK_OK:", json.dumps(zero_bal, ensure_ascii=False))
+            assert zero_bal == {"zh": "", "en": ""}, zero_bal
+            print("ZERO_BURN_STATIC_OK:", json.dumps(zero_bal, ensure_ascii=False))
             assert not console_errors, console_errors
             ctx.close()
 
@@ -1046,7 +1058,7 @@ def run_tests(save_shots: bool) -> int:
                     sctx.close()
         finally:
             browser.close()
-    print("ALL_086_UI_E2E_OK" + ("_WITH_SCREENSHOTS" if save_shots else ""))
+    print("ALL_087_UI_E2E_OK" + ("_WITH_SCREENSHOTS" if save_shots else ""))
     return 0
 
 

@@ -2,7 +2,7 @@
 
 English | [简体中文](README.md)
 
-An ultra-clean subtraction **Agent-as-Carrier** quota card (**`v0.8.6`**) locked to the bottom of the right-side [T3 Code](https://t3.codes) thread details card: collapsed 3-tile summary, **two-button header** (`额度  ⋯  ⌃`) with a native anchored popover (quiet `Updated HH:MM` footer), **carrier-unified matte `3.5px` bars** (`Codex` graphite, `Antigravity` emerald-teal, `DSH` unified cobalt blue across all sub-channels; full `100%` opacity; hover crossfades reset stamps to pace/ETA and credit balances to daily burn/days left), **borderless hairline `Claude / GPT` extra pool** tucked behind a quiet pure-chevron `⌄` on `Antigravity`, refined `1px` sub-tree rail, pixel-aligned `subgrid` tracks, flat deduplicated trends & full bilingual i18n.
+An ultra-clean subtraction **Agent-as-Carrier** quota card (**`v0.8.7`**) locked to the bottom of the right-side [T3 Code](https://t3.codes) thread details card: collapsed 3-tile summary, **two-button header** (`额度  ⋯  ⌃`) with a native anchored popover (quiet `Updated HH:MM` footer), **carrier-unified matte `3.5px` bars** (`Codex` graphite, `Antigravity` emerald-teal, `DSH` unified cobalt blue across all sub-channels; full `100%` opacity; hover crossfades reset stamps to pace/ETA and credit balances to daily burn/days left), **borderless hairline `Claude / GPT` extra pool** tucked behind a quiet pure-chevron `⌄` on `Antigravity`, refined `1px` sub-tree rail, pixel-aligned `subgrid` tracks, flat deduplicated trends & full bilingual i18n.
 
 ![Collapsed and expanded card (light)](screenshots/card-light.png)
 ![Collapsed and expanded card (dark)](screenshots/card-dark.png)

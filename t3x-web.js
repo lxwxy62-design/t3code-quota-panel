@@ -1,4 +1,4 @@
-// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v0.8.6.
+// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v0.8.7.
 // Agent-as-Carrier architecture, single-row header with native popover menu, 2-level carrier/relay visibility filter,
 // bilingual i18n, quiet auxiliary pool folding & permanent bottom lock inside the right thread details card.
 return (function () {
@@ -435,16 +435,6 @@ return (function () {
           name: String(ch.name || ch.id),
           aux: false,
         }));
-      } else if (String((p && p.driver) || "").toLowerCase() === "antigravity") {
-        const wins = (p.usageLimits && Array.isArray(p.usageLimits.windows)) ? p.usageLimits.windows : [];
-        const hasGemini = wins.some((w) => /gemini|agy_(5h|weekly)$/.test(String(w.id || "").toLowerCase()));
-        const has3p = wins.some((w) => /3p[-_]|agy_3p_/.test(String(w.id || "").toLowerCase()) || /claude and gpt/i.test(String(w.label || "")));
-        if (hasGemini && has3p) {
-          chs = [
-            { id: "gemini", filterKey: key + "::gemini", name: "Gemini", aux: false },
-            { id: "3p", filterKey: key + "::3p", name: "Claude / GPT", aux: true },
-          ];
-        }
       }
       cat.push({ key, name, channels: chs });
     }
@@ -631,7 +621,6 @@ return (function () {
     const u24 = useSafeUsage("24h");
     const u7d = useSafeUsage("7d");
     const history = useSharedHistory();
-    const showPace = useBoolPref("showPace", true);
     const hideZero = useBoolPref("hideZero", true);
     const showAux = useBoolPref("showAuxEnabled", true);
     const compactBar = useBoolPref("compactBar", false);
@@ -645,14 +634,13 @@ return (function () {
         history,
         health: (history && history.health) || null,
         notices: nextData.notices || [],
-        showPace,
         hideZero,
         showAux,
         hidden: hiddenNames,
         hiddenChannels,
         compactBar,
       }),
-      [history, showPace, hideZero, showAux, hiddenNames, hiddenChannels, compactBar, JSON.stringify(nextData.notices || [])]
+      [history, hideZero, showAux, hiddenNames, hiddenChannels, compactBar, JSON.stringify(nextData.notices || [])]
     );
     const mountsRef = React.useRef(null);
     if (!mountsRef.current) mountsRef.current = new Map();
@@ -837,7 +825,6 @@ return (function () {
   function QuotaSettings(props) {
     const ui = (props && props.ui) || {};
     const t = (zh, en) => (typeof host.t === "function" ? host.t(zh, en) : zh);
-    const showPace = useBoolPref("showPace", true);
     const hideZero = useBoolPref("hideZero", true);
     const showAux = useBoolPref("showAuxEnabled", true);
     const compactBar = useBoolPref("compactBar", false);
@@ -896,12 +883,6 @@ return (function () {
           title: t("紧凑收起模式", "Compact Pill Bar"),
           description: t("收起时仅显示极简图标与数值胶囊条，点击展开完整明细。", "Collapse the summary bar into a slim icon + number pill row."),
           control: makeSwitch(compactBar, (v) => writeRawPref("compactBar", v)),
-        }),
-        h(ui.Row, {
-          key: "pace",
-          title: t("显示消耗速率与预警", "Pace & Forecasts"),
-          description: t("中长周期已用 ≥50%、短周期已用 ≥45% 且增速偏快时显示预计耗尽时间，积分池显示真实日均可用天数。", "Show exhaustion forecasts when usage is >=50% (long) or >=45% (short) and running fast, plus real credit burn days."),
-          control: makeSwitch(showPace, (v) => writeRawPref("showPace", v)),
         }),
         h(ui.Row, {
           key: "hideZero",
