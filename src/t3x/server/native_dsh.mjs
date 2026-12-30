@@ -321,11 +321,13 @@ export function createNativePoller(dir, opts = {}) {
     return inFlight;
   };
 
-  const ready = hydrate().then(() => { if (!stopped) void refreshNow(); });
+  const hydrated = hydrate();
+  const ready = hydrated.then(() => { if (!stopped) void refreshNow(); });
   const timer = setInterval(() => { if (!stopped) void refreshNow(); }, pollMs);
   if (timer && typeof timer.unref === "function") timer.unref();
 
   return {
+    hydrated,
     ready,
     getGroups: snapshotGroups,
     refreshNow,

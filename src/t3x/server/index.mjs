@@ -80,10 +80,16 @@ export async function activate(t3x) {
   }).catch(() => {});
 
   t3x.handle("history", async (params) => {
+    await poller.hydrated;
+    if (!poller.getGroups().length) await poller.refreshNow();
     const hist = await loadHistory(params && params.hours);
     return { ...hist, builtinGroups: poller.getGroups() };
   });
-  t3x.handle("liveGroups", async () => ({ groups: poller.getGroups(), updatedAt: Date.now() }));
+  t3x.handle("liveGroups", async () => {
+    await poller.hydrated;
+    if (!poller.getGroups().length) await poller.refreshNow();
+    return { groups: poller.getGroups(), updatedAt: Date.now() };
+  });
   t3x.handle("health", async () => loadHealth());
   t3x.handle("refresh", async () => {
     const [refreshedLocalSource] = await Promise.all([triggerLoopbackRefresh(), poller.refreshNow()]);
