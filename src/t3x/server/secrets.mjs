@@ -1,7 +1,15 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+
+const secretsFileCache = new Map();
+const decryptedCache = new Map();
+
+export function clearSecretsCache() {
+  secretsFileCache.clear();
+  decryptedCache.clear();
+}
 
 export const FORBIDDEN_HEADERS = new Set([
   "host",
@@ -141,20 +149,134 @@ export function dpapiUnprotect(stored) {
   return "";
 }
 
+function runPsStdinAsync(script, inputStr, timeoutMs = 10000) {
+  return new Promise((resolve, reject) => {
+    const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
+      windowsHide: true,
+      stdio: ["pipe", "pipe", "ignore"],
+    });
+    let out = "";
+    let settled = false;
+    const done = (fn, val) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      fn(val);
+    };
+    const timer = setTimeout(() => {
+      try { child.kill(); } catch {}
+      done(reject, new Error("DPAPI timeout"));
+    }, timeoutMs);
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => { out += chunk; });
+    child.on("error", (err) => done(reject, err));
+    child.on("close", (code) => {
+      if (code === 0) done(resolve, out);
+      else done(reject, new Error(`DPAPI exit ${code}`));
+    });
+    child.stdin.on("error", () => {});
+    child.stdin.end(inputStr, "utf8");
+  });
+}
+
+export async function dpapiProtectBatchAsync(plainList) {
+  const arr = Array.isArray(plainList) ? plainList.map((x) => String(x || "")) : [];
+  if (!arr.length) return [];
+  if (process.platform !== "win32") return arr;
+  const needIdx = [];
+  const needVals = [];
+  const out = [...arr];
+  for (let i = 0; i < arr.length; i++) {
+    if (arr[i] && !arr[i].startsWith("dpapi:")) {
+      needIdx.push(i);
+      needVals.push(arr[i]);
+    }
+  }
+  if (!needVals.length) return out;
+  const ps = [
+    "$ErrorActionPreference='Stop'",
+    "Add-Type -AssemblyName System.Security",
+    "$in=[Console]::In.ReadToEnd() | ConvertFrom-Json",
+    "$res=@()",
+    "foreach ($t in @($in)) {",
+    "  $b=[System.Text.Encoding]::UTF8.GetBytes([string]$t)",
+    "  $e=[System.Security.Cryptography.ProtectedData]::Protect($b,$null,[System.Security.Cryptography.DataProtectionScope]::CurrentUser)",
+    "  $res+=('dpapi:'+[Convert]::ToBase64String($e))",
+    "}",
+    "[Console]::Out.Write(($res | ConvertTo-Json -Compress))",
+  ].join("; ");
+  const raw = await runPsStdinAsync(ps, JSON.stringify(needVals), 12000);
+  const parsed = JSON.parse(raw.trim());
+  const encList = Array.isArray(parsed) ? parsed : [parsed];
+  for (let j = 0; j < needIdx.length; j++) {
+    const val = String(encList[j] || "").trim();
+    if (!val.startsWith("dpapi:")) throw new Error("DPAPI batch protect failed");
+    out[needIdx[j]] = val;
+    decryptedCache.set(val, needVals[j]);
+  }
+  return out;
+}
+
+export async function dpapiUnprotectAsync(stored) {
+  const s = String(stored || "").trim();
+  if (!s) return "";
+  if (!s.startsWith("dpapi:")) return s;
+  if (process.platform !== "win32") return "";
+  if (decryptedCache.has(s)) return decryptedCache.get(s);
+  const ps = [
+    "$ErrorActionPreference='Stop'",
+    "Add-Type -AssemblyName System.Security",
+    "$b64=[Console]::In.ReadToEnd().Trim()",
+    "$enc=[Convert]::FromBase64String($b64)",
+    "$dec=[System.Security.Cryptography.ProtectedData]::Unprotect($enc,$null,[System.Security.Cryptography.DataProtectionScope]::CurrentUser)",
+    "[Console]::Out.Write([System.Text.Encoding]::UTF8.GetString($dec))",
+  ].join("; ");
+  try {
+    const out = (await runPsStdinAsync(ps, s.slice(6), 10000)).trim();
+    if (out) decryptedCache.set(s, out);
+    return out;
+  } catch {
+    return "";
+  }
+}
+
 export async function loadSecretsMap(dir = quotaDir()) {
-  const raw = await readJsonFile(path.join(dir, "secrets.json"), {});
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-  return { ...raw };
+  const fp = path.join(dir, "secrets.json");
+  try {
+    const st = await fsp.stat(fp);
+    const cached = secretsFileCache.get(fp);
+    if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size) {
+      return { ...cached.data };
+    }
+    const raw = JSON.parse((await fsp.readFile(fp, "utf8")).replace(/^\uFEFF/, ""));
+    const map = raw && typeof raw === "object" && !Array.isArray(raw) ? { ...raw } : {};
+    secretsFileCache.set(fp, { mtimeMs: st.mtimeMs, size: st.size, data: map });
+    return { ...map };
+  } catch {
+    secretsFileCache.delete(fp);
+    return {};
+  }
 }
 
 export async function saveSecretsMap(secretsMap, dir = quotaDir()) {
-  const out = {};
+  const entries = [];
   for (const [k, v] of Object.entries(secretsMap || {})) {
     if (typeof v !== "string" || !v.trim()) continue;
-    const val = v.trim();
-    out[k] = process.platform === "win32" && !val.startsWith("dpapi:") ? dpapiProtect(val) : val;
+    entries.push([k, v.trim()]);
   }
-  await atomicWritePrivateJson(path.join(dir, "secrets.json"), out);
+  const encrypted = process.platform === "win32" && entries.length
+    ? await dpapiProtectBatchAsync(entries.map((x) => x[1]))
+    : entries.map((x) => x[1]);
+  const out = {};
+  for (let i = 0; i < entries.length; i++) {
+    out[entries[i][0]] = encrypted[i];
+  }
+  const fp = path.join(dir, "secrets.json");
+  await atomicWritePrivateJson(fp, out);
+  clearSecretsCache();
+  for (let i = 0; i < entries.length; i++) {
+    if (encrypted[i].startsWith("dpapi:")) decryptedCache.set(encrypted[i], entries[i][1]);
+  }
   return out;
 }
 
@@ -188,7 +310,7 @@ export async function resolveSecretForRelay(entry, secretsMap, explicitSecret) {
   const ref = String((entry && entry.secretRef) || "").trim();
   if (ref && secretsMap && typeof secretsMap === "object" && typeof secretsMap[ref] === "string" && secretsMap[ref].trim()) {
     const stored = secretsMap[ref].trim();
-    return stored.startsWith("dpapi:") ? dpapiUnprotect(stored) : stored;
+    return stored.startsWith("dpapi:") ? await dpapiUnprotectAsync(stored) : stored;
   }
   return "";
 }

@@ -320,12 +320,33 @@
         const fg = relayMsg.ok === true ? "#22a06b" : (relayMsg.ok === false ? "#cf4b58" : "inherit");
         relayRows.push(h("div", { key: "relayMsg", role: "status", style: { fontSize: "11.5px", padding: "6px 10px", margin: "4px 0", borderRadius: "7px", background: bg, color: fg, fontWeight: 500 } }, isEn ? (relayMsg.textEn || relayMsg.text) : relayMsg.text));
       }
+      const formatRelayError = (err) => {
+        if (!err || typeof err !== "object") return null;
+        const st = Number(err.status || 0);
+        const code = String(err.code || "");
+        if (st === 401 || code === "invalid_key") return { text: t("401 密钥无效 · 退避中", "401 Invalid key · paused"), hot: true };
+        if (st === 403 || code === "forbidden") return { text: t("403 权限不足 · 退避中", "403 Forbidden · paused"), hot: true };
+        if (st === 429 || code === "rate_limited") return { text: t("429 限流 · 退避中", "429 Rate limited · paused"), hot: false };
+        if (st === 404 || code === "not_found") return { text: t("404 接口不存在 · 退避中", "404 Not found · paused"), hot: false };
+        return { text: t("暂不可达 · 退避中", "Unreachable · paused"), hot: false };
+      };
       for (const item of relayItems) {
         const carrierTxt = item.carrier === "balances" ? t("余额分组", "Balances") : (item.carrier === "standalone" ? t("独立卡片", "Standalone") : item.carrier);
+        const errInfo = formatRelayError(item.lastError);
+        const errBadge = errInfo
+          ? h("span", {
+              className: "relay-err-pill",
+              style: {
+                display: "inline-block", padding: "1px 6px", borderRadius: "99px", fontSize: "10px", fontWeight: 600, marginLeft: "6px",
+                background: errInfo.hot ? "rgba(207,75,88,0.12)" : "rgba(204,132,36,0.14)",
+                color: errInfo.hot ? "#cf4b58" : "#9a5d00",
+              },
+            }, errInfo.text)
+          : null;
         relayRows.push(
           h(ui.Row, {
             key: "relay:" + item.slug,
-            title: h("span", { style: { display: "inline-flex", alignItems: "center" } }, h("span", { style: badgeStyle }, item.protocol), item.label),
+            title: h("span", { style: { display: "inline-flex", alignItems: "center", flexWrap: "wrap" } }, h("span", { style: badgeStyle }, item.protocol), item.label, errBadge),
             description: [item.host === "local" ? t("本地预算账本", "Local budget ledger") : item.host, carrierTxt].filter(Boolean).join(" · "),
             control: h("div", { style: { display: "flex", gap: "5px", flexWrap: "wrap" } },
               h("button", { type: "button", style: btnStyle, disabled: relayBusy, onClick: () => runTest(item, item.label) }, t("测试", "Test")),

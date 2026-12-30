@@ -1,52 +1,30 @@
+import fs from "node:fs";
+import path from "node:path";
 import { isSafeRelPath, isSafeRelayUrl, sanitizeHeaders } from "./secrets.mjs";
 
-export const KNOWN_PROTOCOLS = new Set([
-  "auto",
-  "oneapi",
-  "newapi",
-  "newapi-user",
-  "workbuddy",
-  "openrouter",
-  "deepseek",
-  "siliconflow",
-  "moonshot",
-  "kimi",
-  "glm",
-  "zhipu",
-  "minimax",
-  "qwen",
-  "dashscope",
-  "openai_billing",
-  "credits",
-  "custom",
-  "budget",
-]);
+const _loadedProtocolSpecs = (typeof PROTOCOL_SPECS !== "undefined" && PROTOCOL_SPECS && PROTOCOL_SPECS.endpoints)
+  ? PROTOCOL_SPECS
+  : JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "..", "..", "shared", "protocol_specs.json"), "utf8"));
 
-const STATUS_PRIORITY = { 401: 4, 403: 3, 429: 2, 404: 1 };
+export const KNOWN_PROTOCOLS = new Set(_loadedProtocolSpecs.knownProtocols);
+
+const STATUS_PRIORITY = _loadedProtocolSpecs.statusPriority;
 
 export function pickHigherPriorityStatus(prev, next) {
-  const pScore = STATUS_PRIORITY[prev] || (prev > 0 ? 0.5 : 0);
-  const nScore = STATUS_PRIORITY[next] || (next > 0 ? 0.5 : 0);
+  const pScore = STATUS_PRIORITY[String(prev)] || (prev > 0 ? 0.5 : 0);
+  const nScore = STATUS_PRIORITY[String(next)] || (next > 0 ? 0.5 : 0);
   return nScore >= pScore ? next : prev;
 }
 
 export function inferProtocol(baseUrl, hint) {
   const h = String(hint || "").trim().toLowerCase();
-  if (KNOWN_PROTOCOLS.has(h)) {
-    if (h === "moonshot") return "kimi";
-    if (h === "zhipu") return "glm";
-    if (h === "dashscope") return "qwen";
-    return h;
-  }
+  const aliases = _loadedProtocolSpecs.aliases || {};
+  if (KNOWN_PROTOCOLS.has(h)) return aliases[h] || h;
   try {
     const host = new URL(String(baseUrl || "").trim()).hostname.toLowerCase();
-    if (host.includes("openrouter.ai")) return "openrouter";
-    if (host.includes("api.deepseek.com")) return "deepseek";
-    if (host.includes("siliconflow.")) return "siliconflow";
-    if (host.includes("moonshot.")) return "kimi";
-    if (host.includes("bigmodel.cn")) return "glm";
-    if (host.includes("api.minimax.") || host.includes("minimaxi.")) return "minimax";
-    if (host.includes("dashscope.")) return "qwen";
+    for (const [needle, proto] of _loadedProtocolSpecs.hostRules || []) {
+      if (host.includes(needle)) return proto;
+    }
   } catch {}
   return "auto";
 }
@@ -113,7 +91,7 @@ function parseCodingPlanSummary(data) {
   return {
     unlimited: false,
     balance: null,
-    unit: "%",
+    unit: "",
     label: `Coding Plan ${active.length} 窗口 · 剩 ${fmtNum(left)}%`,
     labelEn: `Coding Plan (${active.length} window${active.length > 1 ? "s" : ""}) · ${fmtNum(left)}% left`,
   };
@@ -297,7 +275,7 @@ export async function probeRelayLive(cfg, secretValue) {
   }
 
   let steps = [];
-  if (proto === "newapi-user") steps = [["/api/user/self", "newapi-user"]];
+  if (proto === "newapi-user") steps = _loadedProtocolSpecs.endpoints["newapi-user"];
   else if (proto === "custom") {
     const ep = String((cfg && cfg.endpoint) || "").trim();
     if (!isSafeRelPath(ep)) {
@@ -310,17 +288,11 @@ export async function probeRelayLive(cfg, secretValue) {
       };
     }
     steps = [[ep, "custom"]];
-  } else if (proto === "openrouter") steps = [["/api/v1/credits", "openrouter"], ["/api/v1/auth/key", "openrouter_key"]];
-  else if (proto === "deepseek") steps = [["/user/balance", "deepseek"]];
-  else if (proto === "siliconflow") steps = [["/v1/user/info", "siliconflow"]];
-  else if (proto === "kimi" || proto === "moonshot") steps = [["/v1/users/me/balance", "kimi"]];
-  else if (proto === "glm" || proto === "zhipu") steps = [["/api/monitor/usage/quota/limit", "glm"], ["/api/paas/v4/account/balance", "glm"], ["/v1/credits", "credits"]];
-  else if (proto === "qwen" || proto === "dashscope") steps = [["/v1/credits", "qwen"], ["/api/v1/credits", "qwen"]];
-  else if (proto === "minimax") steps = [["/v1/api/openplatform/coding_plan/remains", "minimax"], ["/v1/credits", "credits"]];
-  else if (proto === "openai_billing") steps = [["/dashboard/billing/credit_grants", "openai_billing"]];
-  else if (proto === "credits") steps = [["/v1/credits", "credits"], ["/api/v1/credits", "credits"]];
-  else if (proto === "oneapi" || proto === "newapi" || proto === "workbuddy") steps = [["/api/usage/token/", proto]];
-  else steps = [["/api/usage/token/", "oneapi"], ["/v1/credits", "credits"], ["/api/v1/credits", "credits"], ["/dashboard/billing/credit_grants", "openai_billing"]];
+  } else {
+    const aliases = _loadedProtocolSpecs.aliases || {};
+    const canon = aliases[proto] || proto;
+    steps = _loadedProtocolSpecs.endpoints[canon] || _loadedProtocolSpecs.endpoints.auto;
+  }
 
   let lastStatus = 0;
   let lastErr = "";

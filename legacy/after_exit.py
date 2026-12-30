@@ -1,7 +1,12 @@
 """One-shot Windows installer. Never closes or launches the application."""
 import ctypes, json, os, time, traceback
 from ctypes import wintypes as w
-from install import target,backup,build,find_stock,stock_sha,replace,verify,sha
+import sys
+from pathlib import Path
+_ROOT = str(Path(__file__).resolve().parent.parent)
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
+from legacy.install import target,backup,build,find_stock,stock_sha,replace,verify,sha
 
 state=backup/"after-exit.json"
 def record(status,**fields):

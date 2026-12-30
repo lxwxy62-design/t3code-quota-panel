@@ -8,9 +8,11 @@ import test from "node:test";
 import {
   activate,
   buildHealthSummary,
+  clearSecretsCache,
   computeRelaySeries,
   downsample,
   dpapiProtect,
+  dpapiProtectBatchAsync,
   dpapiUnprotect,
   ensureCollectorAlive,
   isAuxiliaryWindow,
@@ -18,6 +20,7 @@ import {
   isSafeRelayUrl,
   isValidRouteToken,
   normalizeWindowKey,
+  parseProbePayload,
   probeRelayLive,
   sanitizeHeaders,
 } from "../t3x-server.mjs";
@@ -375,6 +378,66 @@ test("v1.3.0 bilingual probes, error priority, self-heal, budget ledger, GLM Cod
     assert.equal(hist.budgets[0].budgetProvider, "openai");
   } finally {
     srv.close();
+    if (oldHome === undefined) delete process.env.HOME;
+    else process.env.HOME = oldHome;
+    if (oldUserProfile === undefined) delete process.env.USERPROFILE;
+    else process.env.USERPROFILE = oldUserProfile;
+    await fs.rm(tmpHome, { recursive: true, force: true });
+  }
+});
+
+test("v1.4.0 protocol contract fixtures, async batched DPAPI, cache, and relayErrors surfacing", async () => {
+  const root = path.resolve(import.meta.dirname, "..");
+  const cases = JSON.parse(await fs.readFile(path.join(root, "tests", "fixtures", "protocol_cases.json"), "utf8"));
+  assert.ok(cases.length >= 15);
+  for (const c of cases) {
+    const res = parseProbePayload(c.kind, c.payload, c.cfg || {});
+    if (c.expect.ok) {
+      assert.ok(res, `${c.name}: expected ok`);
+      if ("balance" in c.expect) assert.equal(res.balance, c.expect.balance, c.name);
+      if ("unlimited" in c.expect) assert.equal(Boolean(res.unlimited), Boolean(c.expect.unlimited), c.name);
+      if ("unit" in c.expect) assert.equal(res.unit || "", c.expect.unit, c.name);
+    } else {
+      assert.equal(res, null, `${c.name}: expected null`);
+    }
+  }
+
+  if (process.platform === "win32") {
+    const batch = await dpapiProtectBatchAsync(["sk-batch-1", "sk-batch-2"]);
+    assert.equal(batch.length, 2);
+    assert.ok(batch.every((x) => x.startsWith("dpapi:")));
+    assert.equal(dpapiUnprotect(batch[0]), "sk-batch-1");
+    assert.equal(dpapiUnprotect(batch[1]), "sk-batch-2");
+  }
+
+  const tmpHome = await fs.mkdtemp(path.join(os.tmpdir(), "t3qp-v140-"));
+  const oldHome = process.env.HOME;
+  const oldUserProfile = process.env.USERPROFILE;
+  try {
+    process.env.HOME = tmpHome;
+    process.env.USERPROFILE = tmpHome;
+    clearSecretsCache();
+    const qDir = path.join(tmpHome, ".t3", "dsh-go-quota");
+    await fs.mkdir(qDir, { recursive: true });
+    await fs.writeFile(path.join(qDir, "relays.json"), JSON.stringify({
+      relays: [{ id: "bad-relay", label: "Bad Relay", baseURL: "https://example.com/v1", protocol: "oneapi", apiKeyEnv: "MISSING_KEY" }],
+    }), "utf8");
+    await fs.writeFile(path.join(qDir, "status.json"), JSON.stringify({
+      at: Math.floor(Date.now() / 1000),
+      nextAt: Math.floor(Date.now() / 1000) + 60,
+      result: "ok|ok|relay_unavailable",
+      sources: ["codex"],
+      relayErrors: { "bad-relay": { status: 401, code: "invalid_key", retryAfterSec: 540 } },
+    }), "utf8");
+    const handlers = new Map();
+    await activate({ handle: (name, fn) => handlers.set(name, fn) });
+    const list = await handlers.get("relaysList")();
+    assert.equal(list.relays.length, 1);
+    assert.deepEqual(list.relays[0].lastError, { status: 401, code: "invalid_key", retryAfterSec: 540 });
+    const health = await handlers.get("health")();
+    assert.equal(health.relayErrors["bad-relay"].status, 401);
+  } finally {
+    clearSecretsCache();
     if (oldHome === undefined) delete process.env.HOME;
     else process.env.HOME = oldHome;
     if (oldUserProfile === undefined) delete process.env.USERPROFILE;

@@ -2,7 +2,7 @@
 
 English | [简体中文](README.md)
 
-An ultra-clean cross-platform **Agent-as-Carrier** quota card (**`v1.3.0`**) locked to the bottom of the right-side [T3 Code](https://t3.codes) thread details card: **full English edition auto-following T3 Code language** (live override & reset in `⋯` and Settings), slim bars by default (switchable to `26px` vector **rings**; auto `2×2` for 4 sources), **dedicated Balances group** with **Budget Ledger** linked to `useUsage()`, **GLM / Kimi / Qwen Coding Plan** rolling windows, **Windows DPAPI** encrypted secrets (`0600` on POSIX), **collector self-healing** across Windows/macOS/Linux, empty-quota guard, and zero-dep modular bundling across `src/ui/`, `src/collector/`, and `src/t3x/`.
+An ultra-clean cross-platform **Agent-as-Carrier** quota card (**`v1.4.0`**) locked to the bottom of the right-side [T3 Code](https://t3.codes) thread details card: **full English edition auto-following T3 Code language**, **side-left zero-overlap popover** with compact preference pills (`Left/Used`, `Bars/Rings`, `Auto/ZH/EN`) and dotless rows, left-hugging `Antigravity` extra-pool chevron, no persistent selection stripe, **dedicated Balances group** with **Budget Ledger**, **GLM / Kimi / Qwen Coding Plan**, **async batched Windows DPAPI** (`0600` on POSIX), **per-relay circuit breaker**, **collector self-healing**, shared `src/shared/protocol_specs.json` contract tests, and modular bundles across `src/ui/`, `src/collector/`, and `src/t3x/`.
 
 ![Collapsed and expanded card (light)](screenshots/card-light.png)
 ![Collapsed and expanded card (dark)](screenshots/card-dark.png)
@@ -55,8 +55,8 @@ Tested only on **Windows + T3 Code (Beta) 0.1.18** and pinned to stock `server.a
 
 1. Download `t3code-quota-panel-v*.zip` and `SHA256SUMS.txt` from [Releases](https://github.com/lxwxy62-design/t3code-quota-panel/releases/latest), verify and extract.
 2. **Close T3 Code completely.**
-3. Run `python install.py check`, then `python install.py install` (backs up to `%USERPROFILE%\.t3\jade-quota-backups`).
-4. Roll back anytime (with T3 closed) via `python install.py restore`.
+3. Run `python -m legacy.install check`, then `python -m legacy.install install` (backs up to `%USERPROFILE%\.t3\jade-quota-backups`).
+4. Roll back anytime (with T3 closed) via `python -m legacy.install restore`.
 
 </details>
 
@@ -81,7 +81,7 @@ Local & CI gates (see [CONTRIBUTING.md](CONTRIBUTING.md) and `.github/workflows/
 - `python -B -X utf8 -m unittest -v test_service.py`
 - `node --test tests/test_t3x_server.mjs`
 - `python -B -X utf8 tests/test_t3x_ui.py` (runs Chromium + `fonts-noto-cjk` in Cloud CI)
-- `python -B -X utf8 test.py` (16-layout Windows matrix)
+- `python -B -X utf8 legacy/test.py` (16-layout Windows matrix)
 
 ## Privacy, Safety & License
 

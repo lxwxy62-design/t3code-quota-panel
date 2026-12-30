@@ -8,7 +8,7 @@ if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 from unittest.mock import patch
 import all_quota_source as q
-import install
+from legacy import install
 import quota_cli as cli
 import time
 
@@ -170,7 +170,7 @@ class Service(unittest.TestCase):
     def test_manual_refresh_throttle_and_headers(self):
         import urllib.error, urllib.request
         calls = []
-        def fake_refresh(_query):
+        def fake_refresh(_query, **_kw):
             calls.append(1)
             with q._cache_lock:
                 q._cached_body = json.dumps({"version": 1, "accounts": [], "n": len(calls)}).encode("utf-8")
@@ -626,6 +626,56 @@ class Service(unittest.TestCase):
         self.assertIsNone(re.search(r"[\u4e00-\u9fff]", json.dumps(en_rep, ensure_ascii=False)), en_rep)
         help_proc = subprocess.run([sys.executable, "-B", "-X", "utf8", str(Path(__file__).resolve().parent / "quota_cli.py"), "--help"], capture_output=True, text=True, check=False)
         self.assertIn("--lang", help_proc.stdout)
+
+    def test_v140_protocol_contract_fixtures(self):
+        fixtures = json.loads((Path(__file__).resolve().parent / "tests" / "fixtures" / "protocol_cases.json").read_text(encoding="utf-8"))
+        self.assertGreaterEqual(len(fixtures), 15)
+        for case in fixtures:
+            name = case["name"]
+            kind = case["kind"]
+            cfg = case.get("cfg") or {}
+            res = q._dispatch_parser(kind, "fx", "Fixture", case["payload"], cfg)
+            exp = case["expect"]
+            if exp["ok"]:
+                self.assertIsNotNone(res, f"{name}: expected ok")
+                if "balance" in exp:
+                    self.assertEqual(res.get("balance_num"), exp["balance"], name)
+                if "unlimited" in exp:
+                    self.assertEqual(bool(res.get("unlimited")), bool(exp["unlimited"]), name)
+                if "unit" in exp:
+                    self.assertEqual(res.get("unit") or "", exp["unit"], name)
+            else:
+                self.assertIsNone(res, f"{name}: expected rejection")
+
+    def test_v140_relay_circuit_breaker(self):
+        import urllib.error
+        fake_cfg = [{"slug": "bad-auth", "label": "Bad Auth", "root_url": "https://bad.example.com", "token": "k", "protocol": "oneapi", "carrier": "balances", "tag": "中转"}]
+        calls = []
+        def fake_get(_opener, url, _tok, _hdrs=None):
+            calls.append(url)
+            return None, 401
+        with patch.object(q, "_discover_dsh_relays", return_value=fake_cfg), \
+             patch.object(q, "_fetch_json_get_status", side_effect=fake_get), \
+             patch.object(q, "_fetch_openai_compat_billing", return_value=None):
+            res1, st1 = q._fetch_dsh_relays()
+            self.assertEqual((res1, st1), ([], "unavailable"))
+            calls_after_1 = len(calls)
+            self.assertGreaterEqual(calls_after_1, 1)
+            errs = q._relay_errors_snapshot()
+            self.assertEqual(errs["bad-auth"]["status"], 401)
+            self.assertEqual(errs["bad-auth"]["code"], "invalid_key")
+            self.assertGreater(errs["bad-auth"]["retryAfterSec"], 500)
+            # Second automatic poll inside 600s backoff must skip HTTP call completely
+            q._fetch_dsh_relays()
+            self.assertEqual(len(calls), calls_after_1)
+            # Manual refresh (force=True) bypasses backoff
+            q._fetch_dsh_relays(force=True)
+            self.assertGreater(len(calls), calls_after_1)
+            # status.json records sanitized relayErrors with zero secrets
+            q._write_status("ok|ok|relay_unavailable", ["codex"])
+            st_doc = cli.read("status.json", {})
+            self.assertEqual(st_doc["relayErrors"]["bad-auth"]["status"], 401)
+            self.assertNotIn("bad.example.com", json.dumps(st_doc))
 
     @unittest.skipUnless(install.target.is_file(), "Requires local stock T3 Code server.asar")
     def test_version(self):

@@ -542,7 +542,319 @@ function jadeCreateIconHelpers(doc, agUid) {
   return { node, svgEl, svgPaths, radialGlow, jadeIcon, nextId: () => ++iconCounter }
 }
 
-const JADE_PANEL_CSS = "\n:host{\n  display:block;box-sizing:border-box;width:100%;min-width:0;\n  padding:8px 0 0;margin-top:6px;border-top:1px solid var(--edge-soft);\n  container-type:inline-size;font-family:inherit;font-variant-numeric:tabular-nums;\n  color-scheme:light;\n  --fg:#2c2924;--sub:#686058;--muted:#7a7269;\n  --edge-soft:rgba(23,19,10,0.08);\n  --pop-bg:#ffffff;--pop-shadow:0 10px 28px rgba(23,19,10,0.14),0 2px 6px rgba(23,19,10,0.06);\n  --bar-bg:rgba(23,19,10,0.036);\n  --bar-edge:rgba(23,19,10,0.068);\n  --bar-shine:rgba(255,255,255,0.62);\n  --bar-shadow:0 1px 2px rgba(23,19,10,0.045);\n  --track:rgba(23,19,10,0.095);\n  --item-hover:rgba(23,19,10,0.045);\n  --item-active:rgba(23,19,10,0.052);\n  --group-active:rgba(23,19,10,0.026);\n  --warn-fg:#8a4f00;--hot-fg:#a11f30;\n  --btn-hover:rgba(23,19,10,0.09);\n  --btn-active:rgba(23,19,10,0.12);\n  --usage-bg:rgba(23,19,10,0.055);--usage-hover:rgba(23,19,10,0.105);\n  --bar-codex:#4a4742;--bar-ag:#3b8c74;--bar-dsh:#4e6dd8;--bar-other:#4a8f6d;\n  --bar-claude:#c27d62;--bar-opencode:#5a829c;--opencode-inner:#cfcecd;--bar-grok:#4a4742;--bar-cursor:#6b7280;--bar-pi:#4d9f8a;--bar-copilot:#9e689c;--bar-kiro:#7b5ec7;--bar-muse:#4b74c9;--bar-workbuddy:#4a8fb0;\n  --icon-cut:#ffffff;\n  --bar-deepseek:#4d6bfe;--bar-glm:#2563eb;--bar-minimax:#e11d48;--bar-kimi:#334155;--bar-qwen:#6d28d9;--bar-codebuddy:#0284c7;--bar-qoder:#0f766e;--bar-gemini:#4285f4;--bar-cline:#475569;--bar-amp:#f59e0b;--bar-auggie:#7c3aed;--bar-goose:#0f766e;--bar-devin:#059669;--bar-junie:#16a34a;--bar-openrouter:#6366f1;--bar-siliconflow:#8b5cf6;--bar-balances:#0f766e;--bar-fx:#6366f1;\n  --relay-0:#0284c7;--relay-1:#0d9488;--relay-2:#4f46e5;--relay-3:#7c3aed;--relay-4:#0891b2;--relay-5:#475569;\n  --line-codex:#4a4742;--line-ag:#3b8c74;--line-dsh:#4e6dd8;--line-other:#4a8f6d;\n  --line-claude:#c27d62;--line-opencode:#5a829c;--line-grok:#4a4742;--line-cursor:#6b7280;--line-pi:#4d9f8a;--line-copilot:#9e689c;--line-kiro:#7b5ec7;--line-muse:#4b74c9;--line-workbuddy:#4a8fb0;\n  --line-deepseek:#4d6bfe;--line-glm:#2563eb;--line-minimax:#e11d48;--line-kimi:#334155;--line-qwen:#6d28d9;--line-codebuddy:#0284c7;--line-qoder:#0f766e;--line-gemini:#4285f4;--line-cline:#475569;--line-amp:#f59e0b;--line-auggie:#7c3aed;--line-goose:#0f766e;--line-devin:#059669;--line-junie:#16a34a;--line-openrouter:#6366f1;--line-siliconflow:#8b5cf6;--line-balances:#0f766e;--line-fx:#6366f1;\n  --grad-ag:linear-gradient(90deg,#2e86de,#3b9c7e);--grad-dsh:linear-gradient(90deg,#4e6dd8,#6875e8);\n  --tone-warn:#cc8424;--tone-hot:#cf4b58;\n  --tone-warn-solid:#cc8424;--tone-hot-solid:#cf4b58;--tone-zero:rgba(23,19,10,0.22);\n  --dsh-icon:#4d6bfe;--chk-bg:rgba(23,19,10,0.03);--chk-edge:rgba(23,19,10,0.24);--chk-on:#4a4640;--chk-mark:#ffffff;--focus:rgba(77,107,254,0.50);\n  --seg-bg:rgba(23,19,10,0.055);--seg-on:#ffffff;--seg-edge:rgba(23,19,10,0.08);\n}\n:host([data-flush-top]){border-top:none;margin-top:0;padding-top:4px;}\n:host([night]){\n  color-scheme:dark;\n  --fg:#f4f3f8;--sub:#b4b1be;--muted:#9895a3;\n  --edge-soft:rgba(255,255,255,0.085);\n  --pop-bg:#1e1e24;--pop-shadow:0 12px 32px rgba(0,0,0,0.48),0 2px 8px rgba(0,0,0,0.28);\n  --bar-bg:rgba(255,255,255,0.045);\n  --bar-edge:rgba(255,255,255,0.085);\n  --bar-shine:rgba(255,255,255,0.06);\n  --bar-shadow:0 1px 3px rgba(0,0,0,0.24);\n  --track:rgba(255,255,255,0.12);\n  --item-hover:rgba(255,255,255,0.06);\n  --item-active:rgba(255,255,255,0.085);\n  --group-active:rgba(255,255,255,0.036);\n  --warn-fg:#ffd07a;--hot-fg:#ffb3b8;\n  --btn-hover:rgba(255,255,255,0.12);\n  --btn-active:rgba(255,255,255,0.16);\n  --usage-bg:rgba(255,255,255,0.085);--usage-hover:rgba(255,255,255,0.145);\n  --bar-codex:#b8b5c2;--bar-ag:#56b395;--bar-dsh:#7892ec;--bar-other:#5cb085;\n  --bar-claude:#cc896e;--bar-opencode:#729db8;--opencode-inner:#4b4646;--bar-grok:#b8b5c2;--bar-cursor:#9ca3af;--bar-pi:#5cad97;--bar-copilot:#b57fb3;--bar-kiro:#957be0;--bar-muse:#6b91e0;--bar-workbuddy:#62a8c9;\n  --icon-cut:#19191e;\n  --bar-deepseek:#758eff;--bar-glm:#60a5fa;--bar-minimax:#fb7185;--bar-kimi:#cbd5e1;--bar-qwen:#a78bfa;--bar-codebuddy:#38bdf8;--bar-qoder:#2dd4bf;--bar-gemini:#60a5fa;--bar-cline:#cbd5e1;--bar-amp:#fbbf24;--bar-auggie:#a78bfa;--bar-goose:#2dd4bf;--bar-devin:#34d399;--bar-junie:#4ade80;--bar-openrouter:#818cf8;--bar-siliconflow:#a78bfa;--bar-balances:#2dd4bf;--bar-fx:#818cf8;\n  --relay-0:#38bdf8;--relay-1:#2dd4bf;--relay-2:#818cf8;--relay-3:#a78bfa;--relay-4:#22d3ee;--relay-5:#94a3b8;\n  --line-codex:#b8b5c2;--line-ag:#56b395;--line-dsh:#7892ec;--line-other:#5cb085;\n  --line-claude:#cc896e;--line-opencode:#729db8;--line-grok:#b8b5c2;--line-cursor:#9ca3af;--line-pi:#5cad97;--line-copilot:#b57fb3;--line-kiro:#957be0;--line-muse:#6b91e0;--line-workbuddy:#62a8c9;\n  --line-deepseek:#758eff;--line-glm:#60a5fa;--line-minimax:#fb7185;--line-kimi:#cbd5e1;--line-qwen:#a78bfa;--line-codebuddy:#38bdf8;--line-qoder:#2dd4bf;--line-gemini:#60a5fa;--line-cline:#cbd5e1;--line-amp:#fbbf24;--line-auggie:#a78bfa;--line-goose:#2dd4bf;--line-devin:#34d399;--line-junie:#4ade80;--line-openrouter:#818cf8;--line-siliconflow:#a78bfa;--line-balances:#2dd4bf;--line-fx:#818cf8;\n  --grad-ag:linear-gradient(90deg,#4ea1ff,#56b395);--grad-dsh:linear-gradient(90deg,#7892ec,#948cf5);\n  --tone-warn:#dfa03a;--tone-hot:#e3626e;\n  --tone-warn-solid:#dfa03a;--tone-hot-solid:#e3626e;--tone-zero:rgba(255,255,255,0.24);\n  --dsh-icon:#758eff;--chk-bg:rgba(255,255,255,0.04);--chk-edge:rgba(255,255,255,0.22);--chk-on:#464454;--chk-mark:#e8e6f2;--focus:rgba(117,142,255,0.55);\n  --seg-bg:rgba(255,255,255,0.085);--seg-on:rgba(255,255,255,0.16);--seg-edge:rgba(255,255,255,0.08);\n}\n*,*::before,*::after{box-sizing:border-box;font-variant-numeric:tabular-nums;-webkit-app-region:no-drag}\n:where(button,input){font-family:inherit;color:inherit}\nbutton{cursor:pointer;border:0;background:transparent;padding:0}\nbutton:focus-visible,input:focus-visible{outline:2px solid var(--focus);outline-offset:1px}\nbutton:disabled{opacity:0.55;cursor:default}\n\n.shell{width:100%;min-width:0;color:var(--fg)}\n\n.bar{\n  display:flex;flex-direction:column;gap:5px;width:100%;min-width:0;\n}\n.bar-head{\n  display:flex;align-items:center;justify-content:space-between;gap:6px;\n  width:100%;height:24px;padding:0 8px 0 5px;min-width:0;\n}\n.bar-toggle{\n  display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 4px 0 2px;\n  border-radius:6px;color:var(--sub);min-width:0;flex:none;\n  transition:color 120ms cubic-bezier(0.22,1,0.36,1),background 120ms cubic-bezier(0.22,1,0.36,1);\n}\n.bar-toggle:hover{color:var(--fg);background:var(--item-hover)}\n.bar-title{\n  font-size:11.5px;font-weight:600;line-height:1;letter-spacing:0.01em;color:var(--sub);\n}\n.bar-toggle:hover .bar-title{color:var(--fg)}\n.back-icon{flex:none;color:var(--sub)}\n.back-icon[hidden]{display:none}\n.head-actions{\n  display:inline-flex;align-items:center;gap:2px;flex:none;min-width:0;\n}\n.more-pop{\n  width:218px;max-width:calc(100vw - 16px);max-height:min(72vh,380px);overflow-y:auto;\n  padding:5px;border-radius:10px;border:1px solid var(--bar-edge);\n  background:var(--pop-bg);color:var(--fg);box-shadow:var(--pop-shadow);\n  font-size:12px;line-height:1.35;z-index:9999;\n}\n@supports (position-area: block-end){\n  .more-pop{\n    inset:auto;margin:4px 0 0;\n    position-area:block-end span-inline-start;\n    position-try-fallbacks:flip-block,flip-inline,flip-block flip-inline;\n  }\n}\n@supports not (position-area: block-end){\n  .more-pop{position:fixed;inset:auto;margin:0}\n}\n@supports not selector(:popover-open){\n  .more-pop:not(.\\:popover-open){display:none}\n}\n@media (prefers-reduced-motion: no-preference){\n  .more-pop{\n    opacity:0;transform:translateY(-3px);\n    transition:opacity,transform,display,overlay;\n    transition-duration:110ms;\n    transition-timing-function:cubic-bezier(0.22,1,0.36,1);\n    transition-behavior:allow-discrete;\n  }\n  .more-pop:is(:popover-open,.\\:popover-open){\n    opacity:1;transform:translateY(0);\n    transition-duration:140ms;\n  }\n  @starting-style{\n    .more-pop:is(:popover-open,.\\:popover-open){opacity:0;transform:translateY(-3px)}\n  }\n}\n.pop-item{\n  display:flex;align-items:center;gap:7px;width:100%;height:26px;padding:0 7px;\n  border-radius:6px;font-size:11.5px;font-weight:500;color:var(--fg);text-align:left;\n  transition:background 110ms cubic-bezier(0.22,1,0.36,1),color 110ms ease;\n}\n.pop-item:hover{background:var(--item-hover)}\n.pop-item:active{background:var(--item-active)}\n.pop-item:disabled{opacity:0.5;cursor:default}\n.pop-item svg{flex:none;color:var(--sub)}\n.pop-item-end{margin-left:auto;font-size:10px;font-weight:500;color:var(--muted);white-space:nowrap}\n.pop-sep{border:0;height:1px;background:var(--edge-soft);margin:4px 4px}\n.pop-head{\n  display:flex;align-items:center;justify-content:space-between;gap:6px;\n  padding:2px 7px 3px;font-size:10.5px;font-weight:600;color:var(--muted);\n}\n.pop-reset{\n  font-size:10.5px;font-weight:500;color:var(--dsh-icon);padding:1px 4px;border-radius:4px;\n}\n.pop-reset:hover{background:var(--item-hover)}\n.pop-chk{\n  display:flex;align-items:center;gap:6px;min-height:24px;padding:2px 7px;border-radius:6px;\n  font-size:11.5px;color:var(--fg);cursor:pointer;\n  transition:background 110ms cubic-bezier(0.22,1,0.36,1);\n}\n.pop-chk:hover{background:var(--item-hover)}\n.pop-chk.pop-sub{padding-left:22px;font-size:11px;color:var(--sub)}\n.pop-chk input{\n  appearance:none;-webkit-appearance:none;position:relative;\n  width:13px;height:13px;margin:0;border-radius:3.5px;flex:none;cursor:pointer;\n  background:var(--chk-bg);border:1px solid var(--chk-edge);\n  transition:background 110ms ease,border-color 110ms ease;\n}\n.pop-chk input:hover{border-color:var(--sub)}\n.pop-chk input:checked{background:var(--chk-on);border-color:var(--chk-on)}\n.pop-chk input:checked::after{\n  content:\"\";position:absolute;left:3.5px;top:1.2px;width:4px;height:7px;\n  border:solid var(--chk-mark);border-width:0 1.6px 1.6px 0;transform:rotate(45deg);\n}\n.pop-chk-lbl{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}\n.pop-chk-tag{font-size:9.5px;color:var(--muted);flex:none;white-space:nowrap}\n.pop-dot{width:4px;height:4px;border-radius:50%;flex:none;background:var(--dot,var(--sub));opacity:0.78}\n.pop-foot{\n  margin-top:4px;padding:4px 7px 2px;border-top:1px solid var(--edge-soft);\n  font-size:10px;line-height:1.2;color:var(--muted);opacity:0.82;\n  display:flex;align-items:center;justify-content:space-between;gap:6px;\n}\n.health-dot{width:5px;height:5px;border-radius:50%;flex:none;opacity:0.88}\n.health-dot.warn{background:var(--tone-warn-solid)}\n.bar-items{\n  display:grid;grid-template-columns:repeat(var(--cols,3),minmax(0,1fr));\n  align-items:stretch;gap:4px 3px;min-width:0;width:100%;padding:4px;\n  border-radius:10px;background:var(--bar-bg);border:1px solid var(--bar-edge);\n  box-shadow:inset 0 1px 0 var(--bar-shine),var(--bar-shadow);\n}\n.shell[data-open=\"true\"] .bar-items{display:none}\n.bar.empty .bar-items{display:block}\n.shell[data-open=\"true\"] .bar.empty .bar-items{display:none}\n.item{\n  display:flex;flex-direction:column;align-items:center;justify-content:center;\n  width:100%;height:100%;min-width:0;min-height:48px;padding:4px 3px;border-radius:7px;\n  border:1px solid transparent;\n  transition:background 120ms cubic-bezier(0.22,1,0.36,1),border-color 120ms cubic-bezier(0.22,1,0.36,1),transform 140ms ease;\n}\n.item:hover{background:var(--item-hover)}\n.item.active{background:var(--item-active);border-color:var(--bar-edge);box-shadow:inset 0 1px 0 var(--bar-shine)}\n.item-top{display:flex;align-items:center;justify-content:center;gap:4px;height:16px}\n.gauge{display:contents}\n.shell[data-summary=\"bar\"] .ring-svg{display:none}\n.shell[data-summary=\"ring\"] .item{min-height:52px;padding:5px 3px 4px}\n.shell[data-summary=\"ring\"] .item-top{height:27px;gap:5px}\n.shell[data-summary=\"ring\"] .gauge{\n  position:relative;display:inline-flex;align-items:center;justify-content:center;\n  width:26px;height:26px;flex:none;\n}\n.shell[data-summary=\"ring\"] .gauge .icon-box,\n.shell[data-summary=\"ring\"] .gauge .icon-box svg{width:12px;height:12px}\n.shell[data-summary=\"ring\"] .ring-svg{\n  position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;\n}\n.ring-track{fill:none;stroke:var(--track);stroke-width:2}\n.ring-arc{\n  fill:none;stroke:var(--tone);stroke-width:2;stroke-linecap:round;\n  transition:stroke-dashoffset 240ms cubic-bezier(0.22,1,0.36,1),stroke 160ms ease;\n}\n:host([night]) .ring-arc{\n  filter:drop-shadow(0 0 2.5px color-mix(in srgb,var(--tone) 38%,transparent));\n}\n.shell[data-summary=\"ring\"] .mini-bar{display:none}\n.shell[data-summary=\"ring\"] .name{margin-top:3px}\n.shell[data-summary=\"ring\"] .gauge.alert::after{\n  content:\"\";position:absolute;inset:-1.5px;border-radius:50%;\n  border:1.5px solid var(--tone-hot-solid);opacity:0;pointer-events:none;\n  animation:jadePulse 2.2s ease-out infinite;\n}\n@keyframes jadePulse{\n  0%{transform:scale(0.96);opacity:0.55}\n  70%,100%{transform:scale(1.18);opacity:0}\n}\n.mini-bar{width:36px;height:3px;border-radius:4px;margin-top:3.5px;background:var(--track);overflow:hidden}\n.mini-fill{display:block;height:100%;background:var(--tone);border-radius:inherit;width:0}\n.mini-fill.nonzero{width:max(4px,calc(var(--level)*1%))}\n.shell[data-compact=\"true\"][data-open=\"false\"] .bar-items{\n  display:flex;flex-wrap:wrap;align-items:center;gap:3px;padding:3px 4px;border-radius:9px;\n}\n.shell[data-compact=\"true\"][data-open=\"false\"] .item{\n  flex:1 1 auto;width:auto;min-height:24px;padding:2px 6px;border-radius:6px;\n}\n.shell[data-compact=\"true\"][data-open=\"false\"] :is(.name,.mini-bar){display:none}\n.shell[data-compact=\"true\"][data-open=\"false\"] .item-top{height:20px;gap:4px}\n.shell[data-compact=\"true\"][data-open=\"false\"] .pct{font-size:11.5px}\n.shell[data-compact=\"true\"][data-open=\"false\"][data-summary=\"ring\"] .item{min-height:28px;padding:2px 6px}\n.shell[data-compact=\"true\"][data-open=\"false\"][data-summary=\"ring\"] .item-top{height:22px;gap:4px}\n.shell[data-compact=\"true\"][data-open=\"false\"][data-summary=\"ring\"] .gauge{width:22px;height:22px}\n.shell[data-compact=\"true\"][data-open=\"false\"][data-summary=\"ring\"] .gauge .icon-box,\n.shell[data-compact=\"true\"][data-open=\"false\"][data-summary=\"ring\"] .gauge .icon-box svg{width:11px;height:11px}\n.item:active{transform:scale(.96)}\n.icon-box{\n  display:inline-flex;align-items:center;justify-content:center;\n  width:14px;height:14px;flex:none;color:var(--fg);\n}\n.brand-svg{display:block;flex:none}\n.pct{font-size:12.5px;font-weight:700;line-height:1;letter-spacing:-0.02em;color:var(--fg);white-space:nowrap}\n.pct.zero,.pct.none{color:var(--muted);font-weight:600}\n.pct.warn{color:var(--warn-fg)}\n.pct.hot{color:var(--hot-fg)}\n.name{\n  height:15px;line-height:15px;margin-top:2px;font-size:10px;font-weight:500;\n  letter-spacing:-0.01em;color:var(--sub);opacity:0.88;max-width:100%;\n  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;\n}\n.empty-btn{\n  display:flex;align-items:center;justify-content:flex-start;gap:6px;\n  padding:6px 8px;min-height:46px;border-radius:7px;font-size:11.5px;color:var(--sub);\n  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;\n}\n\n.empty-btn:hover{background:var(--item-hover)}\n.chev-icon{transition:transform 160ms cubic-bezier(0.22,1,0.36,1)}\n.shell[data-open=\"true\"] .chev-icon{transform:rotate(180deg)}\n\n.drawer{\n  padding:3px 0 1px;font-size:12px;line-height:1.35;\n  transform-origin:top center;\n  animation:jadeIn 160ms cubic-bezier(0.22,1,0.36,1);\n}\n.drawer[hidden]{display:none}\n@keyframes jadeIn{\n  from{opacity:0;transform:translateY(-3px)}\n  to{opacity:1;transform:translateY(0)}\n}\n\n.groups{display:grid;grid-template-columns:62px minmax(0,1fr) 36px 68px;gap:1px 6px}\n.groups > *,.group > *{grid-column:1/-1}\n.groups .group,.groups .line{display:grid;grid-template-columns:subgrid}\n.groups .line{column-gap:inherit}\n.groups .group{row-gap:0;column-gap:inherit}\n.sub-tree{\n  position:relative;grid-column:1/-1;margin:2px 0 1px;padding:0;border-left:none;\n  display:grid;grid-template-columns:subgrid;column-gap:inherit;row-gap:1px;\n}\n.sub-tree::before{\n  content:\"\";position:absolute;left:4.5px;top:9px;bottom:10px;width:1px;\n  border-radius:99px;background:var(--edge-soft);pointer-events:none;\n}\n.sub-tree > *{grid-column:1/-1}\n.sub-tree .line{display:grid;grid-template-columns:subgrid;column-gap:inherit}\n.sub-tree .label{padding-left:10px}\n.sub-head{\n  grid-column:1/-1;display:flex;align-items:center;gap:5px;min-width:0;\n  height:20px;margin:0 0 1px;padding:0 0 0 10px;\n  font-size:11px;font-weight:600;color:var(--sub);\n}\n.sub-head + .line{margin-top:2px}\n.sub-tree .sub-head:not(:first-child){margin-top:5px}\n.sub-name{\n  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;\n}\n.bal-row{\n  grid-column:1/-1;display:flex;align-items:center;gap:5px;min-width:0;\n  min-height:22px;padding:1px 4px 1px 14px;margin:6px -4px 0;border-radius:6px;\n  transition:background 120ms cubic-bezier(0.22,1,0.36,1);\n}\n.sub-tree > .bal-row:first-child{margin-top:0}\n.bal-row:hover{background:var(--item-hover)}\n.bal-right{\n  margin-left:auto;display:inline-flex;align-items:baseline;gap:3px;flex:none;white-space:nowrap;\n}\n.bal-right[data-alt]{\n  display:grid;grid-template-columns:auto;align-items:center;justify-items:end;\n}\n.bal-right[data-alt] .bal-main{\n  grid-area:1/1;display:inline-flex;align-items:baseline;gap:3px;white-space:nowrap;\n  transition:opacity 130ms cubic-bezier(0.22,1,0.36,1);\n}\n.bal-right[data-alt]::after{\n  content:attr(data-alt);\n  grid-area:1/1;font-size:10.5px;font-weight:500;line-height:1;color:var(--sub);\n  white-space:nowrap;opacity:0;pointer-events:none;\n  transition:opacity 130ms cubic-bezier(0.22,1,0.36,1);\n}\n.bal-row:hover .bal-right[data-alt] .bal-main{opacity:0}\n.bal-row:hover .bal-right[data-alt]::after{opacity:0.96}\n.bal-val{font-size:12px;font-weight:700;line-height:1;color:var(--fg)}\n.bal-val.warn{color:var(--warn-fg)}\n.bal-val.hot{color:var(--hot-fg)}\n.bal-val.unlim{color:var(--sub);font-weight:600;font-size:11px}\n.bal-unit{font-size:10px;font-weight:500;line-height:1;color:var(--muted)}\n.bal-unit.warn{color:var(--warn-fg);font-weight:600}\n.bal-unit.hot{color:var(--hot-fg);font-weight:600}\n.aux-toggle-btn{\n  margin-left:auto;display:inline-flex;align-items:center;justify-content:center;\n  width:20px;height:20px;border-radius:5px;color:var(--muted);opacity:0.72;flex:none;\n  transition:opacity 120ms ease,background 120ms ease,color 120ms ease;\n}\n.aux-toggle-btn:hover{opacity:1;background:var(--item-hover);color:var(--fg)}\n.aux-toggle-btn[aria-expanded=\"true\"]{opacity:0.95;color:var(--sub)}\n.aux-toggle-chev{flex:none;transition:transform 150ms cubic-bezier(0.22,1,0.36,1)}\n.aux-toggle-btn[aria-expanded=\"true\"] .aux-toggle-chev{transform:rotate(180deg)}\n.sub-aux-body{\n  grid-column:1/-1;margin:6px 0 0;padding:5px 0 0;\n  border-top:1px solid var(--edge-soft);\n  display:grid;grid-template-columns:subgrid;column-gap:inherit;row-gap:1px;\n  animation:jadeIn 150ms cubic-bezier(0.22,1,0.36,1);\n}\n.sub-aux-body > *{grid-column:1/-1}\n.sub-aux-body .line{display:grid;grid-template-columns:subgrid;column-gap:inherit}\n.aux-head{\n  grid-column:1/-1;display:flex;align-items:center;gap:5px;min-width:0;\n  height:17px;margin:0 0 2px;padding:0;\n  font-size:10px;font-weight:500;color:var(--muted);\n}\n.aux-head .icon-box{opacity:0.72}\n.sub-aux-body .label{font-size:10.5px;color:var(--muted)}\n.sub-aux-body .track{height:2.5px}\n.sub-aux-body .fill{opacity:0.62}\n.sub-aux-body .val{font-size:11px;font-weight:600;color:var(--muted)}\n.sub-aux-body .stamp{font-size:10px;opacity:0.78}\n.more-ch-btn{\n  grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:4px;\n  height:22px;margin-top:5px;border-radius:6px;font-size:10.5px;font-weight:500;\n  color:var(--sub);background:var(--bar-bg);border:1px solid var(--edge-soft);\n  transition:background 120ms ease,color 120ms ease;\n}\n.more-ch-btn:hover{background:var(--item-hover);color:var(--fg)}\nsection.group{\n  position:relative;padding:4px 8px 4px 7px;border-radius:8px;\n  transition:background 140ms cubic-bezier(0.22,1,0.36,1),box-shadow 140ms cubic-bezier(0.22,1,0.36,1);\n}\nsection.group + section.group{margin-top:7px}\nsection.group + section.group::after{\n  content:\"\";position:absolute;left:8px;right:8px;top:-4px;height:1px;\n  background:var(--edge-soft);opacity:0.65;pointer-events:none;\n}\nsection.group.selected{\n  background:var(--group-active);\n  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--edge-soft) 95%,transparent);\n}\nsection.group.selected::before{\n  content:\"\";position:absolute;left:1px;top:8px;bottom:8px;width:2.5px;\n  border-radius:99px;background:var(--group-accent,var(--sub));opacity:0.86;\n  pointer-events:none;\n}\n.group-head{display:flex;align-items:center;gap:6px;height:21px;min-width:0;margin-bottom:2px}\n.group-name{\n  font-size:12px;font-weight:700;line-height:1.3;color:var(--fg);\n  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:none;\n}\n.plan{\n  font-size:11px;font-weight:400;line-height:1.3;color:var(--muted);opacity:0.85;\n  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;\n}\n.badge{font-size:10.5px;color:var(--muted);white-space:nowrap;flex:none;margin-left:auto}\n.stale-dot{\n  width:5px;height:5px;border-radius:50%;\n  background:var(--tone-warn-solid);opacity:0.82;flex:none;\n}\n.group-empty{font-size:11px;color:var(--muted);height:22px;display:flex;align-items:center;padding-left:20px}\n\n.line{\n  display:grid;\n  align-items:center;gap:5px;min-height:21px;margin:1px -4px 0;padding:0 4px;\n  border-radius:6px;min-width:0;\n  transition:background 120ms cubic-bezier(0.22,1,0.36,1);\n}\n.line:hover{background:var(--item-hover)}\n.label{\n  font-size:11px;font-weight:500;line-height:1;color:var(--sub);white-space:nowrap;\n  overflow:hidden;text-overflow:ellipsis;\n}\n.track{\n  height:3.5px;border-radius:999px;background:var(--track);\n  overflow:hidden;min-width:0;\n}\n.acc-badge{\n  font-size:9.5px;font-weight:600;color:var(--sub);padding:1px 5px;border-radius:99px;\n  background:var(--usage-bg);white-space:nowrap;flex:none;\n}\n.fill{\n  height:100%;border-radius:999px;background-color:var(--tone);background-image:var(--tone-grad,none);\n  width:0;max-width:100%;\n  transition:width 220ms cubic-bezier(0.22,1,0.36,1),filter 140ms ease;\n}\n.line:hover .fill.nonzero{filter:brightness(1.08)}\n:host([night]) .line:hover .fill.nonzero{filter:brightness(1.12)}\n.fill.nonzero{width:max(8px,calc(var(--level) * 1%))}\n.val{\n  font-size:11.5px;font-weight:700;line-height:1;color:var(--fg);\n  text-align:right;white-space:nowrap;\n}\n.val.zero,.val.none{color:var(--muted);font-weight:600}\n.val.warn{color:var(--warn-fg)}\n.val.hot{color:var(--hot-fg)}\n.stamp{\n  font-size:10.5px;line-height:1;color:var(--muted);opacity:0.86;text-align:right;white-space:nowrap;\n  overflow:hidden;text-overflow:ellipsis;\n}\n.stamp[data-alt]{\n  display:grid;grid-template-columns:minmax(0,1fr);align-items:center;justify-items:end;\n  opacity:1;min-width:0;\n}\n.stamp[data-alt] .stamp-main{\n  grid-area:1/1;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;\n  opacity:0.86;transition:opacity 130ms cubic-bezier(0.22,1,0.36,1);\n}\n.stamp.near-reset[data-alt] .stamp-main{opacity:1}\n.stamp[data-alt]::after{\n  content:attr(data-alt);\n  grid-area:1/1;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;\n  color:var(--sub);font-weight:500;opacity:0;pointer-events:none;\n  transition:opacity 130ms cubic-bezier(0.22,1,0.36,1);\n}\n.line:is(:hover,:focus-within) .stamp[data-alt] .stamp-main{opacity:0}\n.line:is(:hover,:focus-within) .stamp[data-alt]::after{opacity:0.96}\n\n.empty-state{\n  display:flex;flex-direction:column;align-items:center;gap:8px;\n  margin:4px 0;padding:12px 6px;text-align:center;font-size:11.5px;color:var(--muted);\n}\n.restore-btn{\n  height:24px;padding:0 10px;border-radius:6px;font-size:11px;font-weight:600;\n  color:var(--fg);background:var(--usage-bg);border:1px solid var(--bar-edge);\n  transition:background 120ms ease;\n}\n.restore-btn:hover{background:var(--usage-hover)}\n.empty-msg{margin:4px 0;padding:8px 4px;text-align:center;font-size:11.5px;color:var(--muted)}\n\n.icon-act{\n  display:inline-flex;align-items:center;justify-content:center;\n  width:20px;height:20px;border-radius:5px;color:var(--sub);background:transparent;flex:none;\n  transition:background 120ms cubic-bezier(0.22,1,0.36,1),color 120ms cubic-bezier(0.22,1,0.36,1);\n}\n.icon-act:hover{background:var(--btn-hover);color:var(--fg)}\n.seg{display:inline-flex;align-items:center;gap:1px;padding:2px;border-radius:7px;background:var(--seg-bg);flex:none}\n.seg button{\n  height:18px;padding:0 7px;border-radius:5px;font-size:10.5px;font-weight:600;line-height:1;\n  color:var(--sub);white-space:nowrap;\n  transition:background 120ms cubic-bezier(0.22,1,0.36,1),color 120ms cubic-bezier(0.22,1,0.36,1),box-shadow 120ms cubic-bezier(0.22,1,0.36,1);\n}\n.seg button:hover{color:var(--fg)}\n.seg button[aria-pressed=true]{background:var(--seg-on);color:var(--fg);box-shadow:0 0 0 1px var(--seg-edge)}\n.note{font-size:11px;color:var(--sub);line-height:1.5;padding:5px 6px;overflow-wrap:anywhere}\n.note.health-err{\n  display:block;width:100%;text-align:left;border-radius:6px;\n  color:var(--warn-fg);transition:background 120ms ease;\n}\n.note.health-err:hover{background:var(--item-hover)}\n.note.health-err[hidden]{display:none}\n.note.urgent{\n  display:flex;align-items:center;gap:6px;margin:2px 6px 6px;padding:5px 8px;border-radius:7px;\n  font-size:10.5px;font-weight:500;line-height:1.35;color:var(--hot-fg);\n  background:color-mix(in srgb,var(--tone-hot-solid) 8%,transparent);\n  border:1px solid color-mix(in srgb,var(--tone-hot-solid) 18%,transparent);\n  border-left:2px solid var(--tone-hot-solid);\n}\n.urgent-icon{flex:none;opacity:0.9}\n.urgent-text{min-width:0;overflow-wrap:anywhere}\n.trend-head{display:flex;align-items:center;gap:6px;padding:0 2px 4px}\n.trend-head .seg{flex:none}\n.trend-caption{\n  margin-left:auto;height:20px;padding:0 6px;border-radius:5px;\n  font-size:10.5px;font-weight:500;color:var(--muted);line-height:1;\n  display:inline-flex;align-items:center;flex:none;white-space:nowrap;\n  transition:background 120ms cubic-bezier(0.22,1,0.36,1),color 120ms ease;\n}\n.trend-caption:hover{background:var(--btn-hover);color:var(--fg)}\n.trend-caption:disabled:hover{background:transparent;color:var(--muted)}\n.plot{display:block;width:100%;height:40px;color:var(--fg);margin-top:4px;cursor:crosshair;touch-action:none}\n.scrub-line,.scrub-dot{pointer-events:none}\n.end-dot{pointer-events:none}\n.series{margin:3px 2px 5px;padding:6px 8px 5px;border-radius:8px;background:var(--bar-bg);border:1px solid var(--edge-soft)}\n.series-head{display:flex;align-items:center;justify-content:space-between;gap:6px}\n.series strong{font-size:11.5px;font-weight:600;display:inline-flex;align-items:center;gap:5px;min-width:0}\n.series small{color:var(--muted);font-size:10px;white-space:nowrap;flex:none}\n.series .note{padding:0;margin-top:3px;font-size:10px;color:var(--muted)}\n.advice{\n  display:flex;align-items:flex-start;gap:8px;margin:2px 2px 6px;padding:7px 9px;\n  border-radius:8px;background:var(--bar-bg);border:1px solid var(--edge-soft);\n  width:calc(100% - 4px);text-align:left;\n}\n.advice.interactive{\n  cursor:pointer;transition:background 130ms cubic-bezier(0.22,1,0.36,1),border-color 130ms cubic-bezier(0.22,1,0.36,1);\n}\n.advice.interactive:hover{background:var(--item-hover);border-color:var(--bar-edge)}\n.advice.warn{border-color:color-mix(in srgb,var(--tone-warn-solid) 30%,transparent)}\n.advice.hot{border-color:color-mix(in srgb,var(--tone-hot-solid) 32%,transparent)}\n.advice-icon{\n  width:22px;height:22px;border-radius:50%;display:grid;place-items:center;flex:none;\n  background:var(--usage-bg);color:var(--sub);\n}\n.advice.warn .advice-icon{color:var(--warn-fg)}\n.advice.hot .advice-icon{color:var(--hot-fg)}\n.advice-body{min-width:0;flex:1}\n.advice-title{font-size:12px;font-weight:700;line-height:1.35;color:var(--fg)}\n.advice-text{font-size:11px;line-height:1.5;color:var(--sub);margin-top:2px;overflow-wrap:anywhere}\n.advice .note{padding:0;margin-top:3px;font-size:10px;color:var(--muted);line-height:1.45}\n.stamp.near-reset{color:var(--dsh-icon);font-weight:600;opacity:1}\n.stamp.resetting{color:var(--muted);opacity:0.78}\n.stamp.stamp-btn{\n  display:inline-flex;align-items:center;justify-content:flex-end;\n  padding:1px 4px;margin-right:-4px;border-radius:4px;\n  font-size:inherit;line-height:1.2;color:var(--sub);opacity:0.92;\n  transition:background 120ms ease,color 120ms ease;\n}\n.stamp.stamp-btn:hover{background:var(--btn-hover);color:var(--fg)}\n.stamp.stamp-btn:disabled{opacity:0.55;cursor:default}\n.stamp.stamp-btn:disabled:hover{background:transparent;color:var(--sub)}\n.val{cursor:pointer;border-radius:4px}\n.val:disabled{opacity:1;cursor:default}\n.val:hover{background:var(--btn-hover)}\n.val:disabled:hover{background:transparent}\n.bar .item-top{white-space:nowrap}\n.line{min-height:21px;height:auto}\n.group-head{height:auto;min-height:21px;flex-wrap:nowrap}\n.group-name,.plan{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.item .name{height:auto;min-height:15px;white-space:normal;overflow-wrap:anywhere}\n.shell.remaining .pct.wide{font-size:10px}\n\n@container (max-width: 242px){\n  .bar-head{padding:0 6px 0 4px}\n  section.group{padding:4px 6px}\n  .groups{grid-template-columns:56px minmax(0,1fr) 34px 64px;column-gap:5px}\n  .bar-items{gap:1px;padding:3px 2px}\n  .item{padding-inline:0}\n  .item-top{gap:2px}\n  .shell[data-summary=\"ring\"] .item-top{height:23px;gap:2.5px}\n  .shell[data-summary=\"ring\"] .gauge{width:21px;height:21px}\n  .shell[data-summary=\"ring\"] .gauge .icon-box,\n  .shell[data-summary=\"ring\"] .gauge .icon-box svg{width:10px;height:10px}\n  .pct.wide{font-size:9.5px}\n  .pct{font-size:11px}\n  .name{font-size:10px}\n  .val{font-size:11px}\n  .stamp{font-size:10px}\n  .seg button{padding:0 5px;font-size:10px}\n}\n@media (prefers-reduced-motion: reduce){\n  *,*::before,*::after{animation:none!important;transition:none!important}\n}\n.plot:focus-visible{outline:1.5px solid var(--focus);outline-offset:2px;border-radius:4px}\n.stamp.stamp-btn.synced{color:var(--dsh-icon);opacity:1}\n@container (max-width: 224px){\n  .groups{grid-template-columns:50px minmax(0,1fr) 32px 60px;column-gap:4px}\n  .stamp{font-size:9.5px}\n  .label{font-size:10.5px}\n}\n";
+const JADE_PANEL_CSS = "\n:host{\n  display:block;box-sizing:border-box;width:100%;min-width:0;\n  padding:8px 0 0;margin-top:6px;border-top:1px solid var(--edge-soft);\n  container-type:inline-size;font-family:inherit;font-variant-numeric:tabular-nums;\n  color-scheme:light;\n  --fg:#2c2924;--sub:#686058;--muted:#7a7269;\n  --edge-soft:rgba(23,19,10,0.08);\n  --pop-bg:#ffffff;--pop-shadow:0 10px 28px rgba(23,19,10,0.14),0 2px 6px rgba(23,19,10,0.06);\n  --bar-bg:rgba(23,19,10,0.036);\n  --bar-edge:rgba(23,19,10,0.068);\n  --bar-shine:rgba(255,255,255,0.62);\n  --bar-shadow:0 1px 2px rgba(23,19,10,0.045);\n  --track:rgba(23,19,10,0.095);\n  --item-hover:rgba(23,19,10,0.045);\n  --item-active:rgba(23,19,10,0.052);\n  --group-active:rgba(23,19,10,0.026);\n  --warn-fg:#8a4f00;--hot-fg:#a11f30;\n  --btn-hover:rgba(23,19,10,0.09);\n  --btn-active:rgba(23,19,10,0.12);\n  --usage-bg:rgba(23,19,10,0.055);--usage-hover:rgba(23,19,10,0.105);\n  --bar-codex:#4a4742;--bar-ag:#3b8c74;--bar-dsh:#4e6dd8;--bar-other:#4a8f6d;\n  --bar-claude:#c27d62;--bar-opencode:#5a829c;--opencode-inner:#cfcecd;--bar-grok:#4a4742;--bar-cursor:#6b7280;--bar-pi:#4d9f8a;--bar-copilot:#9e689c;--bar-kiro:#7b5ec7;--bar-muse:#4b74c9;--bar-workbuddy:#4a8fb0;\n  --icon-cut:#ffffff;\n  --bar-deepseek:#4d6bfe;--bar-glm:#2563eb;--bar-minimax:#e11d48;--bar-kimi:#334155;--bar-qwen:#6d28d9;--bar-codebuddy:#0284c7;--bar-qoder:#0f766e;--bar-gemini:#4285f4;--bar-cline:#475569;--bar-amp:#f59e0b;--bar-auggie:#7c3aed;--bar-goose:#0f766e;--bar-devin:#059669;--bar-junie:#16a34a;--bar-openrouter:#6366f1;--bar-siliconflow:#8b5cf6;--bar-balances:#0f766e;--bar-fx:#6366f1;\n  --relay-0:#0284c7;--relay-1:#0d9488;--relay-2:#4f46e5;--relay-3:#7c3aed;--relay-4:#0891b2;--relay-5:#475569;\n  --line-codex:#4a4742;--line-ag:#3b8c74;--line-dsh:#4e6dd8;--line-other:#4a8f6d;\n  --line-claude:#c27d62;--line-opencode:#5a829c;--line-grok:#4a4742;--line-cursor:#6b7280;--line-pi:#4d9f8a;--line-copilot:#9e689c;--line-kiro:#7b5ec7;--line-muse:#4b74c9;--line-workbuddy:#4a8fb0;\n  --line-deepseek:#4d6bfe;--line-glm:#2563eb;--line-minimax:#e11d48;--line-kimi:#334155;--line-qwen:#6d28d9;--line-codebuddy:#0284c7;--line-qoder:#0f766e;--line-gemini:#4285f4;--line-cline:#475569;--line-amp:#f59e0b;--line-auggie:#7c3aed;--line-goose:#0f766e;--line-devin:#059669;--line-junie:#16a34a;--line-openrouter:#6366f1;--line-siliconflow:#8b5cf6;--line-balances:#0f766e;--line-fx:#6366f1;\n  --grad-ag:linear-gradient(90deg,#2e86de,#3b9c7e);--grad-dsh:linear-gradient(90deg,#4e6dd8,#6875e8);\n  --tone-warn:#cc8424;--tone-hot:#cf4b58;\n  --tone-warn-solid:#cc8424;--tone-hot-solid:#cf4b58;--tone-zero:rgba(23,19,10,0.22);\n  --dsh-icon:#4d6bfe;--chk-bg:rgba(23,19,10,0.03);--chk-edge:rgba(23,19,10,0.24);--chk-on:#4a4640;--chk-mark:#ffffff;--focus:rgba(77,107,254,0.50);\n  --seg-bg:rgba(23,19,10,0.055);--seg-on:#ffffff;--seg-edge:rgba(23,19,10,0.08);\n}\n:host([data-flush-top]){border-top:none;margin-top:0;padding-top:4px;}\n:host([night]){\n  color-scheme:dark;\n  --fg:#f4f3f8;--sub:#b4b1be;--muted:#9895a3;\n  --edge-soft:rgba(255,255,255,0.085);\n  --pop-bg:#1e1e24;--pop-shadow:0 12px 32px rgba(0,0,0,0.48),0 2px 8px rgba(0,0,0,0.28);\n  --bar-bg:rgba(255,255,255,0.045);\n  --bar-edge:rgba(255,255,255,0.085);\n  --bar-shine:rgba(255,255,255,0.06);\n  --bar-shadow:0 1px 3px rgba(0,0,0,0.24);\n  --track:rgba(255,255,255,0.12);\n  --item-hover:rgba(255,255,255,0.06);\n  --item-active:rgba(255,255,255,0.085);\n  --group-active:rgba(255,255,255,0.036);\n  --warn-fg:#ffd07a;--hot-fg:#ffb3b8;\n  --btn-hover:rgba(255,255,255,0.12);\n  --btn-active:rgba(255,255,255,0.16);\n  --usage-bg:rgba(255,255,255,0.085);--usage-hover:rgba(255,255,255,0.145);\n  --bar-codex:#b8b5c2;--bar-ag:#56b395;--bar-dsh:#7892ec;--bar-other:#5cb085;\n  --bar-claude:#cc896e;--bar-opencode:#729db8;--opencode-inner:#4b4646;--bar-grok:#b8b5c2;--bar-cursor:#9ca3af;--bar-pi:#5cad97;--bar-copilot:#b57fb3;--bar-kiro:#957be0;--bar-muse:#6b91e0;--bar-workbuddy:#62a8c9;\n  --icon-cut:#19191e;\n  --bar-deepseek:#758eff;--bar-glm:#60a5fa;--bar-minimax:#fb7185;--bar-kimi:#cbd5e1;--bar-qwen:#a78bfa;--bar-codebuddy:#38bdf8;--bar-qoder:#2dd4bf;--bar-gemini:#60a5fa;--bar-cline:#cbd5e1;--bar-amp:#fbbf24;--bar-auggie:#a78bfa;--bar-goose:#2dd4bf;--bar-devin:#34d399;--bar-junie:#4ade80;--bar-openrouter:#818cf8;--bar-siliconflow:#a78bfa;--bar-balances:#2dd4bf;--bar-fx:#818cf8;\n  --relay-0:#38bdf8;--relay-1:#2dd4bf;--relay-2:#818cf8;--relay-3:#a78bfa;--relay-4:#22d3ee;--relay-5:#94a3b8;\n  --line-codex:#b8b5c2;--line-ag:#56b395;--line-dsh:#7892ec;--line-other:#5cb085;\n  --line-claude:#cc896e;--line-opencode:#729db8;--line-grok:#b8b5c2;--line-cursor:#9ca3af;--line-pi:#5cad97;--line-copilot:#b57fb3;--line-kiro:#957be0;--line-muse:#6b91e0;--line-workbuddy:#62a8c9;\n  --line-deepseek:#758eff;--line-glm:#60a5fa;--line-minimax:#fb7185;--line-kimi:#cbd5e1;--line-qwen:#a78bfa;--line-codebuddy:#38bdf8;--line-qoder:#2dd4bf;--line-gemini:#60a5fa;--line-cline:#cbd5e1;--line-amp:#fbbf24;--line-auggie:#a78bfa;--line-goose:#2dd4bf;--line-devin:#34d399;--line-junie:#4ade80;--line-openrouter:#818cf8;--line-siliconflow:#a78bfa;--line-balances:#2dd4bf;--line-fx:#818cf8;\n  --grad-ag:linear-gradient(90deg,#4ea1ff,#56b395);--grad-dsh:linear-gradient(90deg,#7892ec,#948cf5);\n  --tone-warn:#dfa03a;--tone-hot:#e3626e;\n  --tone-warn-solid:#dfa03a;--tone-hot-solid:#e3626e;--tone-zero:rgba(255,255,255,0.24);\n  --dsh-icon:#758eff;--chk-bg:rgba(255,255,255,0.04);--chk-edge:rgba(255,255,255,0.22);--chk-on:#464454;--chk-mark:#e8e6f2;--focus:rgba(117,142,255,0.55);\n  --seg-bg:rgba(255,255,255,0.085);--seg-on:rgba(255,255,255,0.16);--seg-edge:rgba(255,255,255,0.08);\n}\n*,*::before,*::after{box-sizing:border-box;font-variant-numeric:tabular-nums;-webkit-app-region:no-drag}\n:where(button,input){font-family:inherit;color:inherit}\nbutton{cursor:pointer;border:0;background:transparent;padding:0}\nbutton:focus-visible,input:focus-visible{outline:2px solid var(--focus);outline-offset:1px}\nbutton:disabled{opacity:0.55;cursor:default}\n\n.shell{width:100%;min-width:0;color:var(--fg)}\n\n.bar{\n  display:flex;flex-direction:column;gap:5px;width:100%;min-width:0;\n}\n.bar-head{\n  display:flex;align-items:center;justify-content:space-between;gap:6px;\n  width:100%;height:24px;padding:0 8px 0 5px;min-width:0;\n}\n.bar-toggle{\n  display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 4px 0 2px;\n  border-radius:6px;color:var(--sub);min-width:0;flex:none;\n  transition:color 120ms cubic-bezier(0.22,1,0.36,1),background 120ms cubic-bezier(0.22,1,0.36,1);\n}\n.bar-toggle:hover{color:var(--fg);background:var(--item-hover)}\n.bar-title{\n  font-size:11.5px;font-weight:600;line-height:1;letter-spacing:0.01em;color:var(--sub);\n}\n.bar-toggle:hover .bar-title{color:var(--fg)}\n.back-icon{flex:none;color:var(--sub)}\n.back-icon[hidden]{display:none}\n.head-actions{\n  display:inline-flex;align-items:center;gap:2px;flex:none;min-width:0;\n}\n.more-pop{\n  position:fixed;inset:auto;margin:0;\n  width:224px;max-width:calc(100vw - 16px);max-height:min(78vh,420px);overflow-y:auto;\n  padding:6px;border-radius:11px;border:1px solid var(--bar-edge);\n  background:var(--pop-bg);color:var(--fg);box-shadow:var(--pop-shadow);\n  font-size:12px;line-height:1.35;z-index:9999;\n}\n@supports not selector(:popover-open){\n  .more-pop:not(.\\:popover-open){display:none}\n}\n@media (prefers-reduced-motion: no-preference){\n  .more-pop{\n    opacity:0;transform:translateX(4px);\n    transition:opacity,transform,display,overlay;\n    transition-duration:110ms;\n    transition-timing-function:cubic-bezier(0.22,1,0.36,1);\n    transition-behavior:allow-discrete;\n  }\n  .more-pop[data-side=\"below\"]{transform:translateY(-3px)}\n  .more-pop:is(:popover-open,.\\:popover-open){\n    opacity:1;transform:translate(0,0);\n    transition-duration:140ms;\n  }\n  @starting-style{\n    .more-pop:is(:popover-open,.\\:popover-open){opacity:0;transform:translateX(4px)}\n    .more-pop[data-side=\"below\"]:is(:popover-open,.\\:popover-open){opacity:0;transform:translateY(-3px)}\n  }\n}\n.pop-prefs{\n  display:flex;flex-direction:column;gap:4px;padding:2px 3px 4px;\n}\n.pop-pref-row{\n  display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:22px;\n}\n.pop-pref-lbl{font-size:11px;font-weight:500;color:var(--sub);white-space:nowrap}\n.pop-prefs .seg{padding:1.5px;gap:1px}\n.pop-prefs .seg button{height:18px;padding:0 6px;font-size:10px;font-weight:600}\n.pop-item{\n  display:flex;align-items:center;gap:7px;width:100%;height:25px;padding:0 7px;\n  border-radius:6px;font-size:11.5px;font-weight:500;color:var(--fg);text-align:left;\n  transition:background 110ms cubic-bezier(0.22,1,0.36,1),color 110ms ease;\n}\n.pop-item:hover{background:var(--item-hover)}\n.pop-item:active{background:var(--item-active)}\n.pop-item:disabled{opacity:0.5;cursor:default}\n.pop-item svg{flex:none;color:var(--sub)}\n.pop-item-end{margin-left:auto;font-size:10px;font-weight:500;color:var(--muted);white-space:nowrap}\n.pop-sep{border:0;height:1px;background:var(--edge-soft);margin:4px 4px}\n.pop-head{\n  display:flex;align-items:center;justify-content:space-between;gap:6px;\n  padding:2px 7px 3px;font-size:10.5px;font-weight:600;color:var(--muted);\n}\n.pop-reset{\n  font-size:10.5px;font-weight:500;color:var(--dsh-icon);padding:1px 4px;border-radius:4px;\n}\n.pop-reset:hover{background:var(--item-hover)}\n.pop-chk{\n  display:flex;align-items:center;gap:6px;min-height:24px;padding:2px 7px;border-radius:6px;\n  font-size:11.5px;color:var(--fg);cursor:pointer;\n  transition:background 110ms cubic-bezier(0.22,1,0.36,1);\n}\n.pop-chk:hover{background:var(--item-hover)}\n.pop-chk.pop-sub{padding-left:22px;font-size:11px;color:var(--sub)}\n.pop-chk input{\n  appearance:none;-webkit-appearance:none;position:relative;\n  width:13px;height:13px;margin:0;border-radius:3.5px;flex:none;cursor:pointer;\n  background:var(--chk-bg);border:1px solid var(--chk-edge);\n  transition:background 110ms ease,border-color 110ms ease;\n}\n.pop-chk input:hover{border-color:var(--sub)}\n.pop-chk input:checked{background:var(--chk-on);border-color:var(--chk-on)}\n.pop-chk input:checked::after{\n  content:\"\";position:absolute;left:3.5px;top:1.2px;width:4px;height:7px;\n  border:solid var(--chk-mark);border-width:0 1.6px 1.6px 0;transform:rotate(45deg);\n}\n.pop-chk-lbl{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}\n.pop-chk-tag{font-size:9.5px;color:var(--muted);flex:none;white-space:nowrap}\n.pop-foot{\n  margin-top:4px;padding:4px 7px 2px;border-top:1px solid var(--edge-soft);\n  font-size:10px;line-height:1.2;color:var(--muted);opacity:0.82;\n  display:flex;align-items:center;justify-content:space-between;gap:6px;\n}\n.health-dot{width:5px;height:5px;border-radius:50%;flex:none;opacity:0.88}\n.health-dot.warn{background:var(--tone-warn-solid)}\n.bar-items{\n  display:grid;grid-template-columns:repeat(var(--cols,3),minmax(0,1fr));\n  align-items:stretch;gap:4px 3px;min-width:0;width:100%;padding:4px;\n  border-radius:10px;background:var(--bar-bg);border:1px solid var(--bar-edge);\n  box-shadow:inset 0 1px 0 var(--bar-shine),var(--bar-shadow);\n}\n.shell[data-open=\"true\"] .bar-items{display:none}\n.bar.empty .bar-items{display:block}\n.shell[data-open=\"true\"] .bar.empty .bar-items{display:none}\n.item{\n  display:flex;flex-direction:column;align-items:center;justify-content:center;\n  width:100%;height:100%;min-width:0;min-height:48px;padding:4px 3px;border-radius:7px;\n  border:1px solid transparent;\n  transition:background 120ms cubic-bezier(0.22,1,0.36,1),border-color 120ms cubic-bezier(0.22,1,0.36,1),transform 140ms ease;\n}\n.item:hover{background:var(--item-hover)}\n.item-top{display:flex;align-items:center;justify-content:center;gap:4px;height:16px}\n.gauge{display:contents}\n.shell[data-summary=\"bar\"] .ring-svg{display:none}\n.shell[data-summary=\"ring\"] .item{min-height:52px;padding:5px 3px 4px}\n.shell[data-summary=\"ring\"] .item-top{height:27px;gap:5px}\n.shell[data-summary=\"ring\"] .gauge{\n  position:relative;display:inline-flex;align-items:center;justify-content:center;\n  width:26px;height:26px;flex:none;\n}\n.shell[data-summary=\"ring\"] .gauge .icon-box,\n.shell[data-summary=\"ring\"] .gauge .icon-box svg{width:12px;height:12px}\n.shell[data-summary=\"ring\"] .ring-svg{\n  position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;\n}\n.ring-track{fill:none;stroke:var(--track);stroke-width:2}\n.ring-arc{\n  fill:none;stroke:var(--tone);stroke-width:2;stroke-linecap:round;\n  transition:stroke-dashoffset 240ms cubic-bezier(0.22,1,0.36,1),stroke 160ms ease;\n}\n:host([night]) .ring-arc{\n  filter:drop-shadow(0 0 2.5px color-mix(in srgb,var(--tone) 38%,transparent));\n}\n.shell[data-summary=\"ring\"] .mini-bar{display:none}\n.shell[data-summary=\"ring\"] .name{margin-top:3px}\n.shell[data-summary=\"ring\"] .gauge.alert::after{\n  content:\"\";position:absolute;inset:-1.5px;border-radius:50%;\n  border:1.5px solid var(--tone-hot-solid);opacity:0;pointer-events:none;\n  animation:jadePulse 2.2s ease-out infinite;\n}\n@keyframes jadePulse{\n  0%{transform:scale(0.96);opacity:0.55}\n  70%,100%{transform:scale(1.18);opacity:0}\n}\n.mini-bar{width:36px;height:3px;border-radius:4px;margin-top:3.5px;background:var(--track);overflow:hidden}\n.mini-fill{display:block;height:100%;background:var(--tone);border-radius:inherit;width:0}\n.mini-fill.nonzero{width:max(4px,calc(var(--level)*1%))}\n.shell[data-compact=\"true\"][data-open=\"false\"] .bar-items{\n  display:flex;flex-wrap:wrap;align-items:center;gap:3px;padding:3px 4px;border-radius:9px;\n}\n.shell[data-compact=\"true\"][data-open=\"false\"] .item{\n  flex:1 1 auto;width:auto;min-height:24px;padding:2px 6px;border-radius:6px;\n}\n.shell[data-compact=\"true\"][data-open=\"false\"] :is(.name,.mini-bar){display:none}\n.shell[data-compact=\"true\"][data-open=\"false\"] .item-top{height:20px;gap:4px}\n.shell[data-compact=\"true\"][data-open=\"false\"] .pct{font-size:11.5px}\n.shell[data-compact=\"true\"][data-open=\"false\"][data-summary=\"ring\"] .item{min-height:28px;padding:2px 6px}\n.shell[data-compact=\"true\"][data-open=\"false\"][data-summary=\"ring\"] .item-top{height:22px;gap:4px}\n.shell[data-compact=\"true\"][data-open=\"false\"][data-summary=\"ring\"] .gauge{width:22px;height:22px}\n.shell[data-compact=\"true\"][data-open=\"false\"][data-summary=\"ring\"] .gauge .icon-box,\n.shell[data-compact=\"true\"][data-open=\"false\"][data-summary=\"ring\"] .gauge .icon-box svg{width:11px;height:11px}\n.item:active{transform:scale(.96)}\n.icon-box{\n  display:inline-flex;align-items:center;justify-content:center;\n  width:14px;height:14px;flex:none;color:var(--fg);\n}\n.brand-svg{display:block;flex:none}\n.pct{font-size:12.5px;font-weight:700;line-height:1;letter-spacing:-0.02em;color:var(--fg);white-space:nowrap}\n.pct.zero,.pct.none{color:var(--muted);font-weight:600}\n.pct.warn{color:var(--warn-fg)}\n.pct.hot{color:var(--hot-fg)}\n.name{\n  height:15px;line-height:15px;margin-top:2px;font-size:10px;font-weight:500;\n  letter-spacing:-0.01em;color:var(--sub);opacity:0.88;max-width:100%;\n  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;\n}\n.empty-btn{\n  display:flex;align-items:center;justify-content:flex-start;gap:6px;\n  padding:6px 8px;min-height:46px;border-radius:7px;font-size:11.5px;color:var(--sub);\n  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;\n}\n\n.empty-btn:hover{background:var(--item-hover)}\n.chev-icon{transition:transform 160ms cubic-bezier(0.22,1,0.36,1)}\n.shell[data-open=\"true\"] .chev-icon{transform:rotate(180deg)}\n\n.drawer{\n  padding:3px 0 1px;font-size:12px;line-height:1.35;\n  transform-origin:top center;\n  animation:jadeIn 160ms cubic-bezier(0.22,1,0.36,1);\n}\n.drawer[hidden]{display:none}\n@keyframes jadeIn{\n  from{opacity:0;transform:translateY(-3px)}\n  to{opacity:1;transform:translateY(0)}\n}\n\n.groups{display:grid;grid-template-columns:62px minmax(0,1fr) 36px 68px;gap:1px 6px}\n.groups > *,.group > *{grid-column:1/-1}\n.groups .group,.groups .line{display:grid;grid-template-columns:subgrid}\n.groups .line{column-gap:inherit}\n.groups .group{row-gap:0;column-gap:inherit}\n.sub-tree{\n  position:relative;grid-column:1/-1;margin:2px 0 1px;padding:0;border-left:none;\n  display:grid;grid-template-columns:subgrid;column-gap:inherit;row-gap:1px;\n}\n.sub-tree::before{\n  content:\"\";position:absolute;left:4.5px;top:9px;bottom:10px;width:1px;\n  border-radius:99px;background:var(--edge-soft);pointer-events:none;\n}\n.sub-tree > *{grid-column:1/-1}\n.sub-tree .line{display:grid;grid-template-columns:subgrid;column-gap:inherit}\n.sub-tree .label{padding-left:10px}\n.sub-head{\n  grid-column:1/-1;display:flex;align-items:center;gap:5px;min-width:0;\n  height:20px;margin:0 0 1px;padding:0 0 0 10px;\n  font-size:11px;font-weight:600;color:var(--sub);\n}\n.sub-head + .line{margin-top:2px}\n.sub-tree .sub-head:not(:first-child){margin-top:5px}\n.sub-name{\n  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;\n}\n.bal-row{\n  grid-column:1/-1;display:flex;align-items:center;gap:5px;min-width:0;\n  min-height:22px;padding:1px 4px 1px 14px;margin:6px -4px 0;border-radius:6px;\n  transition:background 120ms cubic-bezier(0.22,1,0.36,1);\n}\n.sub-tree > .bal-row:first-child{margin-top:0}\n.bal-row:hover{background:var(--item-hover)}\n.bal-right{\n  margin-left:auto;display:inline-flex;align-items:baseline;gap:3px;flex:none;white-space:nowrap;\n}\n.bal-right[data-alt]{\n  display:grid;grid-template-columns:auto;align-items:center;justify-items:end;\n}\n.bal-right[data-alt] .bal-main{\n  grid-area:1/1;display:inline-flex;align-items:baseline;gap:3px;white-space:nowrap;\n  transition:opacity 130ms cubic-bezier(0.22,1,0.36,1);\n}\n.bal-right[data-alt]::after{\n  content:attr(data-alt);\n  grid-area:1/1;font-size:10.5px;font-weight:500;line-height:1;color:var(--sub);\n  white-space:nowrap;opacity:0;pointer-events:none;\n  transition:opacity 130ms cubic-bezier(0.22,1,0.36,1);\n}\n.bal-row:hover .bal-right[data-alt] .bal-main{opacity:0}\n.bal-row:hover .bal-right[data-alt]::after{opacity:0.96}\n.bal-val{font-size:12px;font-weight:700;line-height:1;color:var(--fg)}\n.bal-val.warn{color:var(--warn-fg)}\n.bal-val.hot{color:var(--hot-fg)}\n.bal-val.unlim{color:var(--sub);font-weight:600;font-size:11px}\n.bal-unit{font-size:10px;font-weight:500;line-height:1;color:var(--muted)}\n.bal-unit.warn{color:var(--warn-fg);font-weight:600}\n.bal-unit.hot{color:var(--hot-fg);font-weight:600}\n.aux-toggle-btn{\n  margin-left:0;display:inline-flex;align-items:center;justify-content:center;\n  width:18px;height:18px;border-radius:5px;color:var(--muted);opacity:0.48;flex:none;\n  transition:opacity 120ms ease,background 120ms ease,color 120ms ease;\n}\n.aux-toggle-btn:hover{opacity:1;background:var(--item-hover);color:var(--fg)}\n.aux-toggle-btn[aria-expanded=\"true\"]{opacity:0.95;color:var(--sub)}\n.aux-toggle-chev{flex:none;transition:transform 150ms cubic-bezier(0.22,1,0.36,1)}\n.aux-toggle-btn[aria-expanded=\"true\"] .aux-toggle-chev{transform:rotate(180deg)}\n.sub-aux-body{\n  grid-column:1/-1;margin:6px 0 0;padding:5px 0 0;\n  border-top:1px solid var(--edge-soft);\n  display:grid;grid-template-columns:subgrid;column-gap:inherit;row-gap:1px;\n  animation:jadeIn 150ms cubic-bezier(0.22,1,0.36,1);\n}\n.sub-aux-body > *{grid-column:1/-1}\n.sub-aux-body .line{display:grid;grid-template-columns:subgrid;column-gap:inherit}\n.aux-head{\n  grid-column:1/-1;display:flex;align-items:center;gap:5px;min-width:0;\n  height:17px;margin:0 0 2px;padding:0;\n  font-size:10px;font-weight:500;color:var(--muted);\n}\n.aux-head .icon-box{opacity:0.72}\n.sub-aux-body .label{font-size:10.5px;color:var(--muted)}\n.sub-aux-body .track{height:2.5px}\n.sub-aux-body .fill{opacity:0.62}\n.sub-aux-body .val{font-size:11px;font-weight:600;color:var(--muted)}\n.sub-aux-body .stamp{font-size:10px;opacity:0.78}\n.more-ch-btn{\n  grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:4px;\n  height:22px;margin-top:5px;border-radius:6px;font-size:10.5px;font-weight:500;\n  color:var(--sub);background:var(--bar-bg);border:1px solid var(--edge-soft);\n  transition:background 120ms ease,color 120ms ease;\n}\n.more-ch-btn:hover{background:var(--item-hover);color:var(--fg)}\nsection.group{\n  position:relative;padding:4px 8px 4px 7px;border-radius:8px;\n  transition:background 140ms cubic-bezier(0.22,1,0.36,1),box-shadow 140ms cubic-bezier(0.22,1,0.36,1);\n}\nsection.group + section.group{margin-top:7px}\nsection.group + section.group::after{\n  content:\"\";position:absolute;left:8px;right:8px;top:-4px;height:1px;\n  background:var(--edge-soft);opacity:0.65;pointer-events:none;\n}\n@keyframes jadeFlash{\n  0%{background:var(--item-active)}\n  100%{background:transparent}\n}\nsection.group[data-jumped=\"true\"]{\n  animation:jadeFlash 700ms cubic-bezier(0.22,1,0.36,1) both;\n}\n.group-head{display:flex;align-items:center;gap:4px;height:21px;min-width:0;margin-bottom:2px}\n.group-name{\n  font-size:12px;font-weight:700;line-height:1.3;color:var(--fg);\n  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:none;\n}\n.plan{\n  font-size:11px;font-weight:400;line-height:1.3;color:var(--muted);opacity:0.85;\n  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;\n}\n.badge{font-size:10.5px;color:var(--muted);white-space:nowrap;flex:none;margin-left:auto}\n.stale-dot{\n  width:5px;height:5px;border-radius:50%;\n  background:var(--tone-warn-solid);opacity:0.82;flex:none;\n}\n.group-empty{font-size:11px;color:var(--muted);height:22px;display:flex;align-items:center;padding-left:20px}\n\n.line{\n  display:grid;\n  align-items:center;gap:5px;min-height:21px;margin:1px -4px 0;padding:0 4px;\n  border-radius:6px;min-width:0;\n  transition:background 120ms cubic-bezier(0.22,1,0.36,1);\n}\n.line:hover{background:var(--item-hover)}\n.label{\n  font-size:11px;font-weight:500;line-height:1;color:var(--sub);white-space:nowrap;\n  overflow:hidden;text-overflow:ellipsis;\n}\n.track{\n  height:3.5px;border-radius:999px;background:var(--track);\n  overflow:hidden;min-width:0;\n}\n.acc-badge{\n  font-size:9.5px;font-weight:600;color:var(--sub);padding:1px 5px;border-radius:99px;\n  background:var(--usage-bg);white-space:nowrap;flex:none;\n}\n.fill{\n  height:100%;border-radius:999px;background-color:var(--tone);background-image:var(--tone-grad,none);\n  width:0;max-width:100%;\n  transition:width 220ms cubic-bezier(0.22,1,0.36,1),filter 140ms ease;\n}\n.line:hover .fill.nonzero{filter:brightness(1.08)}\n:host([night]) .line:hover .fill.nonzero{filter:brightness(1.12)}\n.fill.nonzero{width:max(8px,calc(var(--level) * 1%))}\n.val{\n  font-size:11.5px;font-weight:700;line-height:1;color:var(--fg);\n  text-align:right;white-space:nowrap;\n}\n.val.zero,.val.none{color:var(--muted);font-weight:600}\n.val.warn{color:var(--warn-fg)}\n.val.hot{color:var(--hot-fg)}\n.stamp{\n  font-size:10.5px;line-height:1;color:var(--muted);opacity:0.86;text-align:right;white-space:nowrap;\n  overflow:hidden;text-overflow:ellipsis;\n}\n.stamp[data-alt]{\n  display:grid;grid-template-columns:minmax(0,1fr);align-items:center;justify-items:end;\n  opacity:1;min-width:0;\n}\n.stamp[data-alt] .stamp-main{\n  grid-area:1/1;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;\n  opacity:0.86;transition:opacity 130ms cubic-bezier(0.22,1,0.36,1);\n}\n.stamp.near-reset[data-alt] .stamp-main{opacity:1}\n.stamp[data-alt]::after{\n  content:attr(data-alt);\n  grid-area:1/1;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;\n  color:var(--sub);font-weight:500;opacity:0;pointer-events:none;\n  transition:opacity 130ms cubic-bezier(0.22,1,0.36,1);\n}\n.line:is(:hover,:focus-within) .stamp[data-alt] .stamp-main{opacity:0}\n.line:is(:hover,:focus-within) .stamp[data-alt]::after{opacity:0.96}\n\n.empty-state{\n  display:flex;flex-direction:column;align-items:center;gap:8px;\n  margin:4px 0;padding:12px 6px;text-align:center;font-size:11.5px;color:var(--muted);\n}\n.restore-btn{\n  height:24px;padding:0 10px;border-radius:6px;font-size:11px;font-weight:600;\n  color:var(--fg);background:var(--usage-bg);border:1px solid var(--bar-edge);\n  transition:background 120ms ease;\n}\n.restore-btn:hover{background:var(--usage-hover)}\n.empty-msg{margin:4px 0;padding:8px 4px;text-align:center;font-size:11.5px;color:var(--muted)}\n\n.icon-act{\n  display:inline-flex;align-items:center;justify-content:center;\n  width:20px;height:20px;border-radius:5px;color:var(--sub);background:transparent;flex:none;\n  transition:background 120ms cubic-bezier(0.22,1,0.36,1),color 120ms cubic-bezier(0.22,1,0.36,1);\n}\n.icon-act:hover{background:var(--btn-hover);color:var(--fg)}\n.seg{display:inline-flex;align-items:center;gap:1px;padding:2px;border-radius:7px;background:var(--seg-bg);flex:none}\n.seg button{\n  height:18px;padding:0 7px;border-radius:5px;font-size:10.5px;font-weight:600;line-height:1;\n  color:var(--sub);white-space:nowrap;\n  transition:background 120ms cubic-bezier(0.22,1,0.36,1),color 120ms cubic-bezier(0.22,1,0.36,1),box-shadow 120ms cubic-bezier(0.22,1,0.36,1);\n}\n.seg button:hover{color:var(--fg)}\n.seg button[aria-pressed=true]{background:var(--seg-on);color:var(--fg);box-shadow:0 0 0 1px var(--seg-edge)}\n.note{font-size:11px;color:var(--sub);line-height:1.5;padding:5px 6px;overflow-wrap:anywhere}\n.note.health-err{\n  display:block;width:100%;text-align:left;border-radius:6px;\n  color:var(--warn-fg);transition:background 120ms ease;\n}\n.note.health-err:hover{background:var(--item-hover)}\n.note.health-err[hidden]{display:none}\n.note.urgent{\n  display:flex;align-items:center;gap:6px;margin:2px 6px 6px;padding:5px 8px;border-radius:7px;\n  font-size:10.5px;font-weight:500;line-height:1.35;color:var(--hot-fg);\n  background:color-mix(in srgb,var(--tone-hot-solid) 8%,transparent);\n  border:1px solid color-mix(in srgb,var(--tone-hot-solid) 18%,transparent);\n  border-left:2px solid var(--tone-hot-solid);\n}\n.urgent-icon{flex:none;opacity:0.9}\n.urgent-text{min-width:0;overflow-wrap:anywhere}\n.trend-head{display:flex;align-items:center;gap:6px;padding:0 2px 4px}\n.trend-head .seg{flex:none}\n.trend-caption{\n  margin-left:auto;height:20px;padding:0 6px;border-radius:5px;\n  font-size:10.5px;font-weight:500;color:var(--muted);line-height:1;\n  display:inline-flex;align-items:center;flex:none;white-space:nowrap;\n  transition:background 120ms cubic-bezier(0.22,1,0.36,1),color 120ms ease;\n}\n.trend-caption:hover{background:var(--btn-hover);color:var(--fg)}\n.trend-caption:disabled:hover{background:transparent;color:var(--muted)}\n.plot{display:block;width:100%;height:40px;color:var(--fg);margin-top:4px;cursor:crosshair;touch-action:none}\n.scrub-line,.scrub-dot{pointer-events:none}\n.end-dot{pointer-events:none}\n.series{margin:3px 2px 5px;padding:6px 8px 5px;border-radius:8px;background:var(--bar-bg);border:1px solid var(--edge-soft)}\n.series-head{display:flex;align-items:center;justify-content:space-between;gap:6px}\n.series strong{font-size:11.5px;font-weight:600;display:inline-flex;align-items:center;gap:5px;min-width:0}\n.series small{color:var(--muted);font-size:10px;white-space:nowrap;flex:none}\n.series .note{padding:0;margin-top:3px;font-size:10px;color:var(--muted)}\n.advice{\n  display:flex;align-items:flex-start;gap:8px;margin:2px 2px 6px;padding:7px 9px;\n  border-radius:8px;background:var(--bar-bg);border:1px solid var(--edge-soft);\n  width:calc(100% - 4px);text-align:left;\n}\n.advice.interactive{\n  cursor:pointer;transition:background 130ms cubic-bezier(0.22,1,0.36,1),border-color 130ms cubic-bezier(0.22,1,0.36,1);\n}\n.advice.interactive:hover{background:var(--item-hover);border-color:var(--bar-edge)}\n.advice.warn{border-color:color-mix(in srgb,var(--tone-warn-solid) 30%,transparent)}\n.advice.hot{border-color:color-mix(in srgb,var(--tone-hot-solid) 32%,transparent)}\n.advice-icon{\n  width:22px;height:22px;border-radius:50%;display:grid;place-items:center;flex:none;\n  background:var(--usage-bg);color:var(--sub);\n}\n.advice.warn .advice-icon{color:var(--warn-fg)}\n.advice.hot .advice-icon{color:var(--hot-fg)}\n.advice-body{min-width:0;flex:1}\n.advice-title{font-size:12px;font-weight:700;line-height:1.35;color:var(--fg)}\n.advice-text{font-size:11px;line-height:1.5;color:var(--sub);margin-top:2px;overflow-wrap:anywhere}\n.advice .note{padding:0;margin-top:3px;font-size:10px;color:var(--muted);line-height:1.45}\n.stamp.near-reset{color:var(--dsh-icon);font-weight:600;opacity:1}\n.stamp.resetting{color:var(--muted);opacity:0.78}\n.stamp.stamp-btn{\n  display:inline-flex;align-items:center;justify-content:flex-end;\n  padding:1px 4px;margin-right:-4px;border-radius:4px;\n  font-size:inherit;line-height:1.2;color:var(--sub);opacity:0.92;\n  transition:background 120ms ease,color 120ms ease;\n}\n.stamp.stamp-btn:hover{background:var(--btn-hover);color:var(--fg)}\n.stamp.stamp-btn:disabled{opacity:0.55;cursor:default}\n.stamp.stamp-btn:disabled:hover{background:transparent;color:var(--sub)}\n.val{cursor:pointer;border-radius:4px}\n.val:disabled{opacity:1;cursor:default}\n.bar .item-top{white-space:nowrap}\n.line{min-height:21px;height:auto}\n.group-head{height:auto;min-height:21px;flex-wrap:nowrap}\n.group-name,.plan{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.item .name{height:auto;min-height:15px;white-space:normal;overflow-wrap:anywhere}\n.shell.remaining .pct.wide{font-size:10px}\n\n@container (max-width: 242px){\n  .bar-head{padding:0 6px 0 4px}\n  section.group{padding:4px 6px}\n  .groups{grid-template-columns:56px minmax(0,1fr) 34px 64px;column-gap:5px}\n  .bar-items{gap:1px;padding:3px 2px}\n  .item{padding-inline:0}\n  .item-top{gap:2px}\n  .shell[data-summary=\"ring\"] .item-top{height:23px;gap:2.5px}\n  .shell[data-summary=\"ring\"] .gauge{width:21px;height:21px}\n  .shell[data-summary=\"ring\"] .gauge .icon-box,\n  .shell[data-summary=\"ring\"] .gauge .icon-box svg{width:10px;height:10px}\n  .pct.wide{font-size:9.5px}\n  .pct{font-size:11px}\n  .name{font-size:10px}\n  .val{font-size:11px}\n  .stamp{font-size:10px}\n  .seg button{padding:0 5px;font-size:10px}\n}\n@media (prefers-reduced-motion: reduce){\n  *,*::before,*::after{animation:none!important;transition:none!important}\n}\n.plot:focus-visible{outline:1.5px solid var(--focus);outline-offset:2px;border-radius:4px}\n.stamp.stamp-btn.synced{color:var(--dsh-icon);opacity:1}\n@container (max-width: 224px){\n  .groups{grid-template-columns:50px minmax(0,1fr) 32px 60px;column-gap:4px}\n  .stamp{font-size:9.5px}\n  .label{font-size:10.5px}\n}\n";
+
+function jadeCreateI18n(doc, win, opts, getLangPref, resetGraceMs) {
+  const detectHostIsEn = () => {
+    if (typeof opts.t === "function") {
+      try { return opts.t("中", "E") === "E" } catch {}
+    }
+    try {
+      const lang = String(doc.documentElement.lang || (win.navigator && win.navigator.language) || "zh").toLowerCase()
+      return lang.startsWith("en")
+    } catch { return false }
+  }
+  const isEnNow = () => {
+    const p = getLangPref()
+    return p === "en" ? true : (p === "zh" ? false : detectHostIsEn())
+  }
+  const tr = (zh, en) => (isEnNow() ? en : zh)
+  const trFullLabel = w => {
+    const raw = String((w && w.fullLabel) || (w && w.label) || "")
+    if (!isEnNow()) return raw
+    if (raw === "Antigravity · Claude / GPT 5 小时额度") return "Antigravity · Claude / GPT 5h quota"
+    if (raw === "Antigravity · Claude / GPT 每周额度") return "Antigravity · Claude / GPT weekly quota"
+    if (raw === "Antigravity · Gemini 5 小时额度") return "Antigravity · Gemini 5h quota"
+    if (raw === "Antigravity · Gemini 每周额度") return "Antigravity · Gemini weekly quota"
+    if (raw === "5 小时额度") return "5h quota"
+    if (raw === "每日额度") return "Daily quota"
+    if (raw === "每周额度") return "Weekly quota"
+    if (raw === "每月额度") return "Monthly quota"
+    if (raw === "总体额度") return "Overall quota"
+    if (raw === "Cursor 模型额度") return "Cursor models quota"
+    if (raw === "第三方模型额度") return "3rd-party models quota"
+    if (raw === "Claude 月度额外额度") return "Claude monthly extra quota"
+    const cm = /^Claude\s+(.+?)\s+每周额度$/.exec(raw)
+    if (cm) return "Claude " + cm[1] + " weekly quota"
+    return raw
+  }
+  const trTag = tag => tag === "订阅" ? tr("订阅", "Sub") : tag === "中转" ? tr("中转", "Relay") : tag === "官方" ? tr("官方", "Official") : tag
+  const trPlan = p => {
+    const s = String(p || "").trim()
+    if (s === "官方") return tr("官方", "Official")
+    const m = /^官方\s*·\s*(.+)$/.exec(s)
+    if (m) return tr("官方 · " + m[1], "Official · " + m[1])
+    if (s === "订阅") return tr("订阅", "Sub")
+    if (s === "中转") return tr("中转", "Relay")
+    return s
+  }
+  const trPeriod = lbl => {
+    const s = String(lbl || "")
+    if (s === "5 小时") return tr("5 小时", "5h")
+    if (s === "每周") return tr("每周", "Weekly")
+    if (s === "每月") return tr("每月", "Monthly")
+    if (s === "每日") return tr("每日", "Daily")
+    if (s === "月度额度") return tr("月度额度", "Monthly")
+    if (s === "总额") return tr("总额", "Overall")
+    if (s === "自动") return tr("自动", "Auto")
+    if (s === "第三方") return tr("第三方", "3rd-party")
+    const m = /^(.+)\s+周$/.exec(s)
+    if (m) return tr(s, m[1] + " Wk")
+    return s
+  }
+  const fmtBalDisplay = raw => {
+    const s = String(raw || "").trim()
+    if (/^\d+(?:\.\d+)?$/.test(s)) {
+      const [intPart, frac] = s.split(".")
+      const withComma = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ",")
+      return { num: frac ? withComma + "." + frac : withComma, unit: tr("积分", "pts") }
+    }
+    return { num: s, unit: "" }
+  }
+  const rowLabel = r => r && r.key === "balances" ? tr("余额", "Balances") : String((r && r.name) || "")
+  const trBalLabel = lbl => {
+    const s = String(lbl || "").trim()
+    if (!isEnNow()) return s
+    if (/^不限额$/i.test(s)) return "Unlimited"
+    return s
+      .replace(/^余额\s+/, "Balance ")
+      .replace(/^额度\s+/, "Quota ")
+      .replace(/^已花\s+/, "Spent ")
+      .replace(/今日-/g, "Today -")
+  }
+  const stripOfficial = s => String(s || "").replace(/^官方(\s*·\s*)?/, "").replace(/^Official(\s*·\s*)?/i, "").trim()
+  const pct = v => v === null || !Number.isFinite(v) ? "—" : v === 0 ? "0%" : v > 0 && v < 0.1 ? "<0.1%" : Number(v.toFixed(1)) + "%"
+  const bjDate = t => new Date(t + 28800000).toISOString().slice(5, 16).replace("T", " ").replace("-", "/")
+  const bjTime = t => new Date(t + 28800000).toISOString().slice(11, 16)
+  function countdown(reset) {
+    if (!Number.isFinite(reset)) return tr("未提供重置时间", "No reset time")
+    const diffMs = reset - Date.now()
+    if (diffMs <= 0) return -diffMs <= resetGraceMs ? tr("周期刚重置，同步中", "Just reset, syncing") : tr("已过重置时间，待刷新", "Past reset — due")
+    const min = Math.ceil(diffMs / 60000)
+    const d = Math.floor(min / 1440), hr = Math.floor(min % 1440 / 60), m = min % 60
+    if (d > 0) return tr("距重置 " + d + "天" + (hr ? " " + hr + "小时" : ""), "Resets in " + d + "d" + (hr ? " " + hr + "h" : ""))
+    if (hr > 0) return tr("距重置 " + hr + "小时" + (m ? " " + m + "分" : ""), "Resets in " + hr + "h" + (m ? " " + m + "m" : ""))
+    return tr("距重置 " + m + "分", "Resets in " + m + "m")
+  }
+  function compactCountdown(reset) {
+    if (!Number.isFinite(reset)) return ""
+    const min = Math.ceil((reset - Date.now()) / 60000)
+    if (min <= 30) return ""
+    const d = Math.floor(min / 1440), hr = Math.floor(min % 1440 / 60), m = min % 60
+    if (d > 0) return hr > 0 ? tr("剩 " + d + "天" + hr + "h", d + "d " + hr + "h") : tr("剩 " + d + "天", d + "d left")
+    if (hr > 0) return m > 0 ? tr("剩 " + hr + "h" + m + "m", hr + "h " + m + "m") : tr("剩 " + hr + "小时", hr + "h left")
+    return tr("剩 " + m + "分", m + "m left")
+  }
+  function compactReset(reset) {
+    if (!Number.isFinite(reset)) return "—"
+    const now = Date.now()
+    if (reset <= now) return now - reset <= resetGraceMs ? tr("重置中", "Resetting") : tr("待刷新", "Due")
+    if (reset - now <= 1800000) {
+      const m = Math.max(1, Math.ceil((reset - now) / 60000))
+      return tr("剩 " + m + " 分", m + "m left")
+    }
+    const stamp = bjDate(reset)
+    const days = Math.floor((reset + 28800000) / 86400000) - Math.floor((now + 28800000) / 86400000)
+    if (days === 0) return stamp.slice(6)
+    if (days === 1) return tr("明 ", "Tmr ") + stamp.slice(6)
+    if (days >= 2 && days < 7) {
+      const wd = new Date(reset + 28800000).getUTCDay()
+      return tr("周" + "日一二三四五六"[wd] + " ", ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][wd] + " ") + stamp.slice(6)
+    }
+    return stamp.slice(0, 5)
+  }
+  return { isEnNow, tr, trFullLabel, trTag, trPlan, trPeriod, fmtBalDisplay, rowLabel, trBalLabel, stripOfficial, pct, bjDate, bjTime, countdown, compactCountdown, compactReset }
+}
+
+function jadeCreateState(win, opts, resetGraceMs) {
+  const persist = opts.persist !== false
+  const hostManaged = typeof opts.onPrefsChange === "function"
+  const store = {
+    get(k) {
+      if (!persist) return null
+      try { return win.localStorage.getItem(k) } catch { return null }
+    },
+    set(k, v) {
+      if (!persist) return
+      try { win.localStorage.setItem(k, v) } catch {}
+    },
+  }
+  // Preference keys live in host.storage when running inside T3X; localStorage is fallback for standalone/legacy mode.
+  const prefStore = {
+    get: k => hostManaged ? null : store.get(k),
+    set: (k, v) => { if (!hostManaged) store.set(k, v) },
+  }
+  const keys = {
+    lang: "t3.jadeQuota.lang.v1",
+    hidden: "t3.jadeQuota.hidden.v1",
+    hiddenChannels: "t3.jadeQuota.hiddenChannels.v1",
+    hideZero: "t3.jadeQuota.hideZero.v2",
+    showAux: "t3.jadeQuota.showAux.v3",
+    summaryStyle: "t3.jadeQuota.summaryStyle.v2",
+    open: "t3.jadeQuota.open.v2",
+    remaining: "jade.remaining.v2",
+    hist: "jade.history.v1." + (opts.scope || "local"),
+    lastGood: "jade.lastGood.v1." + (opts.scope || "local"),
+  }
+  const normalizeLangPref = v => (v === "en" || v === "zh") ? v : "auto"
+  let hidden = []
+  try {
+    const a = JSON.parse(prefStore.get(keys.hidden))
+    if (Array.isArray(a)) hidden = a.map(x => jadeDisplayName("", x))
+  } catch {}
+  let hiddenChannels = []
+  try {
+    const hc = JSON.parse(prefStore.get(keys.hiddenChannels))
+    if (Array.isArray(hc)) hiddenChannels = hc.map(x => String(x || "").trim()).filter(Boolean)
+  } catch {}
+
+  const st = {
+    langPref: normalizeLangPref(prefStore.get(keys.lang)),
+    hidden,
+    hiddenChannels,
+    hideZero: prefStore.get(keys.hideZero) !== "0",
+    showAux: prefStore.get(keys.showAux) !== "0",
+    summaryStyle: prefStore.get(keys.summaryStyle) === "ring" ? "ring" : "bar",
+    open: typeof opts.open === "boolean" ? opts.open : store.get(keys.open) === "1",
+    compactBar: false,
+    remaining: store.get(keys.remaining) !== "0",
+    extra: "",
+    hours: 24,
+    rows: [],
+    jumpedKey: "",
+    usageData: null,
+    extraData: null,
+    expandedAux: new Set(),
+    expandedCarriers: new Set(),
+  }
+
+  const emitPrefs = (patch) => {
+    if (hostManaged) {
+      try { opts.onPrefsChange({ hidden: [...st.hidden], hiddenChannels: [...st.hiddenChannels], ...(patch || {}) }) } catch {}
+    }
+  }
+  const savePref = (keyName, val, patch) => {
+    if (keyName === "open" || keyName === "remaining") store.set(keys[keyName], val)
+    else prefStore.set(keys[keyName], val)
+    if (patch) emitPrefs(patch)
+  }
+  const chFilterKey = (r, ch) => r.key + "::" + ch.id
+  const isRowHidden = r => st.hidden.includes(r.key) || st.hidden.includes(r.name) || (r.key === "balances" && st.hidden.includes("Balances")) || (!!r.plan && st.hidden.includes(r.name + " " + r.plan))
+  const isChHidden = (r, ch) => ch.primary ? false : (st.hiddenChannels.includes(chFilterKey(r, ch)) || (ch.auxiliary === true && !st.showAux))
+  const visibleRows = () => {
+    const out = []
+    for (const r of st.rows) {
+      if (isRowHidden(r)) continue
+      if (Array.isArray(r.channels) && r.channels.length) {
+        const visCh = r.channels.filter(ch => !isChHidden(r, ch))
+        if (!visCh.length) continue
+        const items = visCh.flatMap(ch => ch.items || [])
+        const nonAux = visCh.filter(ch => !ch.auxiliary).flatMap(ch => ch.items || [])
+        const pool = nonAux.length ? nonAux : items
+        const pctItems = pool.filter(it => !jadeIsBalanceItem(it))
+        const valSource = pctItems.length ? pctItems : pool
+        out.push({ ...r, channels: visCh, items, value: valSource.length ? Math.max(...valSource.map(x => x.value)) : null })
+      } else {
+        out.push(r)
+      }
+    }
+    return out
+  }
+  const groupStale = r => !!(r.cached || !Number.isFinite(r.stamp) || Date.now() - r.stamp > 3600000 || r.incomplete)
+  const pastResetOverGrace = r => jadePrimaryItems(r).some(w => Number.isFinite(w.reset) && Date.now() - w.reset > resetGraceMs)
+  const stale = r => groupStale(r) || pastResetOverGrace(r)
+  const peak = r => {
+    const prim = jadePrimaryItems(r)
+    const nonBal = prim.filter(it => !jadeIsBalanceItem(it))
+    const pool = nonBal.length ? nonBal : prim
+    return pool.find(w => w.value === r.value) || pool.slice().sort((a, b) => b.value - a.value)[0]
+  }
+  function readSamples() {
+    try {
+      const h = JSON.parse(store.get(keys.hist) || "[]")
+      if (Array.isArray(h)) return h.filter(p => Array.isArray(p) && p[0] >= Date.now() - 604800000 && Array.isArray(p[1]))
+    } catch {}
+    return []
+  }
+  function rememberRows(fresh) {
+    let cache = {}
+    try {
+      const parsed = JSON.parse(store.get(keys.lastGood) || "{}")
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) cache = parsed
+    } catch {}
+    const now = Date.now()
+    let changed = false
+    for (const r of fresh) {
+      if (r.cached || r.incomplete || !r.items.length) continue
+      if (!Number.isFinite(r.stamp) || now - r.stamp > 3600000) continue
+      cache[r.key] = { name: r.name, plan: r.plan, value: r.value, stamp: r.stamp, items: r.items, channels: Array.isArray(r.channels) ? r.channels : null }
+      changed = true
+    }
+    for (const k of Object.keys(cache)) {
+      const c = cache[k]
+      if (!c || !Array.isArray(c.items) || !c.items.length || !Number.isFinite(c.stamp) || now - c.stamp > 86400000) {
+        delete cache[k]
+        changed = true
+      }
+    }
+    if (changed) { try { store.set(keys.lastGood, JSON.stringify(cache)) } catch {} }
+    return cache
+  }
+  function restoreRows(fresh, cache) {
+    const now = Date.now()
+    return fresh.map(r => {
+      if (r.items.length) return r
+      const c = cache[r.key]
+      if (!c || !Array.isArray(c.items) || !c.items.length || !Number.isFinite(c.stamp) || now - c.stamp > 86400000) return r
+      const items = c.items.map(w => ({ ...w, reset: Number.isFinite(w.reset) ? w.reset : NaN }))
+      const channels = Array.isArray(c.channels) ? c.channels.map(ch => ({ ...ch, items: (ch.items || []).map(w => ({ ...w, reset: Number.isFinite(w.reset) ? w.reset : NaN })) })) : r.channels
+      const restored = { ...r, items, channels, plan: r.plan || c.plan || "", stamp: c.stamp, cached: true }
+      const prim = jadePrimaryItems(restored)
+      const pctItems = prim.filter(it => !jadeIsBalanceItem(it))
+      const valSource = pctItems.length ? pctItems : prim
+      restored.value = valSource.length ? Math.max(...valSource.map(x => x.value)) : null
+      return restored
+    })
+  }
+  function sample() {
+    const now = Date.now(), h = readSamples()
+    const vals = st.rows.filter(r => r.items.length && !stale(r)).map(r => [r.key, r.value, r.stamp])
+    if (!vals.length || JSON.stringify(vals) === JSON.stringify(h.at(-1)?.[1])) return
+    if (Math.floor(h.at(-1)?.[0] / 600000) === Math.floor(now / 600000)) h.pop()
+    h.push([now, vals])
+    store.set(keys.hist, JSON.stringify(h.slice(-1009)))
+  }
+  function applyExtraData(ex) {
+    st.extraData = ex || null
+    if (!st.extraData) return
+    if (typeof st.extraData.hideZero === "boolean") {
+      st.hideZero = st.extraData.hideZero
+      prefStore.set(keys.hideZero, st.hideZero ? "1" : "0")
+    }
+    if (typeof st.extraData.showAux === "boolean") {
+      st.showAux = st.extraData.showAux
+      prefStore.set(keys.showAux, st.showAux ? "1" : "0")
+    }
+    if (typeof st.extraData.compactBar === "boolean") st.compactBar = st.extraData.compactBar
+    if (st.extraData.summaryStyle === "ring" || st.extraData.summaryStyle === "bar") {
+      st.summaryStyle = st.extraData.summaryStyle
+      prefStore.set(keys.summaryStyle, st.summaryStyle)
+    }
+    if (st.extraData.langPref === "auto" || st.extraData.langPref === "zh" || st.extraData.langPref === "en") {
+      st.langPref = st.extraData.langPref
+      prefStore.set(keys.lang, st.langPref)
+    }
+    if (Array.isArray(st.extraData.hidden)) {
+      st.hidden = st.extraData.hidden.map(x => jadeDisplayName("", x))
+      prefStore.set(keys.hidden, JSON.stringify(st.hidden))
+    }
+    if (Array.isArray(st.extraData.hiddenChannels)) {
+      st.hiddenChannels = st.extraData.hiddenChannels.map(x => String(x || "").trim()).filter(Boolean)
+      prefStore.set(keys.hiddenChannels, JSON.stringify(st.hiddenChannels))
+    }
+  }
+  return { st, keys, store, prefStore, savePref, emitPrefs, chFilterKey, isRowHidden, isChHidden, visibleRows, groupStale, pastResetOverGrace, stale, peak, readSamples, rememberRows, restoreRows, sample, applyExtraData }
+}
 
 function jadeCreateTrendsModule(ctx) {
   const {
@@ -1143,118 +1455,16 @@ function jadeCreateTrendsModule(ctx) {
   return { fmtSimpleNum, fmtCommaNum, matchRelaySlug, computePace, advice, trends }
 }
 
-function jadeMount(host, refresh, usage, opts={}) {
-  const doc = host.ownerDocument, win = doc.defaultView
-  const langKey = "t3.jadeQuota.lang.v1"
-  const normalizeLangPref = v => (v === "en" || v === "zh") ? v : "auto"
-  const detectHostIsEn = () => {
-    if (typeof opts.t === "function") {
-      try { return opts.t("中", "E") === "E" } catch {}
-    }
-    try {
-      const lang = String(doc.documentElement.lang || (win.navigator && win.navigator.language) || "zh").toLowerCase()
-      return lang.startsWith("en")
-    } catch { return false }
-  }
-  const persist = opts.persist !== false
-  const store = {
-    get(k) {
-      if (!persist) return null
-      try { return win.localStorage.getItem(k) } catch { return null }
-    },
-    set(k, v) {
-      if (!persist) return
-      try { win.localStorage.setItem(k, v) } catch {}
-    },
-  }
-  let langPref = normalizeLangPref(store.get(langKey))
-  const isEnNow = () => langPref === "en" ? true : (langPref === "zh" ? false : detectHostIsEn())
-  const tr = (zh, en) => (isEnNow() ? en : zh)
-  const trFullLabel = w => {
-    const raw = String((w && w.fullLabel) || (w && w.label) || "")
-    if (!isEnNow()) return raw
-    if (raw === "Antigravity · Claude / GPT 5 小时额度") return "Antigravity · Claude / GPT 5h quota"
-    if (raw === "Antigravity · Claude / GPT 每周额度") return "Antigravity · Claude / GPT weekly quota"
-    if (raw === "Antigravity · Gemini 5 小时额度") return "Antigravity · Gemini 5h quota"
-    if (raw === "Antigravity · Gemini 每周额度") return "Antigravity · Gemini weekly quota"
-    if (raw === "5 小时额度") return "5h quota"
-    if (raw === "每日额度") return "Daily quota"
-    if (raw === "每周额度") return "Weekly quota"
-    if (raw === "每月额度") return "Monthly quota"
-    if (raw === "总体额度") return "Overall quota"
-    if (raw === "Cursor 模型额度") return "Cursor models quota"
-    if (raw === "第三方模型额度") return "3rd-party models quota"
-    if (raw === "Claude 月度额外额度") return "Claude monthly extra quota"
-    const cm = /^Claude\s+(.+?)\s+每周额度$/.exec(raw)
-    if (cm) return "Claude " + cm[1] + " weekly quota"
-    return raw
-  }
-  const trTag = tag => tag === "订阅" ? tr("订阅", "Sub") : tag === "中转" ? tr("中转", "Relay") : tag === "官方" ? tr("官方", "Official") : tag
-  const trPlan = p => {
-    const s = String(p || "").trim()
-    if (s === "官方") return tr("官方", "Official")
-    const m = /^官方\s*·\s*(.+)$/.exec(s)
-    if (m) return tr("官方 · " + m[1], "Official · " + m[1])
-    if (s === "订阅") return tr("订阅", "Sub")
-    if (s === "中转") return tr("中转", "Relay")
-    return s
-  }
-  const trPeriod = lbl => {
-    const s = String(lbl || "")
-    if (s === "5 小时") return tr("5 小时", "5h")
-    if (s === "每周") return tr("每周", "Weekly")
-    if (s === "每月") return tr("每月", "Monthly")
-    if (s === "每日") return tr("每日", "Daily")
-    if (s === "月度额度") return tr("月度额度", "Monthly")
-    if (s === "总额") return tr("总额", "Overall")
-    if (s === "自动") return tr("自动", "Auto")
-    if (s === "第三方") return tr("第三方", "3rd-party")
-    const m = /^(.+)\s+周$/.exec(s)
-    if (m) return tr(s, m[1] + " Wk")
-    return s
-  }
-  const fmtBalDisplay = raw => {
-    const s = String(raw || "").trim()
-    if (/^\d+(?:\.\d+)?$/.test(s)) {
-      const [intPart, frac] = s.split(".")
-      const withComma = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ",")
-      return { num: frac ? withComma + "." + frac : withComma, unit: tr("积分", "pts") }
-    }
-    return { num: s, unit: "" }
-  }
-  const root = host.shadowRoot || host.attachShadow({mode:"open"})
-  root.replaceChildren()
-  const agUid = "jadeAg" + (jadeMount._seq = (jadeMount._seq || 0) + 1)
-  const { node, svgEl, svgPaths, jadeIcon, nextId } = jadeCreateIconHelpers(doc, agUid)
-  node(root, "style", "", JADE_PANEL_CSS)
-  const shell = node(root, "div", "shell")
-  const bar = node(shell, "div", "bar")
-  bar.setAttribute("role", "region")
-  bar.setAttribute("aria-label", tr("额度摘要", "Quota summary"))
-  const barHead = node(bar, "div", "bar-head")
-  const barToggle = node(barHead, "button", "bar-toggle")
-  barToggle.type = "button"
-  const backIcon = svgPaths(barToggle, "back-icon", ["M19 12H5", "m12 19-7-7 7-7"], 12, 2)
-  backIcon.setAttribute("hidden", "")
-  const healthDot = node(barToggle, "span", "health-dot")
-  healthDot.hidden = true
-  const barTitle = node(barToggle, "span", "bar-title", tr("额度", "Quota"))
-  const headActions = node(barHead, "div", "head-actions")
-  const menuId = agUid + "_menu"
-  const menuBtn = node(headActions, "button", "icon-act menu-btn")
-  menuBtn.type = "button"
-  menuBtn.setAttribute("popovertarget", menuId)
-  menuBtn.setAttribute("aria-expanded", "false")
-  menuBtn.title = tr("更多", "More")
-  menuBtn.setAttribute("aria-label", tr("更多", "More"))
-  const menuSvg = svgEl("svg", {viewBox:"0 0 24 24", width:13.5, height:13.5, fill:"currentColor", "aria-hidden":"true"})
-  menuSvg.append(svgEl("circle", {cx:5, cy:12, r:1.55}), svgEl("circle", {cx:12, cy:12, r:1.55}), svgEl("circle", {cx:19, cy:12, r:1.55}))
-  menuBtn.append(menuSvg)
-  const morePop = node(headActions, "div", "more-pop")
-  morePop.id = menuId
-  morePop.setAttribute("popover", "auto")
-  morePop.setAttribute("aria-label", tr("额度操作与显示项", "Quota actions and visibility"))
-  const hasPopoverApi = typeof morePop.showPopover === "function"
+function jadeCreatePopover(ctx) {
+  const {
+    doc, win, host, bar, menuBtn, morePop, hasPopoverApi,
+    node, svgPaths, jadeIcon,
+    i18n, state,
+    latestStamp, isRefreshing, runRefresh, usage, setOpen, syncHead, renderBar, details,
+  } = ctx
+  const { tr, trPlan, stripOfficial, rowLabel, bjTime } = i18n
+  const { st, savePref, chFilterKey, isRowHidden, isChHidden } = state
+
   const isMenuOpen = () => {
     try { return morePop.matches(":popover-open") } catch { return morePop.classList.contains(":popover-open") }
   }
@@ -1264,197 +1474,306 @@ function jadeMount(host, refresh, usage, opts={}) {
       else morePop.classList.remove(":popover-open")
     } catch {}
   }
-  const chevBtn = node(headActions, "button", "icon-act chev-btn")
-  chevBtn.type = "button"
-  svgPaths(chevBtn, "chev-icon", ["m6 9 6 6 6-6"], 13, 2)
-  const itemsWrap = node(bar, "div", "bar-items")
-  const drawer = node(shell, "div", "drawer")
-  const body = node(drawer, "div", "body")
 
-  const hiddenKey = "t3.jadeQuota.hidden.v1"
-  const hiddenChannelsKey = "t3.jadeQuota.hiddenChannels.v1"
-  const hideZeroKey = "t3.jadeQuota.hideZero.v2"
-  const showAuxKey = "t3.jadeQuota.showAux.v3"
-  const summaryStyleKey = "t3.jadeQuota.summaryStyle.v2"
-  const openKey = "t3.jadeQuota.open.v2"
-
-  let hidden = []
-  try {
-    const a = JSON.parse(store.get(hiddenKey))
-    if (Array.isArray(a)) hidden = a.map(x => jadeDisplayName("", x))
-  } catch {}
-  let hiddenChannels = []
-  try {
-    const hc = JSON.parse(store.get(hiddenChannelsKey))
-    if (Array.isArray(hc)) hiddenChannels = hc.map(x => String(x || "").trim()).filter(Boolean)
-  } catch {}
-  let hideZero = store.get(hideZeroKey) !== "0"
-  let showAux = store.get(showAuxKey) !== "0"
-  let summaryStyle = store.get(summaryStyleKey) === "ring" ? "ring" : "bar"
-  let open = typeof opts.open === "boolean" ? opts.open : store.get(openKey) === "1"
-  let compactBar = false
-  let refreshingNow = false
-  let lastRefreshErr = ""
-  const remainingKey = "jade.remaining.v2"
-  let extra = "", hours = 24, usageData = null, extraData = null, remaining = store.get(remainingKey) !== "0"
-  const RESET_GRACE_MS = 300000
-  const ROLLOVER_AUTO_MIN_MS = 15000
-  const ROLLOVER_AUTO_MAX_MS = 1800000
-  const autoRefreshedResets = new Set()
-  let autoRefreshTimer = null
-  let syncedFlashUntil = 0
-  let syncedFlashTimer = null
-  const expandedAux = new Set()
-  const expandedCarriers = new Set()
-  const histKey = "jade.history.v1."+(opts.scope||"local")
-  const lastGoodKey = "jade.lastGood.v1."+(opts.scope||"local")
-  const health = node(drawer,"button","note health-err")
-  health.type="button"
-  health.setAttribute("role","status")
-  health.hidden=true
-  health.onclick=()=>runRefresh(false)
-  const chFilterKey = (r, ch) => r.key + "::" + ch.id
-  const isChHidden = (r, ch) => ch.primary ? false : (hiddenChannels.includes(chFilterKey(r, ch)) || (ch.auxiliary === true && !showAux))
-  const emitPrefs = (patch) => {
-    if (typeof opts.onPrefsChange === "function") {
-      try { opts.onPrefsChange({ hidden: [...hidden], hiddenChannels: [...hiddenChannels], ...(patch || {}) }) } catch {}
-    }
-  }
-  const visibleRows = () => {
-    const out = []
-    for (const r of rows) {
-      if (isRowHidden(r)) continue
-      if (Array.isArray(r.channels) && r.channels.length) {
-        const visCh = r.channels.filter(ch => !isChHidden(r, ch))
-        if (!visCh.length) continue
-        const items = visCh.flatMap(ch => ch.items || [])
-        const nonAux = visCh.filter(ch => !ch.auxiliary).flatMap(ch => ch.items || [])
-        const pool = nonAux.length ? nonAux : items
-        const pctItems = pool.filter(it => !jadeIsBalanceItem(it))
-        const valSource = pctItems.length ? pctItems : pool
-        out.push({ ...r, channels: visCh, items, value: valSource.length ? Math.max(...valSource.map(x => x.value)) : null })
-      } else {
-        out.push(r)
-      }
-    }
-    return out
-  }
-  const stripOfficial = s => String(s || "").replace(/^官方(\s*·\s*)?/, "").replace(/^Official(\s*·\s*)?/i, "").trim()
-  const groupStale = r => !!(r.cached || !Number.isFinite(r.stamp) || Date.now() - r.stamp > 3600000 || r.incomplete)
-  const pastResetOverGrace = r => jadePrimaryItems(r).some(w => Number.isFinite(w.reset) && Date.now() - w.reset > RESET_GRACE_MS)
-  const stale = r => groupStale(r) || pastResetOverGrace(r)
-  const peak = r => {
-    const prim = jadePrimaryItems(r)
-    const nonBal = prim.filter(it => !jadeIsBalanceItem(it))
-    const pool = nonBal.length ? nonBal : prim
-    return pool.find(w => w.value === r.value) || pool.slice().sort((a, b) => b.value - a.value)[0]
-  }
-  function countdown(reset){
-    if(!Number.isFinite(reset))return tr("未提供重置时间","No reset time")
-    const diffMs = reset - Date.now()
-    if(diffMs <= 0)return -diffMs <= RESET_GRACE_MS ? tr("周期刚重置，同步中","Just reset, syncing") : tr("已过重置时间，待刷新","Past reset — due")
-    const min=Math.ceil(diffMs/60000)
-    const d=Math.floor(min/1440), hr=Math.floor(min%1440/60), m=min%60
-    if(d>0)return tr("距重置 "+d+"天"+(hr?" "+hr+"小时":""), "Resets in "+d+"d"+(hr?" "+hr+"h":""))
-    if(hr>0)return tr("距重置 "+hr+"小时"+(m?" "+m+"分":""), "Resets in "+hr+"h"+(m?" "+m+"m":""))
-    return tr("距重置 "+m+"分", "Resets in "+m+"m")
-  }
-  function compactCountdown(reset){
-    if(!Number.isFinite(reset))return ""
-    const min=Math.ceil((reset-Date.now())/60000)
-    if(min<=30)return ""
-    const d=Math.floor(min/1440), hr=Math.floor(min%1440/60), m=min%60
-    if(d>0)return hr>0?tr("剩 "+d+"天"+hr+"h",d+"d "+hr+"h"):tr("剩 "+d+"天",d+"d left")
-    if(hr>0)return m>0?tr("剩 "+hr+"h"+m+"m",hr+"h "+m+"m"):tr("剩 "+hr+"小时",hr+"h left")
-    return tr("剩 "+m+"分",m+"m left")
-  }
-  function readSamples(){
-    try{
-      const h=JSON.parse(store.get(histKey)||"[]")
-      if(Array.isArray(h))return h.filter(p=>Array.isArray(p)&&p[0]>=Date.now()-604800000&&Array.isArray(p[1]))
-    }catch{}
-    return []
-  }
-  function rememberRows(fresh){
-    let cache={}
-    try{
-      const parsed=JSON.parse(store.get(lastGoodKey)||"{}")
-      if(parsed&&typeof parsed==="object"&&!Array.isArray(parsed))cache=parsed
-    }catch{}
-    const now=Date.now()
-    let changed=false
-    for(const r of fresh){
-      if(r.cached||r.incomplete||!r.items.length)continue
-      if(!Number.isFinite(r.stamp)||now-r.stamp>3600000)continue
-      cache[r.key]={name:r.name,plan:r.plan,value:r.value,stamp:r.stamp,items:r.items,channels:Array.isArray(r.channels)?r.channels:null}
-      changed=true
-    }
-    for(const k of Object.keys(cache)){
-      const c=cache[k]
-      if(!c||!Array.isArray(c.items)||!c.items.length||!Number.isFinite(c.stamp)||now-c.stamp>86400000){
-        delete cache[k]
-        changed=true
-      }
-    }
-    if(changed){try{store.set(lastGoodKey,JSON.stringify(cache))}catch{}}
-    return cache
-  }
-  function restoreRows(fresh,cache){
-    const now=Date.now()
-    return fresh.map(r=>{
-      if(r.items.length)return r
-      const c=cache[r.key]
-      if(!c||!Array.isArray(c.items)||!c.items.length||!Number.isFinite(c.stamp)||now-c.stamp>86400000)return r
-      const items=c.items.map(w=>({...w,reset:Number.isFinite(w.reset)?w.reset:NaN}))
-      const channels=Array.isArray(c.channels)?c.channels.map(ch=>({...ch,items:(ch.items||[]).map(w=>({...w,reset:Number.isFinite(w.reset)?w.reset:NaN}))})):r.channels
-      const restored={...r,items,channels,plan:r.plan||c.plan||"",stamp:c.stamp,cached:true}
-      const prim=jadePrimaryItems(restored)
-      const pctItems=prim.filter(it=>!jadeIsBalanceItem(it))
-      const valSource=pctItems.length?pctItems:prim
-      restored.value=valSource.length?Math.max(...valSource.map(x=>x.value)):null
-      return restored
-    })
-  }
-  function sample(){
-    const now=Date.now(),h=readSamples()
-    const vals=rows.filter(r=>r.items.length&&!stale(r)).map(r=>[r.key,r.value,r.stamp])
-    if(!vals.length||JSON.stringify(vals)===JSON.stringify(h.at(-1)?.[1]))return
-    if(Math.floor(h.at(-1)?.[0]/600000)===Math.floor(now/600000))h.pop()
-    h.push([now,vals])
-    store.set(histKey,JSON.stringify(h.slice(-1009)))
-  }
-  function flip(){
-    remaining=!remaining
-    store.set(remainingKey,remaining?"1":"0")
+  function restoreAllVisible() {
+    st.hidden = []
+    st.hiddenChannels = []
+    st.showAux = true
+    savePref("hidden", JSON.stringify(st.hidden))
+    savePref("hiddenChannels", JSON.stringify(st.hiddenChannels))
+    savePref("showAux", "1", { showAux: true })
     renderBar()
-    details()
+    if (st.open) details()
+    if (isMenuOpen()) { renderMenu(); positionMenu() }
   }
-  function accessible(r){
-    const w=peak(r)
-    const note = r.cached ? tr(" · 显示上次成功读数"," · last known") : stale(r) ? tr(" · 需刷新"," · stale") : ""
-    const cleanPl = stripOfficial(trPlan(r.plan))
-    if (Array.isArray(r.channels) && r.channels.length) {
-      const chDesc = r.channels.map(ch => {
-        const balItem = ch.items.find(it => jadeIsBalanceItem(it))
-        if (balItem && ch.items.length === 1) return ch.name + " " + trBalLabel(balItem.label)
-        const top = Math.max(...ch.items.map(it => it.value))
-        return ch.name + " " + pct(display(top))
-      }).join(" · ")
-      return rowLabel(r) + (cleanPl ? " · " + cleanPl : "") + " · " + chDesc + note
+
+  function positionMenu() {
+    const vw = win.innerWidth || 640
+    const vh = win.innerHeight || 600
+    const pw = Math.min(224, vw - 16)
+    const ph = Math.min(morePop.scrollHeight || 260, Math.round(vh * 0.78), 420)
+    const cardEl = (host.closest && host.closest('[data-thread-details-card], .card, aside')) || bar
+    const cardRect = cardEl.getBoundingClientRect()
+    const btnRect = menuBtn.getBoundingClientRect()
+    let left, top
+    if (cardRect.left >= pw + 14) {
+      left = Math.round(cardRect.left - pw - 8)
+      top = Math.round(Math.max(8, Math.min(vh - ph - 8, btnRect.top - 4)))
+      morePop.dataset.side = "left"
+    } else {
+      left = Math.round(Math.max(8, Math.min(vw - pw - 8, cardRect.right - pw)))
+      const spaceBelow = vh - btnRect.bottom - 10
+      top = spaceBelow >= Math.min(ph, 180)
+        ? Math.round(btnRect.bottom + 4)
+        : Math.round(Math.max(8, btnRect.top - ph - 4))
+      morePop.dataset.side = "below"
     }
-    return rowLabel(r)+(cleanPl?" · "+cleanPl:"")+(w?" · "+trFullLabel(w)+" · "+tr("已用 ","Used ")+pct(w.value)+" · "+tr("剩余 ","Left ")+pct(100-w.value)+" · "+countdown(w.reset):tr(" · 暂不可用"," · Unavailable"))+note
+    morePop.style.left = left + "px"
+    morePop.style.top = top + "px"
   }
-  const rowLabel = r => r && r.key === "balances" ? tr("余额", "Balances") : String((r && r.name) || "")
-  const trBalLabel = lbl => {
-    const s = String(lbl || "").trim()
-    if (!isEnNow()) return s
-    if (/^不限额$/i.test(s)) return "Unlimited"
-    return s
-      .replace(/^余额\s+/, "Balance ")
-      .replace(/^额度\s+/, "Quota ")
-      .replace(/^已花\s+/, "Spent ")
-      .replace(/今日-/g, "Today -")
+
+  function addPrefStrip(prefsBox, prefKey, labelText, options, currentVal, onPick) {
+    const row = node(prefsBox, "div", "pop-pref-row")
+    row.dataset.pref = prefKey
+    node(row, "span", "pop-pref-lbl", labelText)
+    const seg = node(row, "div", "seg")
+    seg.setAttribute("role", "group")
+    seg.setAttribute("aria-label", labelText)
+    for (const [val, txt] of options) {
+      const b = node(seg, "button", "", txt)
+      b.type = "button"
+      b.dataset.value = val
+      b.setAttribute("aria-pressed", String(currentVal === val))
+      b.onclick = () => {
+        if (currentVal === val) return
+        onPick(val)
+        renderMenu()
+        positionMenu()
+      }
+    }
   }
+
+  function renderMenu() {
+    morePop.replaceChildren()
+    const lastTs = latestStamp()
+
+    // Compact 3-row quick preference strip (Left/Used, Bars/Rings, Auto/ZH/EN)
+    const prefsBox = node(morePop, "div", "pop-prefs")
+    addPrefStrip(
+      prefsBox, "mode", tr("读数", "Display"),
+      [["rem", tr("剩余", "Left")], ["used", tr("已用", "Used")]],
+      st.remaining ? "rem" : "used",
+      val => {
+        st.remaining = val === "rem"
+        savePref("remaining", st.remaining ? "1" : "0")
+        renderBar()
+        if (st.open) details()
+      }
+    )
+    addPrefStrip(
+      prefsBox, "summary", tr("摘要", "Summary"),
+      [["bar", tr("横条", "Bars")], ["ring", tr("圆环", "Rings")]],
+      st.summaryStyle,
+      val => {
+        st.summaryStyle = val === "ring" ? "ring" : "bar"
+        savePref("summaryStyle", st.summaryStyle, { summaryStyle: st.summaryStyle })
+        renderBar()
+      }
+    )
+    addPrefStrip(
+      prefsBox, "lang", tr("语言", "Language"),
+      [["auto", tr("自动", "Auto")], ["zh", tr("中", "ZH")], ["en", "EN"]],
+      st.langPref,
+      val => {
+        st.langPref = val
+        savePref("lang", val, { langPref: val })
+        syncHead()
+        renderBar()
+        if (st.open) details()
+      }
+    )
+
+    const sep0 = doc.createElement("hr")
+    sep0.className = "pop-sep"
+    sep0.setAttribute("aria-hidden", "true")
+    morePop.append(sep0)
+
+    function addAction(actName, iconPaths, labelText, endText, onClick, optsAct = {}) {
+      const btn = node(morePop, "button", "pop-item")
+      btn.type = "button"
+      btn.dataset.act = actName
+      if (optsAct.disabled) btn.disabled = true
+      if (iconPaths) svgPaths(btn, "", iconPaths, 12.5, 1.8)
+      node(btn, "span", "", labelText)
+      if (endText) node(btn, "span", "pop-item-end", endText)
+      btn.onclick = () => onClick(btn)
+      return btn
+    }
+
+    addAction(
+      "trends",
+      ["M3 17l5-5 4 4 7-8", "M16 8h3v3"],
+      st.extra === "分析" ? tr("返回明细", "Back to details") : tr("趋势分析", "Trends & advice"),
+      "",
+      () => {
+        st.extra = st.extra === "分析" ? "" : "分析"
+        closeMenu()
+        if (!st.open) setOpen(true)
+        else { syncHead(); details() }
+      }
+    )
+    addAction(
+      "refresh",
+      ["M21 12a9 9 0 1 1-2.64-6.36", "M21 3v6h-6"],
+      isRefreshing() ? tr("正在刷新…", "Refreshing…") : tr("立即刷新", "Refresh"),
+      "",
+      () => { closeMenu(); runRefresh() },
+      { disabled: isRefreshing() }
+    )
+    addAction(
+      "usage",
+      ["M5 20V14", "M10 20V8", "M15 20V11", "M20 20V5"],
+      tr("打开用量页", "Usage page"),
+      "↗",
+      () => { closeMenu(); usage() }
+    )
+
+    const appendMenuFoot = () => {
+      if (!Number.isFinite(lastTs)) return
+      const foot = node(morePop, "div", "pop-foot")
+      node(foot, "span", "", tr("更新于 " + bjTime(lastTs), "Updated " + bjTime(lastTs)))
+    }
+    if (!st.rows.length) { appendMenuFoot(); return }
+
+    const sep = doc.createElement("hr")
+    sep.className = "pop-sep"
+    sep.setAttribute("aria-hidden", "true")
+    morePop.append(sep)
+    const pHead = node(morePop, "div", "pop-head")
+    node(pHead, "span", "", tr("显示项目", "Visible items"))
+    const anyHidden = st.hidden.length > 0 || st.hiddenChannels.some(k => !k.endsWith("::gemini")) || !st.showAux
+    if (anyHidden) {
+      const rst = node(pHead, "button", "pop-reset", tr("全选", "All"))
+      rst.type = "button"
+      rst.onclick = () => restoreAllVisible()
+    }
+    const nameCounts = new Map()
+    for (const r of st.rows) nameCounts.set(r.name, (nameCounts.get(r.name) || 0) + 1)
+    for (const r of st.rows) {
+      const cleanPl = stripOfficial(trPlan(r.plan))
+      const baseDisp = rowLabel(r)
+      const toggleLabel = (nameCounts.get(r.name) || 0) > 1 && cleanPl ? baseDisp + " " + cleanPl : baseDisp
+      const rowChecked = !isRowHidden(r)
+      const lbl = node(morePop, "label", "pop-chk")
+      const inp = node(lbl, "input", "")
+      inp.type = "checkbox"
+      inp.checked = rowChecked
+      inp.setAttribute("aria-label", toggleLabel)
+      jadeIcon(lbl, r.key, r.name, r.driver, 12)
+      node(lbl, "span", "pop-chk-lbl", toggleLabel)
+      inp.onchange = () => {
+        st.hidden = inp.checked
+          ? st.hidden.filter(x => x !== toggleLabel && x !== r.name && x !== r.key)
+          : [...new Set([...st.hidden, toggleLabel])]
+        savePref("hidden", JSON.stringify(st.hidden), {})
+        renderBar()
+        if (st.open) details()
+        renderMenu()
+        positionMenu()
+      }
+      if (Array.isArray(r.channels) && r.channels.length) {
+        for (const ch of r.channels) {
+          if (ch.primary) continue
+          const ck = chFilterKey(r, ch)
+          const subLbl = node(morePop, "label", "pop-chk pop-sub")
+          const subInp = node(subLbl, "input", "")
+          subInp.type = "checkbox"
+          subInp.checked = ch.auxiliary ? (rowChecked && st.showAux && !st.hiddenChannels.includes(ck)) : (rowChecked && !isChHidden(r, ch))
+          subInp.setAttribute("aria-label", baseDisp + " " + ch.name)
+          jadeIcon(subLbl, ch.brand || ch.id, ch.name, ch.brand || ch.id, 11)
+          node(subLbl, "span", "pop-chk-lbl", ch.name)
+          if (ch.auxiliary) node(subLbl, "span", "pop-chk-tag", tr("附带", "Extra"))
+          subInp.onchange = () => {
+            const patch = {}
+            if (ch.auxiliary) {
+              st.hiddenChannels = st.hiddenChannels.filter(x => x !== ck)
+              if (subInp.checked) {
+                if (isRowHidden(r)) {
+                  st.hidden = st.hidden.filter(x => x !== toggleLabel && x !== r.name && x !== r.key)
+                  savePref("hidden", JSON.stringify(st.hidden))
+                }
+                st.showAux = true
+                savePref("showAux", "1")
+                patch.showAux = true
+              } else {
+                st.showAux = false
+                savePref("showAux", "0")
+                patch.showAux = false
+              }
+            } else if (subInp.checked) {
+              st.hiddenChannels = st.hiddenChannels.filter(x => x !== ck)
+              if (isRowHidden(r)) {
+                st.hidden = st.hidden.filter(x => x !== toggleLabel && x !== r.name && x !== r.key)
+                savePref("hidden", JSON.stringify(st.hidden))
+              }
+            } else {
+              st.hiddenChannels = [...new Set([...st.hiddenChannels, ck])]
+            }
+            savePref("hiddenChannels", JSON.stringify(st.hiddenChannels), patch)
+            renderBar()
+            if (st.open) details()
+            renderMenu()
+            positionMenu()
+          }
+        }
+      }
+    }
+    appendMenuFoot()
+  }
+
+  const onReposition = () => { if (isMenuOpen()) positionMenu() }
+  win.addEventListener("resize", onReposition)
+  win.addEventListener("scroll", onReposition, true)
+
+  morePop.addEventListener("toggle", ev => {
+    const isNowOpen = ev && ev.newState === "open"
+    menuBtn.setAttribute("aria-expanded", String(isNowOpen))
+    if (isNowOpen) {
+      renderMenu()
+      positionMenu()
+    }
+  })
+
+  let onDocPointerDown = null
+  if (!hasPopoverApi) {
+    menuBtn.addEventListener("click", () => {
+      const next = !morePop.classList.contains(":popover-open")
+      morePop.classList.toggle(":popover-open", next)
+      menuBtn.setAttribute("aria-expanded", String(next))
+      if (next) {
+        renderMenu()
+        positionMenu()
+      }
+    })
+    onDocPointerDown = ev => {
+      if (!morePop.classList.contains(":popover-open")) return
+      const p = ev.composedPath ? ev.composedPath() : []
+      if (!p.includes(morePop) && !p.includes(menuBtn)) {
+        morePop.classList.remove(":popover-open")
+        menuBtn.setAttribute("aria-expanded", "false")
+      }
+    }
+    doc.addEventListener("pointerdown", onDocPointerDown)
+  }
+
+  return {
+    isMenuOpen,
+    closeMenu,
+    renderMenu,
+    positionMenu,
+    restoreAllVisible,
+    dispose() {
+      win.removeEventListener("resize", onReposition)
+      win.removeEventListener("scroll", onReposition, true)
+      if (onDocPointerDown) doc.removeEventListener("pointerdown", onDocPointerDown)
+    },
+  }
+}
+
+function jadeCreateRenderer(ctx) {
+  const {
+    node, svgEl, svgPaths, jadeIcon,
+    shell, bar, itemsWrap, body, reduced,
+    i18n, state, trendsMod,
+    isRefreshing, getSyncedFlashUntil, runRefresh, flip, setOpen, syncHead, syncOpen, restoreAllVisible,
+    resetGraceMs,
+  } = ctx
+  const { isEnNow, tr, trFullLabel, trPlan, trPeriod, fmtBalDisplay, rowLabel, trBalLabel, stripOfficial, pct, bjTime, countdown, compactCountdown, compactReset } = i18n
+  const { st, visibleRows, groupStale, stale, peak } = state
+  const levels = new Map()
+  const previousPercent = new Map()
+  let jumpClearTimer = null
+
   const isUnlimited = w => /^(不限额|unlimited)$/i.test(String(w?.label || "").trim())
   const spentAmount = w => {
     const m = /^已花\s+(.+)$/.exec(String(w?.label || "").trim())
@@ -1468,32 +1787,34 @@ function jadeMount(host, refresh, usage, opts={}) {
     const m = /^余额\s+[^·]+?\s*·\s*(今日-.+)$/.exec(String(w?.label || "").trim())
     return m && !Number.isFinite(w.reset) ? m[1].trim() : null
   }
+  const cappedRatio = w => {
+    const m = /^额度\s+(.+)$/.exec(String(w?.label || ""))
+    return m ? m[1] : null
+  }
+  const isPoolRow = r => r.items.length === 1 && (!!balanceAmount(r.items[0]) || !!spentAmount(r.items[0]) || isUnlimited(r.items[0]))
   const parseBalanceSpec = raw => {
-    const s = String(raw || "").trim()
-    const m = /^([$¥])?\s*(-?\d+(?:\.\d+)?)$/.exec(s)
+    const m = /^([$¥])?\s*(-?\d+(?:\.\d+)?)$/.exec(String(raw || "").trim())
     if (!m) return null
     const num = Number(m[2])
-    if (!Number.isFinite(num)) return null
-    return { unit: m[1] || "", num }
+    return Number.isFinite(num) ? { unit: m[1] || "", num } : null
   }
   const compactBalanceText = raw => {
     const spec = parseBalanceSpec(raw)
     if (!spec) return String(raw || "").trim()
     const n = spec.num
     if (!spec.unit) {
-      if (n >= 10000) return (n / 1000).toFixed(n >= 100000 ? 0 : 1).replace(/\.0$/, "") + "k"
-      if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, "") + "k"
+      if (n >= 1000) return (n / 1000).toFixed(n >= 100000 ? 0 : 1).replace(/\.0$/, "") + "k"
       return Math.abs(n - Math.round(n)) < 0.05 ? String(Math.round(n)) : n.toFixed(1)
     }
     if (n >= 1000) return spec.unit + (n / 1000).toFixed(1).replace(/\.0$/, "") + "k"
     return spec.unit + (Math.abs(n - Math.round(n)) < 0.05 ? String(Math.round(n)) : n.toFixed(1))
   }
-  const balanceSeverity = (raw, slug, usedPct=0) => {
+  const balanceSeverity = (raw, slug, usedPct = 0) => {
     if (usedPct >= 100) return "empty"
     const spec = parseBalanceSpec(raw)
     if (!spec) return "ok"
     if (spec.num <= 0) return "empty"
-    const meta = slug ? extraData?.history?.relayMeta?.[slug] : null
+    const meta = slug ? st.extraData?.history?.relayMeta?.[slug] : null
     const defWarn = spec.unit === "$" ? 5 : (spec.unit === "¥" ? 20 : 500)
     const defHot = spec.unit === "$" ? 1 : (spec.unit === "¥" ? 5 : 100)
     const warnBelow = Number.isFinite(Number(meta?.warnBelow)) ? Number(meta.warnBelow) : defWarn
@@ -1502,33 +1823,8 @@ function jadeMount(host, refresh, usage, opts={}) {
     if (warnBelow >= 0 && spec.num < warnBelow) return "warn"
     return "ok"
   }
-  const cappedRatio = w => {
-    const m = /^额度\s+(.+)$/.exec(String(w?.label || ""))
-    return m ? m[1] : null
-  }
-  const isPoolRow = r => r.items.length === 1 && (!!balanceAmount(r.items[0]) || !!spentAmount(r.items[0]) || isUnlimited(r.items[0]))
-  let rows = []
-  let selected = -1
-  const reduced = win.matchMedia("(prefers-reduced-motion: reduce)")
-  const levels = new Map()
-  shell.addEventListener("keydown", e => {
-    if(e.key === "Escape"){
-      if(isMenuOpen()){
-        e.stopPropagation()
-        closeMenu()
-        menuBtn.focus({preventScroll:true})
-        return
-      }
-      if(open){
-        e.stopPropagation()
-        setOpen(false)
-        chevBtn.focus({preventScroll:true})
-      }
-    }
-  })
-
-  const toneVar = (v, key, driver="", name="") => {
-    if (v == null || (!remaining && v === 0)) return "var(--tone-zero)"
+  const toneVar = (v, key, driver = "", name = "") => {
+    if (v == null || (!st.remaining && v === 0)) return "var(--tone-zero)"
     if (v >= 90) return "var(--tone-hot)"
     if (v >= 70) return "var(--tone-warn)"
     const k = jadeBrandKind(key, driver, name)
@@ -1548,7 +1844,6 @@ function jadeMount(host, refresh, usage, opts={}) {
     if (Object.prototype.hasOwnProperty.call(JADE_BRAND_GLYPHS, k)) return JADE_BRAND_GLYPHS[k].color
     return "var(--bar-other)"
   }
-  const isRowHidden = r => hidden.includes(r.key) || hidden.includes(r.name) || (r.key === "balances" && hidden.includes("Balances")) || (!!r.plan && hidden.includes(r.name + " " + r.plan))
   const lineColor = r => {
     const k = jadeBrandKind(r.key, r.driver, r.name)
     if (k === "codex") return "var(--line-codex)"
@@ -1567,438 +1862,36 @@ function jadeMount(host, refresh, usage, opts={}) {
     if (Object.prototype.hasOwnProperty.call(JADE_BRAND_GLYPHS, k)) return "var(--line-" + k + ")"
     return "var(--line-other)"
   }
-  const pct = v => v === null || !Number.isFinite(v) ? "—" : v === 0 ? "0%" : v > 0 && v < 0.1 ? "<0.1%" : Number(v.toFixed(1)) + "%"
-  const display = v=>remaining&&v!=null?Math.round((100-v)*1000)/1000:v
-  const levelClass = v => v >= 90 ? "hot" : v >= 70 ? "warn" : (!remaining && v === 0) ? "zero" : v == null ? "none" : ""
+  const display = v => st.remaining && v != null ? Math.round((100 - v) * 1000) / 1000 : v
+  const levelClass = v => v >= 90 ? "hot" : v >= 70 ? "warn" : (!st.remaining && v === 0) ? "zero" : v == null ? "none" : ""
   const isZeroPlaceholder = w => !jadeIsDistinctPoolWindow(w) && !balanceAmount(w) && !cappedRatio(w) && w.value === 0 && !Number.isFinite(w.reset)
-  const bjDate = t => new Date(t + 28800000).toISOString().slice(5, 16).replace("T", " ").replace("-", "/")
-  const bjTime = t => new Date(t + 28800000).toISOString().slice(11, 16)
-  const { fmtSimpleNum, fmtCommaNum, matchRelaySlug, advice, trends } = jadeCreateTrendsModule({
-    tr, trPlan, trPeriod, stripOfficial,
-    node, svgEl, svgPaths, jadeIcon, nextId,
-    body, agUid,
-    getHours: () => hours,
-    setHours: (n) => { hours = n },
-    getRemaining: () => remaining,
-    getUsageData: () => usageData,
-    getExtraData: () => extraData,
-    getRows: () => rows,
-    selectTargetKey: (key) => {
-      const idx = rows.findIndex(x => x.key === key)
-      extra = ""
-      selected = idx
-      syncHead()
-      details()
-    },
-    visibleRows, stale, isPoolRow, balanceAmount, peak, countdown, pct, lineColor, bjDate, flip, details, readSamples,
-  })
   const isNearReset = reset => Number.isFinite(reset) && reset > Date.now() && reset - Date.now() <= 1800000
-  function compactReset(reset) {
-    if (!Number.isFinite(reset)) return "—"
-    const now = Date.now()
-    if (reset <= now) return now - reset <= RESET_GRACE_MS ? tr("重置中", "Resetting") : tr("待刷新", "Due")
-    if (reset - now <= 1800000) {
-      const m = Math.max(1, Math.ceil((reset - now) / 60000))
-      return tr("剩 " + m + " 分", m + "m left")
-    }
-    const stamp = bjDate(reset)
-    const days = Math.floor((reset + 28800000) / 86400000) - Math.floor((now + 28800000) / 86400000)
-    if (days === 0) return stamp.slice(6)
-    if (days === 1) return tr("明 ", "Tmr ") + stamp.slice(6)
-    if (days >= 2 && days < 7) {
-      const wd = new Date(reset + 28800000).getUTCDay()
-      return tr("周" + "日一二三四五六"[wd] + " ", ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][wd] + " ") + stamp.slice(6)
-    }
-    return stamp.slice(0, 5)
-  }
 
-  function syncTheme() {
-    host.toggleAttribute("night", doc.documentElement.classList.contains("dark") || !!host.closest(".dark"))
-  }
-
-  function latestStamp() {
-    const healthTs = Number(extraData?.health?.statusAt)
-    if (Number.isFinite(healthTs) && healthTs > 0) return healthTs
-    const syncTs = Number(extraData?.lastSyncAt)
-    if (Number.isFinite(syncTs) && syncTs > 0) return syncTs
-    const stamps = rows.map(r => r.stamp).filter(Number.isFinite)
-    return stamps.length ? Math.max(...stamps) : NaN
-  }
-
-  function syncHead() {
-    const inAnalysis = open && extra === "分析"
-    barTitle.textContent = tr("额度", "Quota")
-    bar.setAttribute("aria-label", tr("额度摘要", "Quota summary"))
-    morePop.setAttribute("aria-label", tr("额度操作与显示项", "Quota actions and visibility"))
-    menuBtn.title = tr("更多", "More")
-    menuBtn.setAttribute("aria-label", tr("更多", "More"))
-    backIcon.toggleAttribute("hidden", !inAnalysis)
-    chevBtn.setAttribute("aria-expanded", String(open))
-    chevBtn.setAttribute("aria-label", open ? tr("收起额度", "Collapse quota") : tr("展开额度", "Expand quota"))
-    chevBtn.title = open ? tr("收起额度", "Collapse quota") : tr("展开额度", "Expand quota")
-    barToggle.setAttribute("aria-expanded", String(open))
-    barToggle.title = inAnalysis ? tr("返回明细", "Back to details") : chevBtn.title
-    menuBtn.setAttribute("aria-expanded", String(isMenuOpen()))
-    const vRows = visibleRows()
-    const hasStaleVisible = vRows.some(r => !r.items.length || stale(r))
-    const warn = !!(lastRefreshErr || hasStaleVisible)
-    if (warn) {
-      healthDot.hidden = false
-      healthDot.className = "health-dot warn"
-      healthDot.title = lastRefreshErr
-        ? lastRefreshErr
-        : tr("部分显示来源数据偏旧，可点击刷新", "Some visible sources are stale — refresh")
-    } else {
-      healthDot.hidden = true
-      healthDot.title = ""
+  function accessible(r) {
+    const w = peak(r)
+    const note = r.cached ? tr(" · 显示上次成功读数", " · last known") : stale(r) ? tr(" · 需刷新", " · stale") : ""
+    const cleanPl = stripOfficial(trPlan(r.plan))
+    if (Array.isArray(r.channels) && r.channels.length) {
+      const chDesc = r.channels.map(ch => {
+        const balItem = ch.items.find(it => jadeIsBalanceItem(it))
+        if (balItem && ch.items.length === 1) return ch.name + " " + trBalLabel(balItem.label)
+        const top = Math.max(...ch.items.map(it => it.value))
+        return ch.name + " " + pct(display(top))
+      }).join(" · ")
+      return rowLabel(r) + (cleanPl ? " · " + cleanPl : "") + " · " + chDesc + note
     }
-  }
-
-  function restoreAllVisible() {
-    hidden = []
-    hiddenChannels = []
-    showAux = true
-    store.set(hiddenKey, JSON.stringify(hidden))
-    store.set(hiddenChannelsKey, JSON.stringify(hiddenChannels))
-    store.set(showAuxKey, "1")
-    emitPrefs({ showAux: true })
-    renderBar()
-    if (open) details()
-    if (isMenuOpen()) renderMenu()
-  }
-
-  function renderMenu() {
-    morePop.replaceChildren()
-    const lastTs = latestStamp()
-    function addAction(iconPaths, labelText, endText, onClick, optsAct={}) {
-      const btn = node(morePop, "button", "pop-item")
-      btn.type = "button"
-      if (optsAct.disabled) btn.disabled = true
-      if (iconPaths) svgPaths(btn, "", iconPaths, 12.5, 1.8)
-      node(btn, "span", "", labelText)
-      if (endText) node(btn, "span", "pop-item-end", endText)
-      btn.onclick = () => onClick(btn)
-      return btn
-    }
-    addAction(
-      ["M3 17l5-5 4 4 7-8", "M16 8h3v3"],
-      extra === "分析" ? tr("返回明细", "Back to details") : tr("趋势分析", "Trends & advice"),
-      "",
-      () => {
-        extra = extra === "分析" ? "" : "分析"
-        closeMenu()
-        if (!open) setOpen(true)
-        else { syncHead(); details() }
-      }
-    )
-    addAction(
-      ["M4 7h11", "M4 12h7", "M4 17h16", "m18 5 3 3-3 3"],
-      remaining ? tr("显示剩余", "Showing Left") : tr("显示已用", "Showing Used"),
-      remaining ? tr("切已用", "→ Used") : tr("切剩余", "→ Left"),
-      () => {
-        flip()
-        renderMenu()
-      }
-    )
-    addAction(
-      ["M21 12a9 9 0 1 1-2.64-6.36", "M21 3v6h-6"],
-      refreshingNow ? tr("正在刷新…", "Refreshing…") : tr("立即刷新", "Refresh"),
-      "",
-      () => {
-        closeMenu()
-        runRefresh()
-      },
-      { disabled: refreshingNow }
-    )
-    addAction(
-      ["M5 20V14", "M10 20V8", "M15 20V11", "M20 20V5"],
-      tr("打开用量页", "Usage page"),
-      "↗",
-      () => {
-        closeMenu()
-        usage()
-      }
-    )
-    addAction(
-      summaryStyle === "ring"
-        ? ["M12 3a9 9 0 1 0 9 9", "M12 3a9 9 0 0 1 9 9"]
-        : ["M4 8h16", "M4 16h11"],
-      summaryStyle === "ring" ? tr("摘要圆环", "Ring summary") : tr("摘要横条", "Bar summary"),
-      summaryStyle === "ring" ? tr("切横条", "→ Bars") : tr("切圆环", "→ Rings"),
-      () => {
-        toggleSummaryStyle()
-        renderMenu()
-      }
-    )
-    addAction(
-      ["M5 8l6 6", "M4 14l6-6 2-3", "M2 5h12", "M7 2h1", "M22 22l-5-10-5 10", "M14 18h6"],
-      tr("语言", "Language"),
-      langPref === "auto" ? tr("切 EN", "→ ZH") : tr("跟随 T3", "→ Auto"),
-      () => {
-        cycleLangPref()
-        renderMenu()
-      }
-    )
-
-    const appendMenuFoot = () => {
-      if (!Number.isFinite(lastTs)) return
-      const foot = node(morePop, "div", "pop-foot")
-      node(foot, "span", "", tr("更新于 " + bjTime(lastTs), "Updated " + bjTime(lastTs)))
-    }
-    if (!rows.length) { appendMenuFoot(); return }
-    const sep = doc.createElement("hr")
-    sep.className = "pop-sep"
-    sep.setAttribute("aria-hidden", "true")
-    morePop.append(sep)
-    const pHead = node(morePop, "div", "pop-head")
-    node(pHead, "span", "", tr("显示项目", "Visible items"))
-    const anyHidden = hidden.length > 0 || hiddenChannels.some(k => !k.endsWith("::gemini")) || !showAux
-    if (anyHidden) {
-      const rst = node(pHead, "button", "pop-reset", tr("全选", "All"))
-      rst.type = "button"
-      rst.onclick = () => restoreAllVisible()
-    }
-    const nameCounts = new Map()
-    for (const r of rows) nameCounts.set(r.name, (nameCounts.get(r.name) || 0) + 1)
-    for (const r of rows) {
-      const cleanPl = stripOfficial(trPlan(r.plan))
-      const baseDisp = rowLabel(r)
-      const toggleLabel = (nameCounts.get(r.name) || 0) > 1 && cleanPl ? baseDisp + " " + cleanPl : baseDisp
-      const rowChecked = !isRowHidden(r)
-      const lbl = node(morePop, "label", "pop-chk")
-      const inp = node(lbl, "input", "")
-      inp.type = "checkbox"
-      inp.checked = rowChecked
-      inp.setAttribute("aria-label", toggleLabel)
-      const dot = node(lbl, "span", "pop-dot")
-      dot.style.setProperty("--dot", lineColor(r))
-      jadeIcon(lbl, r.key, r.name, r.driver, 12)
-      node(lbl, "span", "pop-chk-lbl", toggleLabel)
-      inp.onchange = () => {
-        if (inp.checked) {
-          hidden = hidden.filter(x => x !== toggleLabel && x !== r.name && x !== r.key)
-        } else {
-          hidden = [...new Set([...hidden, toggleLabel])]
-        }
-        store.set(hiddenKey, JSON.stringify(hidden))
-        emitPrefs()
-        renderBar()
-        if (open) details()
-        renderMenu()
-      }
-      if (Array.isArray(r.channels) && r.channels.length) {
-        for (const ch of r.channels) {
-          if (ch.primary) continue
-          const ck = chFilterKey(r, ch)
-          const subLbl = node(morePop, "label", "pop-chk pop-sub")
-          const subInp = node(subLbl, "input", "")
-          subInp.type = "checkbox"
-          subInp.checked = ch.auxiliary ? (rowChecked && showAux && !hiddenChannels.includes(ck)) : (rowChecked && !isChHidden(r, ch))
-          subInp.setAttribute("aria-label", baseDisp + " " + ch.name)
-          jadeIcon(subLbl, ch.brand || ch.id, ch.name, ch.brand || ch.id, 11)
-          node(subLbl, "span", "pop-chk-lbl", ch.name)
-          if (ch.auxiliary) node(subLbl, "span", "pop-chk-tag", tr("附带", "Extra"))
-          subInp.onchange = () => {
-            const patch = {}
-            if (ch.auxiliary) {
-              hiddenChannels = hiddenChannels.filter(x => x !== ck)
-              if (subInp.checked) {
-                if (isRowHidden(r)) {
-                  hidden = hidden.filter(x => x !== toggleLabel && x !== r.name && x !== r.key)
-                  store.set(hiddenKey, JSON.stringify(hidden))
-                }
-                showAux = true
-                store.set(showAuxKey, "1")
-                patch.showAux = true
-              } else {
-                showAux = false
-                store.set(showAuxKey, "0")
-                patch.showAux = false
-              }
-            } else if (subInp.checked) {
-              hiddenChannels = hiddenChannels.filter(x => x !== ck)
-              if (isRowHidden(r)) {
-                hidden = hidden.filter(x => x !== toggleLabel && x !== r.name && x !== r.key)
-                store.set(hiddenKey, JSON.stringify(hidden))
-              }
-            } else {
-              hiddenChannels = [...new Set([...hiddenChannels, ck])]
-            }
-            store.set(hiddenChannelsKey, JSON.stringify(hiddenChannels))
-            emitPrefs(patch)
-            renderBar()
-            if (open) details()
-            renderMenu()
-          }
-        }
-      }
-    }
-    appendMenuFoot()
-  }
-
-  function clampPopoverFallback() {
-    try {
-      if (win.CSS && typeof win.CSS.supports === "function" && win.CSS.supports("position-area", "block-end")) return
-    } catch {}
-    const rect = menuBtn.getBoundingClientRect()
-    const pw = Math.min(218, (win.innerWidth || 320) - 16)
-    const left = Math.max(8, Math.min((win.innerWidth || 320) - pw - 8, rect.right - pw))
-    const spaceBelow = (win.innerHeight || 600) - rect.bottom - 10
-    const ph = Math.min(morePop.scrollHeight || 220, 380)
-    const top = spaceBelow >= Math.min(ph, 180) ? rect.bottom + 4 : Math.max(8, rect.top - ph - 4)
-    morePop.style.left = Math.round(left) + "px"
-    morePop.style.top = Math.round(top) + "px"
-  }
-
-  morePop.addEventListener("toggle", ev => {
-    const isNowOpen = ev && ev.newState === "open"
-    menuBtn.setAttribute("aria-expanded", String(isNowOpen))
-    if (isNowOpen) {
-      renderMenu()
-      clampPopoverFallback()
-    }
-  })
-  let onDocPointerDown = null
-  if (!hasPopoverApi) {
-    menuBtn.addEventListener("click", () => {
-      const next = !morePop.classList.contains(":popover-open")
-      morePop.classList.toggle(":popover-open", next)
-      menuBtn.setAttribute("aria-expanded", String(next))
-      if (next) {
-        renderMenu()
-        clampPopoverFallback()
-      }
-    })
-    onDocPointerDown = ev => {
-      if (!morePop.classList.contains(":popover-open")) return
-      const path = ev.composedPath ? ev.composedPath() : []
-      if (!path.includes(morePop) && !path.includes(menuBtn)) {
-        morePop.classList.remove(":popover-open")
-        menuBtn.setAttribute("aria-expanded", "false")
-      }
-    }
-    doc.addEventListener("pointerdown", onDocPointerDown)
-  }
-
-  function toggleSummaryStyle() {
-    summaryStyle = summaryStyle === "ring" ? "bar" : "ring"
-    store.set(summaryStyleKey, summaryStyle)
-    emitPrefs({ summaryStyle })
-    renderBar()
-  }
-
-  function cycleLangPref() {
-    langPref = langPref === "auto" ? (isEnNow() ? "zh" : "en") : "auto"
-    store.set(langKey, langPref)
-    emitPrefs({ langPref })
-    syncHead()
-    renderBar()
-    if (open) details()
-  }
-
-  function syncOpen() {
-    shell.dataset.open = String(open)
-    shell.dataset.compact = String(compactBar)
-    shell.dataset.summary = summaryStyle
-    drawer.hidden = !open
-    syncHead()
-    Array.from(itemsWrap.querySelectorAll(".item")).forEach(el => {
-      el.classList.toggle("active", open && Number(el.dataset.index) === selected)
-    })
-  }
-
-  function setOpen(next) {
-    const keyboard = root.activeElement?.matches(":focus-visible")
-    if(!next)extra=""
-    const before = shell.offsetHeight
-    open = Boolean(next)
-    store.set(openKey, open ? "1" : "0")
-    if (!open) {
-      selected = -1
-    }
-    syncOpen()
-    if (open) details()
-    if(keyboard) chevBtn.focus({preventScroll:true})
-    if(!reduced.matches && before!==shell.offsetHeight){
-      shell.getAnimations().forEach(a=>a.cancel())
-      shell.animate([{height:before+"px",overflow:"clip"},{height:shell.offsetHeight+"px",overflow:"clip"}],{duration:160,easing:"ease-out"})
-    }
-  }
-
-  barToggle.onclick = () => {
-    if (open && extra === "分析") {
-      extra = ""
-      syncHead()
-      details()
-      return
-    }
-    selected = -1
-    setOpen(!open)
-  }
-  chevBtn.onclick = () => { selected = -1; setOpen(!open) }
-  function scheduleRolloverRefresh() {
-    if (refreshingNow || autoRefreshTimer || typeof refresh !== "function") return
-    const now = Date.now()
-    for (const r of visibleRows()) {
-      for (const w of jadePrimaryItems(r)) {
-        if (!Number.isFinite(w.reset)) continue
-        const elapsed = now - w.reset
-        if (elapsed >= ROLLOVER_AUTO_MIN_MS && elapsed <= ROLLOVER_AUTO_MAX_MS) {
-          const k = r.key + ":" + w.reset
-          if (autoRefreshedResets.has(k)) continue
-          if (autoRefreshedResets.size > 64) autoRefreshedResets.clear()
-          autoRefreshedResets.add(k)
-          autoRefreshTimer = win.setTimeout(() => {
-            autoRefreshTimer = null
-            runRefresh(true)
-          }, 0)
-          return
-        }
-      }
-    }
-  }
-  async function runRefresh(silent = false) {
-    if (refreshingNow) return
-    refreshingNow = true
-    if (!silent) lastRefreshErr = ""
-    syncHead()
-    if (open) details()
-    try {
-      await refresh()
-      health.hidden = true
-      lastRefreshErr = ""
-      if (!silent) {
-        syncedFlashUntil = Date.now() + 2200
-        win.clearTimeout(syncedFlashTimer)
-        syncedFlashTimer = win.setTimeout(() => {
-          syncedFlashTimer = null
-          syncedFlashUntil = 0
-          if (open) details()
-        }, 2250)
-      }
-    } catch {
-      if (!silent) {
-        lastRefreshErr = tr("刷新失败，点击重试","Refresh failed, click to retry")
-        health.hidden = false
-        health.textContent = lastRefreshErr
-      }
-    } finally {
-      refreshingNow = false
-      syncHead()
-      if (open) details()
-      if (isMenuOpen()) renderMenu()
-    }
+    return rowLabel(r) + (cleanPl ? " · " + cleanPl : "") + (w ? " · " + trFullLabel(w) + " · " + tr("已用 ", "Used ") + pct(w.value) + " · " + tr("剩余 ", "Left ") + pct(100 - w.value) + " · " + countdown(w.reset) : tr(" · 暂不可用", " · Unavailable")) + note
   }
 
   function details() {
+    const { fmtSimpleNum, matchRelaySlug, advice, trends } = trendsMod()
     body.replaceChildren()
     syncHead()
 
-    if (!rows.length) {
-      node(body, "p", "empty-msg", tr("额度暂不可用","Quota unavailable"))
+    if (!st.rows.length) {
+      node(body, "p", "empty-msg", tr("额度暂不可用", "Quota unavailable"))
       return
     }
-
     const vRows = visibleRows()
     if (!vRows.length) {
       const box = node(body, "div", "empty-state")
@@ -2008,21 +1901,23 @@ function jadeMount(host, refresh, usage, opts={}) {
       rb.onclick = () => restoreAllVisible()
       return
     }
-
-    if(extra==="分析"){advice();trends();return}
-    for(const r of vRows.filter(r=>r.value>=90&&!stale(r)&&!isPoolRow(r))){
-      const pk=peak(r)
-      if(!pk)continue
-      const alertBox=node(body,"div","note urgent")
-      svgPaths(alertBox,"urgent-icon",["M12 9v4","M12 17h.01","M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"],12,1.9)
-      node(alertBox,"span","urgent-text",r.name+" "+trPeriod(pk.label)+tr(" 剩 "," ")+pct(100-r.value)+tr(" · "," left · ")+countdown(pk.reset))
+    if (st.extra === "分析") { advice(); trends(); return }
+    for (const r of vRows.filter(x => x.value >= 90 && !stale(x) && !isPoolRow(x))) {
+      const pk = peak(r)
+      if (!pk) continue
+      const alertBox = node(body, "div", "note urgent")
+      svgPaths(alertBox, "urgent-icon", ["M12 9v4", "M12 17h.01", "M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"], 12, 1.9)
+      node(alertBox, "span", "urgent-text", r.name + " " + trPeriod(pk.label) + tr(" 剩 ", " ") + pct(100 - r.value) + tr(" · ", " left · ") + countdown(pk.reset))
     }
+
     const groups = node(body, "div", "groups")
-    for (const [index, r] of vRows.entries()) {
-      const origIndex = rows.findIndex(x => x.key === r.key)
-      const isSel = selected >= 0 && (selected === origIndex || selected === index)
-      const group = node(groups, "section", "group" + (isSel ? " selected" : ""))
-      if (isSel) group.style.setProperty("--group-accent", lineColor(r))
+    for (const r of vRows) {
+      const group = node(groups, "section", "group")
+      if (st.jumpedKey && st.jumpedKey === r.key) {
+        group.dataset.jumped = "true"
+        clearTimeout(jumpClearTimer)
+        jumpClearTimer = setTimeout(() => { st.jumpedKey = ""; delete group.dataset.jumped }, 750)
+      }
       const head = node(group, "div", "group-head")
       jadeIcon(head, r.key, r.name, r.driver)
       node(head, "span", "group-name", rowLabel(r))
@@ -2039,7 +1934,7 @@ function jadeMount(host, refresh, usage, opts={}) {
         ).join("\n")
       }
       if (!r.items.length) {
-        node(head, "span", "badge", tr("暂不可用","Unavailable"))
+        node(head, "span", "badge", tr("暂不可用", "Unavailable"))
       } else if (groupStale(r)) {
         const dot = node(head, "span", "stale-dot")
         dot.title = r.cached ? tr("额度接口暂不可用，显示 " + bjTime(r.stamp) + " 的上次成功读数", "Source unavailable; showing last reading from " + bjTime(r.stamp)) : tr("数据偏旧或采集异常，请刷新", "Data stale or missing — refresh")
@@ -2047,10 +1942,9 @@ function jadeMount(host, refresh, usage, opts={}) {
       }
 
       const activeItems = r.items.filter(w => !isZeroPlaceholder(w))
-      const visibleItems = hideZero && activeItems.length > 0 ? activeItems : r.items
-
+      const visibleItems = st.hideZero && activeItems.length > 0 ? activeItems : r.items
       if (!r.items.length) {
-        node(group, "div", "group-empty", tr("当前未返回额度数据","No quota windows returned"))
+        node(group, "div", "group-empty", tr("当前未返回额度数据", "No quota windows returned"))
         continue
       }
 
@@ -2106,7 +2000,8 @@ function jadeMount(host, refresh, usage, opts={}) {
         row.title = [rowLabel(r) + (chName !== r.name ? " · " + chName : ""), tr("可用余额 ", "Balance ") + disp.num + (unitLabel ? " " + unitLabel : ""), burnDisplay].filter(Boolean).join(" · ")
         return true
       }
-      function renderWindowLine(container, w, barBrandKey, barDriver, barName, relayStatHint, isAux=false, relaySlugHint=null) {
+
+      function renderWindowLine(container, w, barBrandKey, barDriver, barName, relayStatHint, isAux = false, relaySlugHint = null) {
         if (balanceAmount(w) || spentAmount(w) || isUnlimited(w)) {
           renderBalanceRow(container, w, barBrandKey, barDriver, barName, "", relayStatHint, relaySlugHint)
           return
@@ -2118,7 +2013,7 @@ function jadeMount(host, refresh, usage, opts={}) {
         lbl.title = cap ? tr("配额已用比例", "Quota usage ratio") : trFullLabel(w)
         const cls = isAux ? "" : levelClass(w.value)
         const track = node(line, "div", "track")
-        const shown=display(w.value)
+        const shown = display(w.value)
         const fill = node(track, "div", "fill" + (shown > 0 ? " nonzero" : ""))
         fill.style.setProperty("--level", String(shown))
         fill.style.setProperty("--tone", isAux ? "var(--bar-claude)" : toneVar(w.value, barBrandKey, barDriver, barName))
@@ -2126,28 +2021,28 @@ function jadeMount(host, refresh, usage, opts={}) {
         if (!isAux && w.value < 70 && (barKind === "antigravity" || barKind === "dsh")) {
           fill.style.setProperty("--tone-grad", barKind === "antigravity" ? "var(--grad-ag)" : "var(--grad-dsh)")
         }
-        const id = JSON.stringify([r.key,barName,w.fullLabel,w.label])
+        const id = JSON.stringify([r.key, barName, w.fullLabel, w.label])
         const prev = levels.get(id)
-        levels.set(id,shown)
-        if(prev!=null && prev!==shown && !reduced.matches){
-          fill.animate([prev,shown].map(v=>({width:v>0?"max(8px,"+v+"%)":"0px"})),{duration:250,easing:"ease-out"})
+        levels.set(id, shown)
+        if (prev != null && prev !== shown && !reduced.matches) {
+          fill.animate([prev, shown].map(v => ({ width: v > 0 ? "max(8px," + v + "%)" : "0px" })), { duration: 250, easing: "ease-out" })
         }
-        const value=node(line, "button", "val" + (cls ? " " + cls : ""), pct(shown))
-        value.onclick=flip
-        value.title=tr("切换已用和剩余","Toggle used and remaining")
+        const value = node(line, "button", "val" + (cls ? " " + cls : ""), pct(shown))
+        value.onclick = flip
+        value.title = tr("切换已用和剩余", "Toggle used and remaining")
 
         const isUnusedPool = !Number.isFinite(w.reset) && w.value === 0 && jadeIsDistinctPoolWindow(w)
         const resetElapsed = Number.isFinite(w.reset) ? Date.now() - w.reset : NaN
-        const isResetting = !isUnusedPool && !(cap && !Number.isFinite(w.reset)) && Number.isFinite(resetElapsed) && resetElapsed >= 0 && resetElapsed <= RESET_GRACE_MS
-        const isPastDue = !isUnusedPool && !(cap && !Number.isFinite(w.reset)) && Number.isFinite(resetElapsed) && resetElapsed > RESET_GRACE_MS
+        const isResetting = !isUnusedPool && !(cap && !Number.isFinite(w.reset)) && Number.isFinite(resetElapsed) && resetElapsed >= 0 && resetElapsed <= resetGraceMs
+        const isPastDue = !isUnusedPool && !(cap && !Number.isFinite(w.reset)) && Number.isFinite(resetElapsed) && resetElapsed > resetGraceMs
         const stampText = cap && !Number.isFinite(w.reset) ? cap : (isUnusedPool ? tr("未消耗", "Unused") : compactReset(w.reset))
         const hoverCd = (!isAux && !isUnusedPool && !isResetting && !isPastDue && !(cap && !Number.isFinite(w.reset))) ? compactCountdown(w.reset) : ""
         let stamp
         if (isPastDue) {
-          const justSynced = Date.now() < syncedFlashUntil
+          const justSynced = Date.now() < getSyncedFlashUntil()
           stamp = node(line, "button", "stamp stamp-btn due" + (justSynced ? " synced" : ""), justSynced ? tr("已同步", "Synced") : stampText)
           stamp.type = "button"
-          stamp.disabled = refreshingNow
+          stamp.disabled = isRefreshing()
           stamp.onclick = () => runRefresh(false)
         } else {
           stamp = node(line, "span", "stamp" + (isResetting ? " resetting" : (isNearReset(w.reset) ? " near-reset" : "")))
@@ -2159,7 +2054,7 @@ function jadeMount(host, refresh, usage, opts={}) {
           }
         }
         if (Number.isFinite(w.reset)) {
-          const full = new Date(w.reset).toLocaleString(isEnNow() ? "en-US" : "zh-CN", {timeZone:"Asia/Shanghai"}) + tr(" 北京时间重置", " UTC+8 reset")
+          const full = new Date(w.reset).toLocaleString(isEnNow() ? "en-US" : "zh-CN", { timeZone: "Asia/Shanghai" }) + tr(" 北京时间重置", " UTC+8 reset")
           stamp.title = isPastDue
             ? full + " · " + countdown(w.reset) + tr("（点击刷新本地源；原生源可在 ⋯ → 打开用量页 同步）", " (click to refresh local feed; sync native limits via ⋯ → Usage page)")
             : full + " · " + countdown(w.reset)
@@ -2178,33 +2073,32 @@ function jadeMount(host, refresh, usage, opts={}) {
       if (Array.isArray(r.channels) && r.channels.length) {
         const hasAuxLayout = r.channels.some(ch => ch.primary || ch.auxiliary)
         if (hasAuxLayout) {
-          // Antigravity: primary pool lines sit directly under carrier head; extra pool folds behind a quiet pure-chevron toggle.
-          const auxChannels = showAux ? r.channels.filter(c => c.auxiliary) : []
+          const auxChannels = st.showAux ? r.channels.filter(c => c.auxiliary) : []
           for (const ch of auxChannels) {
             const auxKey = r.key + ":" + ch.id
-            const isOpenAux = expandedAux.has(auxKey)
+            const isOpenAux = st.expandedAux.has(auxKey)
             const toggleBtn = node(head, "button", "aux-toggle-btn")
             toggleBtn.type = "button"
             toggleBtn.setAttribute("aria-expanded", String(isOpenAux))
             toggleBtn.setAttribute("aria-label", isOpenAux ? tr("收起 " + ch.name, "Collapse " + ch.name) : tr("展开 " + ch.name, "Expand " + ch.name))
-            const tipParts = ch.items.map(w => trPeriod(w.label) + " " + (remaining ? tr("剩 ", "left ") : tr("用 ", "used ")) + pct(display(w.value)))
+            const tipParts = ch.items.map(w => trPeriod(w.label) + " " + (st.remaining ? tr("剩 ", "left ") : tr("用 ", "used ")) + pct(display(w.value)))
             toggleBtn.title = ch.name + " · " + tipParts.join(" · ") + tr(isOpenAux ? "（点击收起）" : "（点击展开）", isOpenAux ? " (click to collapse)" : " (click to expand)")
-            svgPaths(toggleBtn, "aux-toggle-chev", ["m6 9 6 6 6-6"], 11.5, 2)
+            svgPaths(toggleBtn, "aux-toggle-chev", ["m6 9 6 6 6-6"], 11, 2)
             toggleBtn.onclick = () => {
-              if (expandedAux.has(auxKey)) expandedAux.delete(auxKey)
-              else expandedAux.add(auxKey)
+              if (st.expandedAux.has(auxKey)) st.expandedAux.delete(auxKey)
+              else st.expandedAux.add(auxKey)
               details()
             }
           }
           for (const ch of r.channels.filter(c => !c.auxiliary)) {
             const chActive = ch.items.filter(w => !isZeroPlaceholder(w))
-            const chVisible = hideZero && chActive.length > 0 ? chActive : ch.items
+            const chVisible = st.hideZero && chActive.length > 0 ? chActive : ch.items
             const chBarBrand = ch.brand === "gemini" ? "antigravity" : ch.brand
             for (const w of chVisible) renderWindowLine(group, w, chBarBrand, chBarBrand, ch.name, null)
           }
           for (const ch of auxChannels) {
             const auxKey = r.key + ":" + ch.id
-            if (!expandedAux.has(auxKey)) continue
+            if (!st.expandedAux.has(auxKey)) continue
             const auxBody = node(group, "div", "sub-aux-body")
             const auxHead = node(auxBody, "div", "aux-head")
             jadeIcon(auxHead, ch.brand || "claude", ch.name, ch.brand || "claude", 10.5)
@@ -2213,20 +2107,17 @@ function jadeMount(host, refresh, usage, opts={}) {
             for (const w of ch.items) renderWindowLine(auxBody, w, chBarBrand, chBarBrand, ch.name, null, true)
           }
         } else {
-          // Scheme A carrier tree (DSH etc.): 1.5px left guide rail, borderless quiet tags, single-row balance, auto-collapse > 4.
           const MAX_CH_VISIBLE = 4
-          const isExp = expandedCarriers.has(r.key)
+          const isExp = st.expandedCarriers.has(r.key)
           const shownChannels = (!isExp && r.channels.length > MAX_CH_VISIBLE) ? r.channels.slice(0, MAX_CH_VISIBLE) : r.channels
           const carrierBrand = jadeBrandKind(r.key, r.driver, r.name)
           const subTree = node(group, "div", "sub-tree")
           for (const ch of shownChannels) {
             const chActive = ch.items.filter(w => !isZeroPlaceholder(w))
-            const chVisible = hideZero && chActive.length > 0 ? chActive : ch.items
+            const chVisible = st.hideZero && chActive.length > 0 ? chActive : ch.items
             const chBarBrand = carrierBrand === "dsh" ? "dsh" : (ch.brand === "gemini" ? "antigravity" : ch.brand)
-            const chSlug = ch.items.some(it => !!balanceAmount(it))
-              ? matchRelaySlug({ key: ch.id, plan: ch.name, name: ch.name })
-              : null
-            const chStat = chSlug ? extraData?.history?.relayStats?.[chSlug] : null
+            const chSlug = ch.items.some(it => !!balanceAmount(it)) ? matchRelaySlug({ key: ch.id, plan: ch.name, name: ch.name }) : null
+            const chStat = chSlug ? st.extraData?.history?.relayStats?.[chSlug] : null
             if (chVisible.length === 1 && (balanceAmount(chVisible[0]) || spentAmount(chVisible[0]) || isUnlimited(chVisible[0]))) {
               renderBalanceRow(subTree, chVisible[0], ch.brand || ch.id, ch.brand || ch.id, ch.name, ch.tag, chStat, chSlug)
               continue
@@ -2235,9 +2126,7 @@ function jadeMount(host, refresh, usage, opts={}) {
             jadeIcon(sh, ch.brand || ch.id, ch.name, ch.brand || ch.id, 12)
             const sn = node(sh, "span", "sub-name", ch.name)
             sn.title = ch.name
-            for (const w of chVisible) {
-              renderWindowLine(subTree, w, chBarBrand, chBarBrand, ch.name, chStat, false, chSlug)
-            }
+            for (const w of chVisible) renderWindowLine(subTree, w, chBarBrand, chBarBrand, ch.name, chStat, false, chSlug)
           }
           if (r.channels.length > MAX_CH_VISIBLE) {
             const hiddenCount = r.channels.length - MAX_CH_VISIBLE
@@ -2245,29 +2134,27 @@ function jadeMount(host, refresh, usage, opts={}) {
             moreBtn.type = "button"
             svgPaths(moreBtn, "", [isExp ? "m18 15-6-6-6 6" : "m6 9 6 6 6-6"], 11, 1.9)
             moreBtn.onclick = () => {
-              if (expandedCarriers.has(r.key)) expandedCarriers.delete(r.key)
-              else expandedCarriers.add(r.key)
+              if (st.expandedCarriers.has(r.key)) st.expandedCarriers.delete(r.key)
+              else st.expandedCarriers.add(r.key)
               details()
             }
           }
         }
       } else {
         const relaySlug = isPoolRow(r) ? matchRelaySlug(r) : null
-        const relayStat = relaySlug ? extraData?.history?.relayStats?.[relaySlug] : null
-        for (const w of visibleItems) {
-          renderWindowLine(group, w, r.key, r.driver, r.name, relayStat, false, relaySlug)
-        }
+        const relayStat = relaySlug ? st.extraData?.history?.relayStats?.[relaySlug] : null
+        for (const w of visibleItems) renderWindowLine(group, w, r.key, r.driver, r.name, relayStat, false, relaySlug)
       }
     }
   }
 
-  const previousPercent=new Map()
   function renderBar() {
+    const { matchRelaySlug } = trendsMod()
     itemsWrap.replaceChildren()
-    shell.classList.toggle("remaining",remaining)
-    shell.dataset.compact = String(compactBar)
+    shell.classList.toggle("remaining", st.remaining)
+    shell.dataset.compact = String(st.compactBar)
     const vRows = visibleRows()
-    const visible = vRows.map(r => [rows.findIndex(x => x.key === r.key), r])
+    const visible = vRows.map(r => [st.rows.findIndex(x => x.key === r.key), r])
     if (visible.length) {
       bar.classList.remove("empty")
       const cols = visible.length === 4 ? "2" : String(Math.min(3, visible.length))
@@ -2323,12 +2210,11 @@ function jadeMount(host, refresh, usage, opts={}) {
         const ringSvg = svgEl("svg", { class: "ring-svg", viewBox: "0 0 28 28", "aria-hidden": "true" })
         ringSvg.append(svgEl("circle", { class: "ring-track", cx: 14, cy: 14, r: RING_R }))
         const effLevel = level > 0 ? Math.max(level, 4) : 0
-        const dashOffset = RING_C * (1 - effLevel / 100)
         const arc = svgEl("circle", {
           class: "ring-arc", cx: 14, cy: 14, r: RING_R,
           transform: "rotate(-90 14 14)",
           "stroke-dasharray": RING_C.toFixed(2),
-          "stroke-dashoffset": dashOffset.toFixed(2),
+          "stroke-dashoffset": (RING_C * (1 - effLevel / 100)).toFixed(2),
         })
         arc.style.setProperty("--tone", tone)
         ringSvg.append(arc)
@@ -2336,43 +2222,283 @@ function jadeMount(host, refresh, usage, opts={}) {
         jadeIcon(gauge, r.key, r.name, r.driver)
         const cls = poolVal ? (poolSev === "hot" || poolEmpty ? "hot" : (poolSev === "warn" ? "warn" : "")) : levelClass(r.value)
         const text = poolVal || pct(display(r.value))
-        const number=node(top, "span", "pct" + (cls ? " " + cls : "") + (text.length>4?" wide":""),text)
-        const oldValue=previousPercent.get(r.key)
-        previousPercent.set(r.key,r.value)
-        if(!poolVal && oldValue!=null && r.value!=null && oldValue!==r.value && !reduced.matches){
-          number.animate([{opacity:.55,transform:"translateY(2px)"},{opacity:1,transform:"translateY(0)"}],{duration:220,easing:"ease-out"})
+        const number = node(top, "span", "pct" + (cls ? " " + cls : "") + (text.length > 4 ? " wide" : ""), text)
+        const oldValue = previousPercent.get(r.key)
+        previousPercent.set(r.key, r.value)
+        if (!poolVal && oldValue != null && r.value != null && oldValue !== r.value && !reduced.matches) {
+          number.animate([{ opacity: .55, transform: "translateY(2px)" }, { opacity: 1, transform: "translateY(0)" }], { duration: 220, easing: "ease-out" })
         }
         const cleanPl = stripOfficial(trPlan(r.plan))
         const baseDisp = rowLabel(r)
         const tileName = (nameCounts.get(r.name) || 0) > 1 && cleanPl ? cleanPl : baseDisp
         node(item, "span", "name", tileName)
-        const mini=node(item,"span","mini-bar")
-        const fill=node(mini,"span","mini-fill"+(level>0?" nonzero":""))
-        fill.style.setProperty("--level",String(level))
-        fill.style.setProperty("--tone",tone)
+        const mini = node(item, "span", "mini-bar")
+        const fill = node(mini, "span", "mini-fill" + (level > 0 ? " nonzero" : ""))
+        fill.style.setProperty("--level", String(level))
+        fill.style.setProperty("--tone", tone)
         item.title = poolVal ? (baseDisp + (cleanPl ? " · " + cleanPl : "") + (isUnlimTile ? tr(" · 不限额", " · Unlimited") : (singleSpentRaw ? tr(" · 已花 ", " · Spent ") + singleSpentRaw : (allBalanceChannels && r.channels.length > 1 ? " · " + poolVal : tr(" · 余额 ", " · Bal ") + (effBalRaw || poolVal) + (poolEmpty ? tr("（已用尽）", " (Empty)") : ""))))) : accessible(r)
-        item.setAttribute("aria-label",item.title)
+        item.setAttribute("aria-label", item.title)
         item.onclick = () => {
-          if (open && selected === index) {
-            setOpen(false)
-          } else {
-            selected = index
-            extra=""
-            setOpen(true)
-          }
+          st.extra = ""
+          setOpen(!st.open)
         }
       }
     } else {
       bar.classList.add("empty")
-      const fb = node(itemsWrap, "button", "empty-btn", rows.length ? tr("已隐藏全部来源 · 点此恢复","All hidden · Restore") : tr("额度暂不可用","Quota unavailable"))
+      const fb = node(itemsWrap, "button", "empty-btn", st.rows.length ? tr("已隐藏全部来源 · 点此恢复", "All hidden · Restore") : tr("额度暂不可用", "Quota unavailable"))
       fb.type = "button"
       fb.onclick = () => {
-        if (rows.length) restoreAllVisible()
-        else { selected = -1; setOpen(!open) }
+        if (st.rows.length) restoreAllVisible()
+        else setOpen(!st.open)
       }
     }
     syncOpen()
   }
+
+  return { isPoolRow, balanceAmount, lineColor, accessible, details, renderBar, dispose() { clearTimeout(jumpClearTimer) } }
+}
+
+function jadeMount(host, refresh, usage, opts = {}) {
+  const doc = host.ownerDocument, win = doc.defaultView
+  const RESET_GRACE_MS = 300000
+  const ROLLOVER_AUTO_MIN_MS = 15000
+  const ROLLOVER_AUTO_MAX_MS = 1800000
+  const reduced = win.matchMedia("(prefers-reduced-motion: reduce)")
+  const state = jadeCreateState(win, opts, RESET_GRACE_MS)
+  const { st, savePref, visibleRows, stale, peak, rememberRows, restoreRows, sample, applyExtraData } = state
+  const i18n = jadeCreateI18n(doc, win, opts, () => st.langPref, RESET_GRACE_MS)
+  const { tr } = i18n
+
+  const root = host.shadowRoot || host.attachShadow({ mode: "open" })
+  root.replaceChildren()
+  const agUid = "jadeAg" + (jadeMount._seq = (jadeMount._seq || 0) + 1)
+  const { node, svgEl, svgPaths, jadeIcon, nextId } = jadeCreateIconHelpers(doc, agUid)
+  node(root, "style", "", JADE_PANEL_CSS)
+
+  const shell = node(root, "div", "shell")
+  const bar = node(shell, "div", "bar")
+  bar.setAttribute("role", "region")
+  bar.setAttribute("aria-label", tr("额度摘要", "Quota summary"))
+  const barHead = node(bar, "div", "bar-head")
+  const barToggle = node(barHead, "button", "bar-toggle")
+  barToggle.type = "button"
+  const backIcon = svgPaths(barToggle, "back-icon", ["M19 12H5", "m12 19-7-7 7-7"], 12, 2)
+  backIcon.setAttribute("hidden", "")
+  const healthDot = node(barToggle, "span", "health-dot")
+  healthDot.hidden = true
+  const barTitle = node(barToggle, "span", "bar-title", tr("额度", "Quota"))
+  const headActions = node(barHead, "div", "head-actions")
+  const menuId = agUid + "_menu"
+  const menuBtn = node(headActions, "button", "icon-act menu-btn")
+  menuBtn.type = "button"
+  menuBtn.title = tr("更多", "More")
+  menuBtn.setAttribute("aria-label", tr("更多", "More"))
+  menuBtn.setAttribute("aria-controls", menuId)
+  menuBtn.setAttribute("aria-expanded", "false")
+  menuBtn.setAttribute("popovertarget", menuId)
+  const menuSvg = svgEl("svg", { viewBox: "0 0 24 24", width: 13.5, height: 13.5, fill: "currentColor", "aria-hidden": "true" })
+  menuSvg.append(svgEl("circle", { cx: 5, cy: 12, r: 1.55 }), svgEl("circle", { cx: 12, cy: 12, r: 1.55 }), svgEl("circle", { cx: 19, cy: 12, r: 1.55 }))
+  menuBtn.append(menuSvg)
+  const morePop = node(headActions, "div", "more-pop")
+  morePop.id = menuId
+  morePop.setAttribute("popover", "auto")
+  morePop.setAttribute("aria-label", tr("额度操作与显示项", "Quota actions and visibility"))
+  const hasPopoverApi = typeof morePop.showPopover === "function"
+  const chevBtn = node(headActions, "button", "icon-act chev-btn")
+  chevBtn.type = "button"
+  svgPaths(chevBtn, "chev-icon", ["m6 9 6 6 6-6"], 13, 2)
+  const itemsWrap = node(bar, "div", "bar-items")
+  const drawer = node(shell, "div", "drawer")
+  const body = node(drawer, "div", "body")
+  const health = node(drawer, "button", "note health-err")
+  health.type = "button"
+  health.setAttribute("role", "status")
+  health.hidden = true
+
+  let refreshingNow = false
+  let lastRefreshErr = ""
+  const autoRefreshedResets = new Set()
+  let autoRefreshTimer = null
+  let syncedFlashUntil = 0
+  let syncedFlashTimer = null
+
+  function syncTheme() {
+    host.toggleAttribute("night", doc.documentElement.classList.contains("dark") || !!host.closest(".dark"))
+  }
+  function latestStamp() {
+    const healthTs = Number(st.extraData?.health?.statusAt)
+    if (Number.isFinite(healthTs) && healthTs > 0) return healthTs
+    const syncTs = Number(st.extraData?.lastSyncAt)
+    if (Number.isFinite(syncTs) && syncTs > 0) return syncTs
+    const stamps = st.rows.map(r => r.stamp).filter(Number.isFinite)
+    return stamps.length ? Math.max(...stamps) : NaN
+  }
+
+  let popover = null
+  let renderer = null
+  let trendsMod = null
+
+  function syncHead() {
+    const inAnalysis = st.open && st.extra === "分析"
+    barTitle.textContent = tr("额度", "Quota")
+    bar.setAttribute("aria-label", tr("额度摘要", "Quota summary"))
+    morePop.setAttribute("aria-label", tr("额度操作与显示项", "Quota actions and visibility"))
+    menuBtn.title = tr("更多", "More")
+    menuBtn.setAttribute("aria-label", tr("更多", "More"))
+    backIcon.toggleAttribute("hidden", !inAnalysis)
+    chevBtn.setAttribute("aria-expanded", String(st.open))
+    chevBtn.setAttribute("aria-label", st.open ? tr("收起额度", "Collapse quota") : tr("展开额度", "Expand quota"))
+    chevBtn.title = st.open ? tr("收起额度", "Collapse quota") : tr("展开额度", "Expand quota")
+    barToggle.setAttribute("aria-expanded", String(st.open))
+    barToggle.title = inAnalysis ? tr("返回明细", "Back to details") : chevBtn.title
+    menuBtn.setAttribute("aria-expanded", String(popover ? popover.isMenuOpen() : false))
+    const hasStaleVisible = visibleRows().some(r => !r.items.length || stale(r))
+    if (lastRefreshErr || hasStaleVisible) {
+      healthDot.hidden = false
+      healthDot.className = "health-dot warn"
+      healthDot.title = lastRefreshErr || tr("部分显示来源数据偏旧，可点击刷新", "Some visible sources are stale — refresh")
+    } else {
+      healthDot.hidden = true
+      healthDot.title = ""
+    }
+  }
+  function syncOpen() {
+    shell.dataset.open = String(st.open)
+    shell.dataset.compact = String(st.compactBar)
+    shell.dataset.summary = st.summaryStyle
+    drawer.hidden = !st.open
+    syncHead()
+  }
+  function setOpen(next) {
+    const keyboard = root.activeElement?.matches(":focus-visible")
+    if (!next) st.extra = ""
+    const before = shell.offsetHeight
+    st.open = Boolean(next)
+    savePref("open", st.open ? "1" : "0")
+    syncOpen()
+    if (st.open) renderer.details()
+    if (keyboard) chevBtn.focus({ preventScroll: true })
+    if (!reduced.matches && before !== shell.offsetHeight) {
+      shell.getAnimations().forEach(a => a.cancel())
+      shell.animate([{ height: before + "px", overflow: "clip" }, { height: shell.offsetHeight + "px", overflow: "clip" }], { duration: 160, easing: "ease-out" })
+    }
+  }
+  function flip() {
+    st.remaining = !st.remaining
+    savePref("remaining", st.remaining ? "1" : "0")
+    renderer.renderBar()
+    if (st.open) renderer.details()
+  }
+  async function runRefresh(silent = false) {
+    if (refreshingNow) return
+    refreshingNow = true
+    if (!silent) lastRefreshErr = ""
+    syncHead()
+    if (st.open) renderer.details()
+    try {
+      await refresh()
+      health.hidden = true
+      lastRefreshErr = ""
+      if (!silent) {
+        syncedFlashUntil = Date.now() + 2200
+        win.clearTimeout(syncedFlashTimer)
+        syncedFlashTimer = win.setTimeout(() => {
+          syncedFlashTimer = null
+          syncedFlashUntil = 0
+          if (st.open) renderer.details()
+        }, 2250)
+      }
+    } catch {
+      if (!silent) {
+        lastRefreshErr = tr("刷新失败，点击重试", "Refresh failed, click to retry")
+        health.hidden = false
+        health.textContent = lastRefreshErr
+      }
+    } finally {
+      refreshingNow = false
+      syncHead()
+      if (st.open) renderer.details()
+      if (popover.isMenuOpen()) { popover.renderMenu(); popover.positionMenu() }
+    }
+  }
+  function scheduleRolloverRefresh() {
+    if (refreshingNow || autoRefreshTimer || typeof refresh !== "function") return
+    const now = Date.now()
+    for (const r of visibleRows()) {
+      for (const w of jadePrimaryItems(r)) {
+        if (!Number.isFinite(w.reset)) continue
+        const elapsed = now - w.reset
+        if (elapsed >= ROLLOVER_AUTO_MIN_MS && elapsed <= ROLLOVER_AUTO_MAX_MS) {
+          const k = r.key + ":" + w.reset
+          if (autoRefreshedResets.has(k)) continue
+          if (autoRefreshedResets.size > 64) autoRefreshedResets.clear()
+          autoRefreshedResets.add(k)
+          autoRefreshTimer = win.setTimeout(() => { autoRefreshTimer = null; runRefresh(true) }, 0)
+          return
+        }
+      }
+    }
+  }
+
+  health.onclick = () => runRefresh(false)
+  popover = jadeCreatePopover({
+    doc, win, host, bar, menuBtn, morePop, hasPopoverApi,
+    node, svgPaths, jadeIcon,
+    i18n, state,
+    latestStamp,
+    isRefreshing: () => refreshingNow,
+    runRefresh, usage, setOpen, syncHead,
+    renderBar: () => renderer.renderBar(),
+    details: () => renderer.details(),
+  })
+  renderer = jadeCreateRenderer({
+    node, svgEl, svgPaths, jadeIcon,
+    shell, bar, itemsWrap, body, reduced,
+    i18n, state,
+    trendsMod: () => trendsMod,
+    isRefreshing: () => refreshingNow,
+    getSyncedFlashUntil: () => syncedFlashUntil,
+    runRefresh, flip, setOpen, syncHead, syncOpen,
+    restoreAllVisible: () => popover.restoreAllVisible(),
+    resetGraceMs: RESET_GRACE_MS,
+  })
+  trendsMod = jadeCreateTrendsModule({
+    tr, trPlan: i18n.trPlan, trPeriod: i18n.trPeriod, stripOfficial: i18n.stripOfficial,
+    node, svgEl, svgPaths, jadeIcon, nextId,
+    body, agUid,
+    getHours: () => st.hours,
+    setHours: n => { st.hours = n },
+    getRemaining: () => st.remaining,
+    getUsageData: () => st.usageData,
+    getExtraData: () => st.extraData,
+    getRows: () => st.rows,
+    selectTargetKey: key => {
+      st.extra = ""
+      st.jumpedKey = key
+      syncHead()
+      renderer.details()
+    },
+    visibleRows, stale,
+    isPoolRow: r => renderer.isPoolRow(r),
+    balanceAmount: w => renderer.balanceAmount(w),
+    peak, countdown: i18n.countdown, pct: i18n.pct,
+    lineColor: r => renderer.lineColor(r),
+    bjDate: i18n.bjDate, flip,
+    details: () => renderer.details(),
+    readSamples: state.readSamples,
+  })
+
+  shell.addEventListener("keydown", e => {
+    if (e.key === "Escape") {
+      if (popover.isMenuOpen()) { e.stopPropagation(); popover.closeMenu(); menuBtn.focus({ preventScroll: true }); return }
+      if (st.open) { e.stopPropagation(); setOpen(false); chevBtn.focus({ preventScroll: true }) }
+    }
+  })
+  barToggle.onclick = () => {
+    if (st.open && st.extra === "分析") { st.extra = ""; syncHead(); renderer.details(); return }
+    setOpen(!st.open)
+  }
+  chevBtn.onclick = () => setOpen(!st.open)
 
   let lastHostLang = String(doc.documentElement.lang || "")
   const mode = new win.MutationObserver(() => {
@@ -2380,20 +2506,20 @@ function jadeMount(host, refresh, usage, opts={}) {
     const nextLang = String(doc.documentElement.lang || "")
     if (nextLang !== lastHostLang) {
       lastHostLang = nextLang
-      if (langPref === "auto") {
+      if (st.langPref === "auto") {
         syncHead()
-        renderBar()
-        if (open) details()
-        if (isMenuOpen()) renderMenu()
+        renderer.renderBar()
+        if (st.open) renderer.details()
+        if (popover.isMenuOpen()) { popover.renderMenu(); popover.positionMenu() }
       }
     }
   })
-  mode.observe(doc.documentElement, {attributes:true, attributeFilter:["class", "lang"]})
+  mode.observe(doc.documentElement, { attributes: true, attributeFilter: ["class", "lang"] })
   const timer = win.setInterval(() => {
     syncHead()
-    if (open) details()
+    if (st.open) renderer.details()
     scheduleRolloverRefresh()
-    bar.querySelectorAll(".item").forEach(el=>{const r=rows[Number(el.dataset.index)];if(r)el.title=accessible(r)})
+    bar.querySelectorAll(".item").forEach(el => { const r = st.rows[Number(el.dataset.index)]; if (r) el.title = renderer.accessible(r) })
   }, 60000)
 
   syncTheme()
@@ -2401,44 +2527,14 @@ function jadeMount(host, refresh, usage, opts={}) {
   return {
     update(p, s, u, ex) {
       try {
-        if (u !== undefined) usageData = u
-        if (ex !== undefined) {
-          extraData = ex || null
-          if (extraData && typeof extraData.hideZero === "boolean") {
-            hideZero = extraData.hideZero
-            store.set(hideZeroKey, hideZero ? "1" : "0")
-          }
-          if (extraData && typeof extraData.showAux === "boolean") {
-            showAux = extraData.showAux
-            store.set(showAuxKey, showAux ? "1" : "0")
-          }
-          if (extraData && typeof extraData.compactBar === "boolean") {
-            compactBar = extraData.compactBar
-          }
-          if (extraData && (extraData.summaryStyle === "ring" || extraData.summaryStyle === "bar")) {
-            summaryStyle = extraData.summaryStyle
-            store.set(summaryStyleKey, summaryStyle)
-          }
-          if (extraData && (extraData.langPref === "auto" || extraData.langPref === "zh" || extraData.langPref === "en")) {
-            langPref = extraData.langPref
-            store.set(langKey, langPref)
-          }
-          if (extraData && Array.isArray(extraData.hidden)) {
-            hidden = extraData.hidden.map(x => jadeDisplayName("", x))
-            store.set(hiddenKey, JSON.stringify(hidden))
-          }
-          if (extraData && Array.isArray(extraData.hiddenChannels)) {
-            hiddenChannels = extraData.hiddenChannels.map(x => String(x || "").trim()).filter(Boolean)
-            store.set(hiddenChannelsKey, JSON.stringify(hiddenChannels))
-          }
-        }
+        if (u !== undefined) st.usageData = u
+        if (ex !== undefined) applyExtraData(ex)
         const fresh = jadeRows(Array.isArray(p) ? p : [], Array.isArray(s) ? s : [])
-        rows = restoreRows(fresh, rememberRows(fresh))
+        st.rows = restoreRows(fresh, rememberRows(fresh))
         sample()
-        if (selected >= rows.length) selected = -1
-        renderBar()
-        if (open) details()
-        if (isMenuOpen()) renderMenu()
+        renderer.renderBar()
+        if (st.open) renderer.details()
+        if (popover.isMenuOpen()) { popover.renderMenu(); popover.positionMenu() }
         scheduleRolloverRefresh()
         syncTheme()
       } catch {}
@@ -2446,7 +2542,8 @@ function jadeMount(host, refresh, usage, opts={}) {
     setOpen,
     dispose() {
       mode.disconnect()
-      if (onDocPointerDown) doc.removeEventListener("pointerdown", onDocPointerDown)
+      popover.dispose()
+      renderer.dispose()
       win.clearTimeout(autoRefreshTimer)
       autoRefreshTimer = null
       win.clearTimeout(syncedFlashTimer)

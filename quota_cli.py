@@ -21,7 +21,7 @@ from all_quota_source import (
     _resolve_t3_install,
     _safe_read_json,
 )
-import install
+from legacy import install
 
 BJ = timezone(timedelta(hours=8))
 

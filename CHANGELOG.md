@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.0 - 2026-12-30
+
+全维度打磨与架构重构版（`U1 + A1 + A2 + P1 + T1`）。
+
+- **弹窗左侧零遮挡与视觉精修（`U1`）**：顶栏 `⋯` 与 `^` 保留右侧；`⋯` 弹窗改为贴卡左侧展开（零遮挡、窄屏自动回退右对齐下方），顶部收为三行紧凑切换胶囊（`剩余/已用` · `横条/圆环` · `自动/中/EN`），下方仅保留 3 个纯动作，去除冗余 `.pop-dot` 小圆点；`Antigravity` 附带池小箭头 `⌄` 左移紧贴名称右侧（`4px` 间距、极淡弱化）；彻底移除永久选中竖条与框线（趋势建议跳转仅做一次性柔和闪烁）。
+- **前后端全面模块化与单轨偏好（`A1`）**：将 1,313 行 `src/ui/panel.js` 拆分为 `i18n.js` / `state.js` / `popover.js` / `renderer.js` / `panel.js`（偏好在 T3X 下单轨走 `host.storage`，消除双写漂移）；将 947 行 `src/collector/service.py` 拆分为 `fetchers.py` / `http_server.py` / `service.py`。
+- **协议单源与跨语言契约测试（`A2`）**：新增 `src/shared/protocol_specs.json` 统一协议别名、域名规则、错误码优先级与端点清单（由 `scripts/build_bundle.py` 同时注入 Python 与 Node）；新增 `tests/fixtures/protocol_cases.json` 跨语言契约用例，两端共用同一份样本防漂移。
+- **异步批量 DPAPI 与单中转熔断退避（`P1`）**：`secrets.mjs` 升级异步批量 PowerShell DPAPI（单次处理全部待加密键）并新增 `mtime` 与密文解密缓存；采集器为每个中转维护独立熔断退避（`401/403` 退避 600s、`429` 退避 300s，手动刷新可穿透），`status.json` 仅写入脱敏 `relayErrors` 并在设置页显示状态胶囊。
+- **测试拆分与旧脚本归档（`T1`）**：将 1,905 行 `tests/test_t3x_ui.py` 拆分为 `tests/ui/{harness,test_card_and_popover,test_balances_and_settings,screenshots}.py`；将原版直改脚本 `install.py` / `after_exit.py` / `test.py` 归档至 `legacy/`，根目录保持清爽。
+
 ## 1.3.0 - 2026-12-30
 
 全量双语自适应、铁壁防复发、预算账本、安全升级与 `t3x` 全模块化（`L1 + G1 + B1 + C1 + S1 + Q1`）。

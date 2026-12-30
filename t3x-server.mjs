@@ -1,12 +1,210 @@
-// Read-only + safe relay management T3X background bridge for T3 Quota Panel v1.3.0 (apiVersion 11, entries.server).
-// Generated deterministically by scripts/build_bundle.py from src/t3x/server/{secrets,probes,scanner,self_heal,index}.mjs.
-import { spawnSync } from "node:child_process";
+// Read-only + safe relay management T3X background bridge for T3 Quota Panel v1.4.0 (apiVersion 11, entries.server).
+// Generated deterministically by scripts/build_bundle.py from src/shared/protocol_specs.json and src/t3x/server/{secrets,probes,scanner,self_heal,index}.mjs.
+import { spawn, spawnSync } from "node:child_process";
 import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { spawn } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
+
+const PROTOCOL_SPECS = {
+  "knownProtocols": [
+    "auto",
+    "oneapi",
+    "newapi",
+    "newapi-user",
+    "workbuddy",
+    "openrouter",
+    "deepseek",
+    "siliconflow",
+    "moonshot",
+    "kimi",
+    "glm",
+    "zhipu",
+    "minimax",
+    "qwen",
+    "dashscope",
+    "openai_billing",
+    "credits",
+    "custom",
+    "budget"
+  ],
+  "aliases": {
+    "moonshot": "kimi",
+    "zhipu": "glm",
+    "dashscope": "qwen"
+  },
+  "hostRules": [
+    [
+      "openrouter.ai",
+      "openrouter"
+    ],
+    [
+      "api.deepseek.com",
+      "deepseek"
+    ],
+    [
+      "siliconflow.",
+      "siliconflow"
+    ],
+    [
+      "moonshot.",
+      "kimi"
+    ],
+    [
+      "bigmodel.cn",
+      "glm"
+    ],
+    [
+      "api.minimax.",
+      "minimax"
+    ],
+    [
+      "minimaxi.",
+      "minimax"
+    ],
+    [
+      "dashscope.",
+      "qwen"
+    ]
+  ],
+  "statusPriority": {
+    "401": 4,
+    "403": 3,
+    "429": 2,
+    "404": 1
+  },
+  "endpoints": {
+    "newapi-user": [
+      [
+        "/api/user/self",
+        "newapi-user"
+      ]
+    ],
+    "openrouter": [
+      [
+        "/api/v1/credits",
+        "openrouter"
+      ],
+      [
+        "/api/v1/auth/key",
+        "openrouter_key"
+      ]
+    ],
+    "deepseek": [
+      [
+        "/user/balance",
+        "deepseek"
+      ]
+    ],
+    "siliconflow": [
+      [
+        "/v1/user/info",
+        "siliconflow"
+      ]
+    ],
+    "kimi": [
+      [
+        "/v1/users/me/balance",
+        "kimi"
+      ]
+    ],
+    "glm": [
+      [
+        "/api/monitor/usage/quota/limit",
+        "glm"
+      ],
+      [
+        "/api/paas/v4/account/balance",
+        "glm"
+      ],
+      [
+        "/v1/credits",
+        "credits"
+      ]
+    ],
+    "qwen": [
+      [
+        "/v1/credits",
+        "qwen"
+      ],
+      [
+        "/api/v1/credits",
+        "qwen"
+      ]
+    ],
+    "minimax": [
+      [
+        "/v1/api/openplatform/coding_plan/remains",
+        "minimax"
+      ],
+      [
+        "/v1/credits",
+        "credits"
+      ]
+    ],
+    "openai_billing": [
+      [
+        "/dashboard/billing/credit_grants",
+        "openai_billing"
+      ]
+    ],
+    "credits": [
+      [
+        "/v1/credits",
+        "credits"
+      ],
+      [
+        "/api/v1/credits",
+        "credits"
+      ]
+    ],
+    "oneapi": [
+      [
+        "/api/usage/token/",
+        "oneapi"
+      ]
+    ],
+    "newapi": [
+      [
+        "/api/usage/token/",
+        "newapi"
+      ]
+    ],
+    "workbuddy": [
+      [
+        "/api/usage/token/",
+        "workbuddy"
+      ]
+    ],
+    "auto": [
+      [
+        "/api/usage/token/",
+        "oneapi"
+      ],
+      [
+        "/v1/credits",
+        "credits"
+      ],
+      [
+        "/api/v1/credits",
+        "credits"
+      ],
+      [
+        "/dashboard/billing/credit_grants",
+        "openai_billing"
+      ]
+    ]
+  }
+};
+const secretsFileCache = new Map();
+const decryptedCache = new Map();
+
+export function clearSecretsCache() {
+  secretsFileCache.clear();
+  decryptedCache.clear();
+}
+
 export const FORBIDDEN_HEADERS = new Set([
   "host",
   "authorization",
@@ -145,20 +343,134 @@ export function dpapiUnprotect(stored) {
   return "";
 }
 
+function runPsStdinAsync(script, inputStr, timeoutMs = 10000) {
+  return new Promise((resolve, reject) => {
+    const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
+      windowsHide: true,
+      stdio: ["pipe", "pipe", "ignore"],
+    });
+    let out = "";
+    let settled = false;
+    const done = (fn, val) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      fn(val);
+    };
+    const timer = setTimeout(() => {
+      try { child.kill(); } catch {}
+      done(reject, new Error("DPAPI timeout"));
+    }, timeoutMs);
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => { out += chunk; });
+    child.on("error", (err) => done(reject, err));
+    child.on("close", (code) => {
+      if (code === 0) done(resolve, out);
+      else done(reject, new Error(`DPAPI exit ${code}`));
+    });
+    child.stdin.on("error", () => {});
+    child.stdin.end(inputStr, "utf8");
+  });
+}
+
+export async function dpapiProtectBatchAsync(plainList) {
+  const arr = Array.isArray(plainList) ? plainList.map((x) => String(x || "")) : [];
+  if (!arr.length) return [];
+  if (process.platform !== "win32") return arr;
+  const needIdx = [];
+  const needVals = [];
+  const out = [...arr];
+  for (let i = 0; i < arr.length; i++) {
+    if (arr[i] && !arr[i].startsWith("dpapi:")) {
+      needIdx.push(i);
+      needVals.push(arr[i]);
+    }
+  }
+  if (!needVals.length) return out;
+  const ps = [
+    "$ErrorActionPreference='Stop'",
+    "Add-Type -AssemblyName System.Security",
+    "$in=[Console]::In.ReadToEnd() | ConvertFrom-Json",
+    "$res=@()",
+    "foreach ($t in @($in)) {",
+    "  $b=[System.Text.Encoding]::UTF8.GetBytes([string]$t)",
+    "  $e=[System.Security.Cryptography.ProtectedData]::Protect($b,$null,[System.Security.Cryptography.DataProtectionScope]::CurrentUser)",
+    "  $res+=('dpapi:'+[Convert]::ToBase64String($e))",
+    "}",
+    "[Console]::Out.Write(($res | ConvertTo-Json -Compress))",
+  ].join("; ");
+  const raw = await runPsStdinAsync(ps, JSON.stringify(needVals), 12000);
+  const parsed = JSON.parse(raw.trim());
+  const encList = Array.isArray(parsed) ? parsed : [parsed];
+  for (let j = 0; j < needIdx.length; j++) {
+    const val = String(encList[j] || "").trim();
+    if (!val.startsWith("dpapi:")) throw new Error("DPAPI batch protect failed");
+    out[needIdx[j]] = val;
+    decryptedCache.set(val, needVals[j]);
+  }
+  return out;
+}
+
+export async function dpapiUnprotectAsync(stored) {
+  const s = String(stored || "").trim();
+  if (!s) return "";
+  if (!s.startsWith("dpapi:")) return s;
+  if (process.platform !== "win32") return "";
+  if (decryptedCache.has(s)) return decryptedCache.get(s);
+  const ps = [
+    "$ErrorActionPreference='Stop'",
+    "Add-Type -AssemblyName System.Security",
+    "$b64=[Console]::In.ReadToEnd().Trim()",
+    "$enc=[Convert]::FromBase64String($b64)",
+    "$dec=[System.Security.Cryptography.ProtectedData]::Unprotect($enc,$null,[System.Security.Cryptography.DataProtectionScope]::CurrentUser)",
+    "[Console]::Out.Write([System.Text.Encoding]::UTF8.GetString($dec))",
+  ].join("; ");
+  try {
+    const out = (await runPsStdinAsync(ps, s.slice(6), 10000)).trim();
+    if (out) decryptedCache.set(s, out);
+    return out;
+  } catch {
+    return "";
+  }
+}
+
 export async function loadSecretsMap(dir = quotaDir()) {
-  const raw = await readJsonFile(path.join(dir, "secrets.json"), {});
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-  return { ...raw };
+  const fp = path.join(dir, "secrets.json");
+  try {
+    const st = await fsp.stat(fp);
+    const cached = secretsFileCache.get(fp);
+    if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size) {
+      return { ...cached.data };
+    }
+    const raw = JSON.parse((await fsp.readFile(fp, "utf8")).replace(/^\uFEFF/, ""));
+    const map = raw && typeof raw === "object" && !Array.isArray(raw) ? { ...raw } : {};
+    secretsFileCache.set(fp, { mtimeMs: st.mtimeMs, size: st.size, data: map });
+    return { ...map };
+  } catch {
+    secretsFileCache.delete(fp);
+    return {};
+  }
 }
 
 export async function saveSecretsMap(secretsMap, dir = quotaDir()) {
-  const out = {};
+  const entries = [];
   for (const [k, v] of Object.entries(secretsMap || {})) {
     if (typeof v !== "string" || !v.trim()) continue;
-    const val = v.trim();
-    out[k] = process.platform === "win32" && !val.startsWith("dpapi:") ? dpapiProtect(val) : val;
+    entries.push([k, v.trim()]);
   }
-  await atomicWritePrivateJson(path.join(dir, "secrets.json"), out);
+  const encrypted = process.platform === "win32" && entries.length
+    ? await dpapiProtectBatchAsync(entries.map((x) => x[1]))
+    : entries.map((x) => x[1]);
+  const out = {};
+  for (let i = 0; i < entries.length; i++) {
+    out[entries[i][0]] = encrypted[i];
+  }
+  const fp = path.join(dir, "secrets.json");
+  await atomicWritePrivateJson(fp, out);
+  clearSecretsCache();
+  for (let i = 0; i < entries.length; i++) {
+    if (encrypted[i].startsWith("dpapi:")) decryptedCache.set(encrypted[i], entries[i][1]);
+  }
   return out;
 }
 
@@ -192,58 +504,34 @@ export async function resolveSecretForRelay(entry, secretsMap, explicitSecret) {
   const ref = String((entry && entry.secretRef) || "").trim();
   if (ref && secretsMap && typeof secretsMap === "object" && typeof secretsMap[ref] === "string" && secretsMap[ref].trim()) {
     const stored = secretsMap[ref].trim();
-    return stored.startsWith("dpapi:") ? dpapiUnprotect(stored) : stored;
+    return stored.startsWith("dpapi:") ? await dpapiUnprotectAsync(stored) : stored;
   }
   return "";
 }
 
-export const KNOWN_PROTOCOLS = new Set([
-  "auto",
-  "oneapi",
-  "newapi",
-  "newapi-user",
-  "workbuddy",
-  "openrouter",
-  "deepseek",
-  "siliconflow",
-  "moonshot",
-  "kimi",
-  "glm",
-  "zhipu",
-  "minimax",
-  "qwen",
-  "dashscope",
-  "openai_billing",
-  "credits",
-  "custom",
-  "budget",
-]);
+const _loadedProtocolSpecs = (typeof PROTOCOL_SPECS !== "undefined" && PROTOCOL_SPECS && PROTOCOL_SPECS.endpoints)
+  ? PROTOCOL_SPECS
+  : JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "..", "..", "shared", "protocol_specs.json"), "utf8"));
 
-const STATUS_PRIORITY = { 401: 4, 403: 3, 429: 2, 404: 1 };
+export const KNOWN_PROTOCOLS = new Set(_loadedProtocolSpecs.knownProtocols);
+
+const STATUS_PRIORITY = _loadedProtocolSpecs.statusPriority;
 
 export function pickHigherPriorityStatus(prev, next) {
-  const pScore = STATUS_PRIORITY[prev] || (prev > 0 ? 0.5 : 0);
-  const nScore = STATUS_PRIORITY[next] || (next > 0 ? 0.5 : 0);
+  const pScore = STATUS_PRIORITY[String(prev)] || (prev > 0 ? 0.5 : 0);
+  const nScore = STATUS_PRIORITY[String(next)] || (next > 0 ? 0.5 : 0);
   return nScore >= pScore ? next : prev;
 }
 
 export function inferProtocol(baseUrl, hint) {
   const h = String(hint || "").trim().toLowerCase();
-  if (KNOWN_PROTOCOLS.has(h)) {
-    if (h === "moonshot") return "kimi";
-    if (h === "zhipu") return "glm";
-    if (h === "dashscope") return "qwen";
-    return h;
-  }
+  const aliases = _loadedProtocolSpecs.aliases || {};
+  if (KNOWN_PROTOCOLS.has(h)) return aliases[h] || h;
   try {
     const host = new URL(String(baseUrl || "").trim()).hostname.toLowerCase();
-    if (host.includes("openrouter.ai")) return "openrouter";
-    if (host.includes("api.deepseek.com")) return "deepseek";
-    if (host.includes("siliconflow.")) return "siliconflow";
-    if (host.includes("moonshot.")) return "kimi";
-    if (host.includes("bigmodel.cn")) return "glm";
-    if (host.includes("api.minimax.") || host.includes("minimaxi.")) return "minimax";
-    if (host.includes("dashscope.")) return "qwen";
+    for (const [needle, proto] of _loadedProtocolSpecs.hostRules || []) {
+      if (host.includes(needle)) return proto;
+    }
   } catch {}
   return "auto";
 }
@@ -310,7 +598,7 @@ function parseCodingPlanSummary(data) {
   return {
     unlimited: false,
     balance: null,
-    unit: "%",
+    unit: "",
     label: `Coding Plan ${active.length} 窗口 · 剩 ${fmtNum(left)}%`,
     labelEn: `Coding Plan (${active.length} window${active.length > 1 ? "s" : ""}) · ${fmtNum(left)}% left`,
   };
@@ -494,7 +782,7 @@ export async function probeRelayLive(cfg, secretValue) {
   }
 
   let steps = [];
-  if (proto === "newapi-user") steps = [["/api/user/self", "newapi-user"]];
+  if (proto === "newapi-user") steps = _loadedProtocolSpecs.endpoints["newapi-user"];
   else if (proto === "custom") {
     const ep = String((cfg && cfg.endpoint) || "").trim();
     if (!isSafeRelPath(ep)) {
@@ -507,17 +795,11 @@ export async function probeRelayLive(cfg, secretValue) {
       };
     }
     steps = [[ep, "custom"]];
-  } else if (proto === "openrouter") steps = [["/api/v1/credits", "openrouter"], ["/api/v1/auth/key", "openrouter_key"]];
-  else if (proto === "deepseek") steps = [["/user/balance", "deepseek"]];
-  else if (proto === "siliconflow") steps = [["/v1/user/info", "siliconflow"]];
-  else if (proto === "kimi" || proto === "moonshot") steps = [["/v1/users/me/balance", "kimi"]];
-  else if (proto === "glm" || proto === "zhipu") steps = [["/api/monitor/usage/quota/limit", "glm"], ["/api/paas/v4/account/balance", "glm"], ["/v1/credits", "credits"]];
-  else if (proto === "qwen" || proto === "dashscope") steps = [["/v1/credits", "qwen"], ["/api/v1/credits", "qwen"]];
-  else if (proto === "minimax") steps = [["/v1/api/openplatform/coding_plan/remains", "minimax"], ["/v1/credits", "credits"]];
-  else if (proto === "openai_billing") steps = [["/dashboard/billing/credit_grants", "openai_billing"]];
-  else if (proto === "credits") steps = [["/v1/credits", "credits"], ["/api/v1/credits", "credits"]];
-  else if (proto === "oneapi" || proto === "newapi" || proto === "workbuddy") steps = [["/api/usage/token/", proto]];
-  else steps = [["/api/usage/token/", "oneapi"], ["/v1/credits", "credits"], ["/api/v1/credits", "credits"], ["/dashboard/billing/credit_grants", "openai_billing"]];
+  } else {
+    const aliases = _loadedProtocolSpecs.aliases || {};
+    const canon = aliases[proto] || proto;
+    steps = _loadedProtocolSpecs.endpoints[canon] || _loadedProtocolSpecs.endpoints.auto;
+  }
 
   let lastStatus = 0;
   let lastErr = "";
@@ -844,7 +1126,7 @@ export function normalizeWindowKey(rawId) {
 
 export function buildHealthSummary(rawStatus, relayCount, nowSec) {
   if (!rawStatus || typeof rawStatus !== "object") {
-    return { ok: false, statusAt: null, ageSec: null, stale: true, result: null, sources: [], staleFallback: [], dshAttempts: 1, relayCount };
+    return { ok: false, statusAt: null, ageSec: null, stale: true, result: null, sources: [], staleFallback: [], relayErrors: {}, dshAttempts: 1, relayCount };
   }
   const atSec = Number.isFinite(Number(rawStatus.at)) ? Number(rawStatus.at) : null;
   const nextAtSec = Number.isFinite(Number(rawStatus.nextAt)) ? Number(rawStatus.nextAt) : null;
@@ -852,9 +1134,24 @@ export function buildHealthSummary(rawStatus, relayCount, nowSec) {
   const stale = atSec == null || (nextAtSec != null ? nowSec > nextAtSec + 120 : ageSec > 600);
   const sources = Array.isArray(rawStatus.sources) ? rawStatus.sources.filter((x) => typeof x === "string").slice(0, 32) : [];
   const staleFallback = Array.isArray(rawStatus.staleFallback) ? rawStatus.staleFallback.filter((x) => typeof x === "string").slice(0, 32) : [];
+  const relayErrors = sanitizeRelayErrors(rawStatus.relayErrors);
   const result = typeof rawStatus.result === "string" ? rawStatus.result : null;
   const dshAttempts = Number.isFinite(Number(rawStatus.dshAttempts)) ? Math.max(1, Math.round(Number(rawStatus.dshAttempts))) : 1;
-  return { ok: result === "ok" && !stale && staleFallback.length === 0, statusAt: atSec != null ? atSec * 1000 : null, ageSec, stale, result, sources, staleFallback, dshAttempts, relayCount };
+  return { ok: result === "ok" && !stale && staleFallback.length === 0, statusAt: atSec != null ? atSec * 1000 : null, ageSec, stale, result, sources, staleFallback, relayErrors, dshAttempts, relayCount };
+}
+
+function sanitizeRelayErrors(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  for (const [slug, info] of Object.entries(raw)) {
+    if (!info || typeof info !== "object") continue;
+    const cleanSlug = slugifyRelayId(slug);
+    const status = Number.isFinite(Number(info.status)) ? Math.max(0, Math.round(Number(info.status))) : 0;
+    const code = typeof info.code === "string" ? info.code.replace(/[^a-z0-9_]/gi, "").slice(0, 24) : "unreachable";
+    const retryAfterSec = Number.isFinite(Number(info.retryAfterSec)) ? Math.max(0, Math.round(Number(info.retryAfterSec))) : 0;
+    out[cleanSlug] = { status, code: code || "unreachable", retryAfterSec };
+  }
+  return out;
 }
 
 export function computeRelaySeries(rawRelays, nowSec) {
@@ -890,7 +1187,7 @@ export function computeRelaySeries(rawRelays, nowSec) {
   return { relayBalances, relayStats };
 }
 
-function sanitizeRelayForUi(item, secretsMap) {
+function sanitizeRelayForUi(item, secretsMap, relayErrors) {
   const id = String(item.id || item.slug || item.label || "").trim();
   const slug = slugifyRelayId(id);
   const baseURL = String(item.baseURL || item.baseUrl || item.url || "").trim();
@@ -901,6 +1198,7 @@ function sanitizeRelayForUi(item, secretsMap) {
     (apiKeyEnv && process.env[apiKeyEnv]) ||
     (secretRef && secretsMap && typeof secretsMap[secretRef] === "string" && secretsMap[secretRef].trim())
   );
+  const lastError = protocol !== "budget" && relayErrors && relayErrors[slug] ? relayErrors[slug] : null;
   return {
     id: id || slug,
     slug,
@@ -913,6 +1211,7 @@ function sanitizeRelayForUi(item, secretsMap) {
     apiKeyEnv,
     secretRef,
     hasSecret,
+    lastError,
     userId: item.userId != null ? String(item.userId) : "",
     userIdHeader: String(item.userIdHeader || "New-Api-User"),
     quotaPerUnit: parseFiniteNum(item.quotaPerUnit) ?? 500000,
@@ -1081,8 +1380,14 @@ export async function activate(t3x) {
   });
   t3x.handle("relaysList", async () => {
     const dir = quotaDir();
-    const [items, secrets, config] = await Promise.all([readRelaysDoc(), loadSecretsMap(dir), readCollectorConfig()]);
-    return { relays: items.map((item) => sanitizeRelayForUi(item, secrets)), config };
+    const [items, secrets, config, rawStatus] = await Promise.all([
+      readRelaysDoc(),
+      loadSecretsMap(dir),
+      readCollectorConfig(),
+      readJsonSafe(path.join(dir, "status.json"), null, "status"),
+    ]);
+    const relayErrors = sanitizeRelayErrors(rawStatus && rawStatus.relayErrors);
+    return { relays: items.map((item) => sanitizeRelayForUi(item, secrets, relayErrors)), config };
   });
   t3x.handle("relaySave", async (params) => {
     const p = params && typeof params === "object" ? params : {};

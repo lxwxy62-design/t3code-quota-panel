@@ -1,8 +1,11 @@
-import json, re, subprocess, tempfile
+import json, re, subprocess, sys, tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+_ROOT = str(Path(__file__).resolve().parent.parent)
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
 from playwright.sync_api import sync_playwright
-from install import base, target, unpack, build
+from legacy.install import base, target, unpack, build
 
 def data():
     try:
@@ -303,7 +306,7 @@ if __name__=="__main__":
             if card_w == 280 and not night:
                 page.locator(".chev-btn").click()
                 page.locator(".item[data-index='1']").click()
-                assert page.locator(".group.selected").count() == 1
+                assert page.locator(".group.selected").count() == 0
                 page.locator(".chev-btn").press("Escape")
                 assert page.locator(".drawer").is_hidden()
                 page.locator(".chev-btn").click()
@@ -311,7 +314,7 @@ if __name__=="__main__":
 
                 page.locator(".menu-btn").click()
                 page.wait_for_timeout(60)
-                page.locator(".pop-item").nth(2).click()
+                page.locator("[data-act='refresh']").click()
                 page.wait_for_timeout(50)
                 assert page.evaluate("window.reloads") == 1
                 page.locator(".menu-btn").click()
@@ -320,7 +323,7 @@ if __name__=="__main__":
                 assert page.locator(".item").count() == 2
                 page.locator("input[aria-label='Codex']").check()
                 assert page.locator(".item").count() == 3
-                page.locator(".pop-item").nth(3).click()
+                page.locator("[data-act='usage']").click()
                 assert page.evaluate("window.more") == 1
 
             page.locator(".chev-btn").click()

@@ -1,0 +1,189 @@
+"""Balances, budgets, auto-language i18n, and interactive Settings CRUD + relayErrors E2E."""
+from __future__ import annotations
+
+import json
+
+
+def run_balances_and_settings_tests(page, t3x_web_js: str) -> None:
+    out = page.evaluate(
+        r"""async ([t3xWebSrc]) => {
+          const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+          const now = new Date().toISOString();
+          const h = (hrs) => new Date(Date.now() + hrs * 3600000).toISOString();
+          const cjkRe = /[\u4e00-\u9fff]/;
+
+          // V120: 2x2 quad layout, fx icon, balance/unlimited/warn, zero 日均/约可用, advice jump uses data-jumped (NO .selected!)
+          const qBox = document.createElement('div'); qBox.style.width = '292px'; document.body.appendChild(qBox);
+          const qv = jadeMount(qBox, async () => {}, () => {}, { persist: false, open: false });
+          const provsQuad = [
+            { instanceId: "codex", driver: "codex", enabled: true, displayName: "Codex", usageLimits: { checkedAt: now, windows: [{ id: "primary", kind: "weekly", label: "Weekly", usedPercent: 4, resetsAt: h(120) }] } },
+            { instanceId: "antigravity", driver: "antigravity", enabled: true, displayName: "Antigravity", usageLimits: { checkedAt: now, windows: [{ id: "gemini-5h", kind: "session", label: "Session", usedPercent: 78, resetsAt: h(2) }] } },
+            { instanceId: "fx", driver: "fx", enabled: true, displayName: "fx", usageLimits: { checkedAt: now, windows: [{ id: "fx_5h", kind: "session", label: "5 小时", usedPercent: 20, resetsAt: h(3) }] } },
+            { instanceId: "balances", driver: "balances", enabled: true, displayName: "余额", channels: [
+              { id: "bal:openrouter", brand: "openrouter", name: "OpenRouter", tag: "中转", windows: [{ id: "or_bal", kind: "other", label: "余额 $3.5", usedPercent: 0, resetsAt: null }] },
+              { id: "bal:unlim", brand: "relay", name: "UnlimPool", tag: "中转", windows: [{ id: "u_bal", kind: "other", label: "不限额", usedPercent: 0, resetsAt: null }] },
+            ], usageLimits: { checkedAt: now, windows: [] } },
+          ];
+          const hist = {
+            samples: [[Date.now() - 3600000, [["codex", 3], ["antigravity", 72]]], [Date.now() - 60000, [["codex", 4], ["antigravity", 78]]]],
+            relayBalances: { "openrouter": [[Date.now() - 172800000, 12.0], [Date.now() - 60000, 3.5]], "workbuddy-local": [[Date.now() - 172800000, 7723], [Date.now() - 60000, 5553]] },
+            relayStats: { "workbuddy-local": { avgDailyBurn: 1085.4, todayBurn: 320, spanDays: 2.1, latest: 5553 } },
+            relayMeta: { openrouter: { warnBelow: 5, hotBelow: 1 } },
+          };
+          qv.update(provsQuad, [], null, { history: hist });
+          const qSr = qBox.shadowRoot;
+          const quadCols = getComputedStyle(qSr.querySelector('.bar-items')).getPropertyValue('--cols').trim();
+          const balTileWarn = !!qSr.querySelectorAll('.item')[3]?.querySelector('.pct.warn');
+          qv.setOpen(true); await wait(30);
+          const hasUnlim = !!qSr.querySelector('.bal-val.unlim');
+          const hasBalWarn = !!qSr.querySelector('.bal-val.warn');
+          const hasAvg = /日均|约可用|Avg -|d left/.test(qSr.querySelector('.body').textContent);
+          qSr.querySelector('.menu-btn').click(); await wait(20);
+          qSr.querySelector('[data-act="trends"]').click(); await wait(30);
+          qSr.querySelector('button.advice.interactive').click(); await wait(40);
+          const jumpedOk = !!qSr.querySelector('section.group[data-jumped="true"]') && qSr.querySelectorAll('section.group.selected').length === 0;
+          qv.dispose(); qBox.remove();
+
+          // L1: auto-follow <html lang>, switch via compact .pop-prefs [data-pref="lang"], ZERO CJK in EN everywhere
+          const prevLang = document.documentElement.lang;
+          document.documentElement.lang = 'en';
+          const lBox = document.createElement('div'); lBox.style.width = '292px'; document.body.appendChild(lBox);
+          const lv = jadeMount(lBox, async () => { throw new Error('boom'); }, () => {}, { persist: false, open: true });
+          lv.update([
+            { instanceId: "codex", driver: "codex", enabled: true, displayName: "Codex", plan: "官方 · Pro 200", official: true, usageLimits: { checkedAt: now, windows: [{ id: "primary", kind: "weekly", label: "Weekly", usedPercent: 12, resetsAt: h(90) }] } },
+            { instanceId: "balances", driver: "balances", enabled: true, displayName: "余额", channels: [
+              { id: "budget:oa", brand: "relay", name: "OpenAI", tag: "中转", windows: [{ id: "budget_oa", kind: "other", label: "额度 $37.6/$50", usedPercent: 24.8, resetsAt: null }] },
+              { id: "budget:sp", brand: "relay", name: "Anthropic", tag: "中转", windows: [{ id: "spent_sp", kind: "other", label: "已花 $12.4", usedPercent: 0, resetsAt: null }] },
+            ], usageLimits: { checkedAt: now, windows: [] } },
+          ], [], null, { history: window.__MOCK_HISTORY });
+          await wait(40);
+          const lSr = lBox.shadowRoot;
+          const autoEnTitle = lSr.querySelector('.bar-title').textContent;
+          document.documentElement.lang = 'zh-CN'; await wait(40);
+          const autoZhTitle = lSr.querySelector('.bar-title').textContent;
+          lSr.querySelector('.menu-btn').click(); await wait(30);
+          lSr.querySelector('[data-pref="lang"] [data-value="en"]').click(); await wait(40);
+          const cardEnTxt = lSr.querySelector('.shell').textContent;
+          const menuEnTxt = lSr.querySelector('.more-pop').textContent;
+          const titlesEn = Array.from(lSr.querySelectorAll('[title]')).map((e) => e.title).join(' | ');
+          const ariaEn = Array.from(lSr.querySelectorAll('[aria-label]')).map((e) => e.getAttribute('aria-label') || '').join(' | ');
+          lSr.querySelector('[data-act="refresh"]').click(); await wait(40);
+          const errEnTxt = lSr.querySelector('button.note.health-err').textContent;
+          if (!lSr.querySelector('.more-pop').matches(':popover-open')) lSr.querySelector('.menu-btn').click();
+          await wait(20);
+          lSr.querySelector('[data-act="trends"]').click(); await wait(30);
+          const trendsEnTxt = lSr.querySelector('.body').textContent;
+          const trendsAriaEn = Array.from(lSr.querySelectorAll('[aria-label]')).map((e) => e.getAttribute('aria-label') || '').join(' | ');
+          lv.dispose(); lBox.remove();
+          document.documentElement.lang = prevLang || 'zh-CN';
+
+          // B1 + Q1 + P1: Real DOM mount of QuotaSettings -> failing relay error pill + CRUD
+          const sRoot = document.createElement('div'); document.body.appendChild(sRoot);
+          const sStore = new Map(), sSubs = new Map();
+          const sRelays = [{ slug: "bad-na", label: "Bad NA", baseURL: "https://example.com/v1", host: "example.com", protocol: "newapi", carrier: "balances", hasSecret: true, lastError: { status: 401, code: "invalid_key", retryAfterSec: 540 } }];
+          const sStates = []; let sIdx = 0, sFx = [], sRender = null, sComp = null;
+          const sReact = {
+            useState(init) { const i = sIdx++; if (!(i in sStates)) sStates[i] = typeof init === 'function' ? init() : init; return [sStates[i], (v) => { const nx = typeof v === 'function' ? v(sStates[i]) : v; if (nx !== sStates[i]) { sStates[i] = nx; queueMicrotask(() => sRender && sRender()); } }]; },
+            useReducer(r, init) { const i = sIdx++; if (!(i in sStates)) sStates[i] = init; return [sStates[i], (a) => { sStates[i] = r(sStates[i], a); queueMicrotask(() => sRender && sRender()); }]; },
+            useRef(init) { const i = sIdx++; if (!(i in sStates)) sStates[i] = { current: init }; return sStates[i]; },
+            useMemo(fn, deps) { const i = sIdx++; const prev = sStates[i]; if (!prev || !deps || !prev.deps || deps.length !== prev.deps.length || deps.some((d, k) => !Object.is(d, prev.deps[k]))) sStates[i] = { val: fn(), deps }; return sStates[i].val; },
+            useCallback(fn, deps) { return sReact.useMemo(() => fn, deps); },
+            useEffect(fn, deps) { const i = sIdx++; const prev = sStates[i]; if (!prev || !deps || !prev.deps || deps.length !== prev.deps.length || deps.some((d, k) => !Object.is(d, prev.deps[k]))) { sStates[i] = { deps, cleanup: prev && prev.cleanup }; sFx.push(() => { if (typeof sStates[i].cleanup === 'function') try { sStates[i].cleanup(); } catch {} sStates[i].cleanup = fn(); }); } },
+          };
+          const sHost = {
+            React: sReact, h: (tag, props, ...c) => ({ tag, props: props || {}, children: c.flat(Infinity).filter((x) => x !== null && x !== undefined && typeof x !== 'boolean') }),
+            t: (z, e) => document.documentElement.lang === 'en' ? e : z,
+            agent: { useLimits: () => ({ groups: [], notices: [] }), useUsage: () => null },
+            server: {
+              call: async (name, p) => {
+                if (name === 'health') return window.__MOCK_HISTORY.health;
+                if (name === 'history') return window.__MOCK_HISTORY;
+                if (name === 'relaysList') return { relays: [...sRelays], config: { copilotProbe: true } };
+                if (name === 'relayTest') return { ok: true, message: '本地预算账本已就绪', messageEn: 'Local budget ledger ready' };
+                if (name === 'relaySave') {
+                  const slug = (p.id || p.label || 'b').toLowerCase().replace(/[^a-z0-9_-]+/g, '-');
+                  sRelays.push({ ...p, slug, host: 'local', hasSecret: true });
+                  return { ok: true, relays: [...sRelays] };
+                }
+                if (name === 'relayDelete') {
+                  const idx = sRelays.findIndex((r) => r.slug === p.slug);
+                  if (idx >= 0) sRelays.splice(idx, 1);
+                  return { ok: true, relays: [...sRelays] };
+                }
+                if (name === 'scanLocalSources') return { candidates: [{ id: 'or-scan', label: 'OpenRouter Scan', baseURL: 'https://openrouter.ai/api/v1', host: 'openrouter.ai', protocol: 'openrouter', source: 'env', apiKeyEnv: 'OPENROUTER_API_KEY', alreadyAdded: false }] };
+                return { ok: true };
+              },
+            },
+            storage: {
+              get: (k, fb) => sStore.has(k) ? sStore.get(k) : fb,
+              set: (k, v) => { sStore.set(k, v); for (const fn of sSubs.get(k) || []) fn(v); },
+              subscribe: (k, fn) => { let s = sSubs.get(k); if (!s) { s = new Set(); sSubs.set(k, s); } s.add(fn); return () => s.delete(fn); },
+            },
+            register: () => () => {},
+            settings: (comp) => { sComp = comp; },
+          };
+          const sDisp = new Function("host", '"use strict";\n' + t3xWebSrc)(sHost);
+          const toDom = (vn) => {
+            if (vn === null || vn === undefined || typeof vn === 'boolean') return document.createTextNode('');
+            if (typeof vn === 'string' || typeof vn === 'number') return document.createTextNode(String(vn));
+            if (Array.isArray(vn)) { const f = document.createDocumentFragment(); vn.forEach((x) => f.appendChild(toDom(x))); return f; }
+            if (typeof vn.tag === 'function') return toDom(vn.tag({ ...(vn.props || {}), children: vn.children }));
+            const el = document.createElement(vn.tag);
+            for (const [k, v] of Object.entries(vn.props || {})) {
+              if (k === 'key' || k === 'children' || v === undefined || v === null) continue;
+              if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+              else if (k === 'className') el.className = String(v);
+              else if (k === 'value') el.value = String(v);
+              else if (k === 'checked') el.checked = !!v;
+              else if (k === 'disabled') { if (v) el.setAttribute('disabled', ''); }
+              else if (k.startsWith('on') && typeof v === 'function') {
+                const evName = k.slice(2).toLowerCase();
+                el.addEventListener(evName, v);
+                if (evName === 'change' && vn.tag === 'input' && (vn.props.type || 'text') !== 'checkbox') el.addEventListener('input', v);
+              } else el.setAttribute(k, String(v));
+            }
+            for (const ch of vn.children || []) el.appendChild(toDom(ch));
+            if (vn.tag === 'select' && vn.props && vn.props.value !== undefined) el.value = String(vn.props.value);
+            return el;
+          };
+          const uiMock = {
+            Section: ({ title, children }) => sHost.h('section', null, sHost.h('h3', null, title), ...(Array.isArray(children) ? children : [children])),
+            Row: ({ title, description, control }) => sHost.h('div', null, sHost.h('div', null, title), sHost.h('div', null, description), control),
+            Switch: ({ checked, onCheckedChange }) => sHost.h('input', { type: 'checkbox', checked, onChange: (e) => onCheckedChange(!!e.target.checked) }),
+          };
+          sRender = () => { sIdx = 0; sFx = []; sRoot.replaceChildren(toDom(sComp({ ui: uiMock }))); for (const ef of sFx) ef(); };
+          sRender(); await wait(50);
+          const errPillText = sRoot.querySelector('.relay-err-pill')?.textContent || '';
+          const findBtn = (t) => Array.from(sRoot.querySelectorAll('button')).find((b) => b.textContent.trim() === t);
+          findBtn('添加').click(); await wait(30);
+          const protoSel = sRoot.querySelectorAll('select')[1];
+          protoSel.value = 'budget'; protoSel.dispatchEvent(new Event('change')); await wait(30);
+          const lblInp = sRoot.querySelector('input[placeholder*="预算"]');
+          lblInp.value = 'OpenAI Budget'; lblInp.dispatchEvent(new Event('input')); await wait(20);
+          findBtn('测试').click(); await wait(40);
+          findBtn('保存').click(); await wait(40);
+          const savedVisible = sRoot.textContent.includes('OpenAI Budget');
+          sStore.set('langPref', 'en');
+          for (const fn of sSubs.get('langPref') || []) fn('en');
+          await wait(40);
+          const sEnNoCjk = !cjkRe.test((sRoot.textContent || '').replace(/简体中文/g, ''));
+          sDisp(); sRoot.remove();
+
+          return {
+            v120: { quadCols, balTileWarn, hasUnlim, hasBalWarn, hasAvg, jumpedOk },
+            l1: {
+              autoEnTitle, autoZhTitle,
+              cjkCard: cjkRe.test(cardEnTxt), cjkMenu: cjkRe.test(menuEnTxt), cjkTitles: cjkRe.test(titlesEn),
+              cjkAria: cjkRe.test(ariaEn), cjkErr: cjkRe.test(errEnTxt), cjkTrends: cjkRe.test(trendsEnTxt), cjkTrendsAria: cjkRe.test(trendsAriaEn),
+            },
+            q1: { errPillText, savedVisible, sEnNoCjk },
+          };
+        }""",
+        [t3x_web_js],
+    )
+    v120, l1, q1 = out["v120"], out["l1"], out["q1"]
+    assert v120 == {"quadCols": "2", "balTileWarn": True, "hasUnlim": True, "hasBalWarn": True, "hasAvg": False, "jumpedOk": True}, v120
+    assert l1["autoEnTitle"] == "Quota" and l1["autoZhTitle"] == "额度", l1
+    assert not any((l1["cjkCard"], l1["cjkMenu"], l1["cjkTitles"], l1["cjkAria"], l1["cjkErr"], l1["cjkTrends"], l1["cjkTrendsAria"])), l1
+    assert "401" in q1["errPillText"] and "退避" in q1["errPillText"] and q1["savedVisible"] is True and q1["sEnNoCjk"] is True, q1
+    print("V140_BALANCES_LANG_SETTINGS_OK:", json.dumps(out, ensure_ascii=False))

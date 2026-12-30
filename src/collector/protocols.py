@@ -6,7 +6,20 @@ import re
 import urllib.parse
 from datetime import datetime
 
-from .storage import _fmt_num
+from .storage import _fmt_num, _make_window
+
+
+def _load_protocol_specs() -> dict:
+    existing = globals().get("PROTOCOL_SPECS")
+    if isinstance(existing, dict) and existing.get("endpoints"):
+        return existing
+    from pathlib import Path
+    import json
+    spec_path = Path(__file__).resolve().parent.parent / "shared" / "protocol_specs.json"
+    return json.loads(spec_path.read_text(encoding="utf-8"))
+
+
+PROTOCOL_SPECS = _load_protocol_specs()
 
 
 def _parse_num(val) -> float | None:
@@ -474,27 +487,12 @@ def _relay_host_summary(root_url: str) -> str:
 
 def _infer_relay_protocol(base_url: str, hint: str = "") -> str:
     h = str(hint or "").strip().lower()
-    if h in ("oneapi", "newapi", "newapi-user", "workbuddy", "credits", "openrouter", "deepseek", "siliconflow", "moonshot", "kimi", "glm", "zhipu", "minimax", "qwen", "dashscope", "openai_billing", "custom", "budget", "auto"):
-        if h == "moonshot":
-            return "kimi"
-        if h == "zhipu":
-            return "glm"
-        if h == "dashscope":
-            return "qwen"
-        return h
+    known = PROTOCOL_SPECS.get("knownProtocols") or ()
+    aliases = PROTOCOL_SPECS.get("aliases") or {}
+    if h in known:
+        return aliases.get(h, h)
     host = (urllib.parse.urlparse(base_url).hostname or "").lower()
-    if "openrouter.ai" in host:
-        return "openrouter"
-    if "api.deepseek.com" in host:
-        return "deepseek"
-    if "siliconflow." in host:
-        return "siliconflow"
-    if "moonshot." in host:
-        return "kimi"
-    if "bigmodel.cn" in host:
-        return "glm"
-    if "api.minimax." in host or "minimaxi." in host:
-        return "minimax"
-    if "dashscope." in host:
-        return "qwen"
+    for needle, proto in PROTOCOL_SPECS.get("hostRules") or ():
+        if needle in host:
+            return proto
     return "auto"

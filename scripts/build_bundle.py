@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Zero-dependency deterministic bundler for T3 Quota Panel.
+"""Zero-dependency deterministic bundler for T3 Quota Panel v1.4.0.
 
 Compiles:
-  - src/ui/{stock_adapter.js, normalize.js, icons.js, styles.css, trends.js, panel.js} -> quota.js
-  - src/collector/{storage.py, protocols.py, naming.py, service.py} -> all_quota_source.py
-  - src/t3x/web/{identity.js, settings.js, host.js} -> t3x-web.js
-  - src/t3x/server/{secrets.mjs, probes.mjs, scanner.mjs, self_heal.mjs, index.mjs} -> t3x-server.mjs
+  - src/ui/{stock_adapter,normalize,icons,styles.css,i18n,state,trends,popover,renderer,panel} -> quota.js
+  - src/shared/protocol_specs.json + src/collector/{storage,protocols,naming,fetchers,http_server,service}.py -> all_quota_source.py
+  - src/t3x/web/{identity,settings,host}.js -> t3x-web.js
+  - src/shared/protocol_specs.json + src/t3x/server/{secrets,probes,scanner,self_heal,index}.mjs -> t3x-server.mjs
 
 Pass --check to verify generated outputs match checked-in root bundles byte-for-byte.
 """
@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import difflib
 import json
+import pprint
 import re
 import sys
 from pathlib import Path
@@ -25,29 +26,32 @@ def _read_lf(path: Path) -> str:
     return path.read_text(encoding="utf-8").replace("\r\n", "\n").replace("\r", "\n")
 
 
+def _load_protocol_specs() -> dict:
+    return json.loads(_read_lf(ROOT / "src" / "shared" / "protocol_specs.json"))
+
+
 def build_quota_js() -> str:
     ui = ROOT / "src" / "ui"
-    stock = _read_lf(ui / "stock_adapter.js").strip("\n")
-    norm = _read_lf(ui / "normalize.js").strip("\n")
-    icons = _read_lf(ui / "icons.js").strip("\n")
-    css = _read_lf(ui / "styles.css").strip("\n")
-    trends = _read_lf(ui / "trends.js").strip("\n")
-    panel = _read_lf(ui / "panel.js").strip("\n")
-    css_literal = json.dumps("\n" + css + "\n", ensure_ascii=False)
-    parts = [
-        stock,
-        "",
-        norm,
-        "",
-        icons,
-        "",
-        f"const JADE_PANEL_CSS = {css_literal};",
-        "",
-        trends,
-        "",
-        panel,
-        "",
+    css_literal = json.dumps("\n" + _read_lf(ui / "styles.css").strip("\n") + "\n", ensure_ascii=False)
+    order = [
+        "stock_adapter.js",
+        "normalize.js",
+        "icons.js",
+        "__CSS__",
+        "i18n.js",
+        "state.js",
+        "trends.js",
+        "popover.js",
+        "renderer.js",
+        "panel.js",
     ]
+    parts: list[str] = []
+    for name in order:
+        if name == "__CSS__":
+            parts.append(f"const JADE_PANEL_CSS = {css_literal};")
+        else:
+            parts.append(_read_lf(ui / name).strip("\n"))
+        parts.append("")
     return "\n".join(parts)
 
 
@@ -69,7 +73,6 @@ def _strip_collector_header(text: str) -> tuple[list[str], str]:
     lines = text.splitlines()
     i = 0
     n = len(lines)
-    # Skip optional module docstring
     if i < n and lines[i].startswith('"""'):
         if lines[i].count('"""') >= 2 and len(lines[i]) > 3:
             i += 1
@@ -119,7 +122,7 @@ def _strip_collector_header(text: str) -> tuple[list[str], str]:
 
 def build_collector_py() -> str:
     col = ROOT / "src" / "collector"
-    order = ["storage.py", "protocols.py", "naming.py", "service.py"]
+    order = ["storage.py", "protocols.py", "naming.py", "fetchers.py", "http_server.py", "service.py"]
     seen_imports: set[str] = set()
     merged_imports: list[str] = []
     bodies: list[str] = []
@@ -130,8 +133,11 @@ def build_collector_py() -> str:
                 seen_imports.add(imp)
                 merged_imports.append(imp)
         bodies.append(body)
+    specs_literal = "PROTOCOL_SPECS = " + pprint.pformat(_load_protocol_specs(), width=100, sort_dicts=False)
     out = [_DOCSTRING_HDR.rstrip("\n"), ""]
     out.extend(merged_imports)
+    out.append("")
+    out.append(specs_literal)
     out.append("")
     for idx, body in enumerate(bodies):
         if idx > 0:
@@ -166,7 +172,7 @@ def _check_or_write(path: Path, expected: str, check: bool) -> bool:
 def build_t3x_web_js() -> str:
     web = ROOT / "src" / "t3x" / "web"
     hdr = (
-        "// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v1.3.0.\n"
+        "// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v1.4.0.\n"
         "// Generated deterministically by scripts/build_bundle.py from src/t3x/web/{identity,settings,host}.js.\n"
         "return (function () {\n"
     )
@@ -195,7 +201,6 @@ def _strip_esm_module(text: str) -> tuple[list[str], str]:
                 in_rel_import = True
             continue
         if stripped.startswith("import {") and '"./' not in stripped and "from " not in stripped:
-            # Multi-line import: peek? In our sources only relative imports span multiple lines.
             in_rel_import = True
             continue
         if stripped.startswith("import ") and '"node:' in stripped:
@@ -209,23 +214,54 @@ def _strip_esm_module(text: str) -> tuple[list[str], str]:
     return imports, "\n".join(out_lines).strip("\n")
 
 
+def _merge_node_imports(raw_imports: list[str]) -> list[str]:
+    """Merge default & named ESM imports per node:* specifier to avoid duplicate identifier declarations."""
+    order: list[str] = []
+    defaults: dict[str, str] = {}
+    named: dict[str, list[str]] = {}
+    for line in raw_imports:
+        m_named = re.match(r'^import\s+\{([^}]+)\}\s+from\s+"(node:[^"]+)";$', line)
+        m_def = re.match(r'^import\s+([A-Za-z_$][\w$]*)\s+from\s+"(node:[^"]+)";$', line)
+        if m_named:
+            spec = m_named.group(2)
+            if spec not in order:
+                order.append(spec)
+            bucket = named.setdefault(spec, [])
+            for item in m_named.group(1).split(","):
+                tok = item.strip()
+                if tok and tok not in bucket:
+                    bucket.append(tok)
+        elif m_def:
+            spec = m_def.group(2)
+            if spec not in order:
+                order.append(spec)
+            defaults.setdefault(spec, m_def.group(1))
+    out: list[str] = []
+    for spec in order:
+        if spec in defaults:
+            out.append(f'import {defaults[spec]} from "{spec}";')
+        if spec in named and named[spec]:
+            out.append(f'import {{ {", ".join(named[spec])} }} from "{spec}";')
+    return out
+
+
 def build_t3x_server_mjs() -> str:
     srv = ROOT / "src" / "t3x" / "server"
     order = ["secrets.mjs", "probes.mjs", "scanner.mjs", "self_heal.mjs", "index.mjs"]
-    seen_imports: set[str] = set()
-    merged_imports: list[str] = []
+    raw_imports: list[str] = []
     bodies: list[str] = []
     for fname in order:
         imps, body = _strip_esm_module(_read_lf(srv / fname))
-        for imp in imps:
-            if imp not in seen_imports:
-                seen_imports.add(imp)
-                merged_imports.append(imp)
+        raw_imports.extend(imps)
         bodies.append(body)
+    merged_imports = _merge_node_imports(raw_imports)
+    specs_js = "const PROTOCOL_SPECS = " + json.dumps(_load_protocol_specs(), ensure_ascii=False, indent=2) + ";"
     hdr = [
-        "// Read-only + safe relay management T3X background bridge for T3 Quota Panel v1.3.0 (apiVersion 11, entries.server).",
-        "// Generated deterministically by scripts/build_bundle.py from src/t3x/server/{secrets,probes,scanner,self_heal,index}.mjs.",
+        "// Read-only + safe relay management T3X background bridge for T3 Quota Panel v1.4.0 (apiVersion 11, entries.server).",
+        "// Generated deterministically by scripts/build_bundle.py from src/shared/protocol_specs.json and src/t3x/server/{secrets,probes,scanner,self_heal,index}.mjs.",
         *merged_imports,
+        "",
+        specs_js,
         "",
     ]
     return "\n".join(hdr) + "\n\n".join(bodies) + "\n"

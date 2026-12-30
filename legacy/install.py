@@ -2,7 +2,7 @@ import json, os, struct, hashlib, subprocess, sys, tempfile, shutil
 from pathlib import Path
 
 _LOCALAPPDATA=Path(os.environ.get("LOCALAPPDATA") or (Path.home()/".local"/"share"))
-base=Path(__file__).resolve().parent
+base=Path(__file__).resolve().parent.parent
 target=_LOCALAPPDATA/"Programs/t3code/resources/server.asar"
 backup=Path.home()/".t3"/"jade-quota-backups"
 asset="apps/server/dist/client/assets/ChatView-C7QGXF8Z.js"

@@ -1,0 +1,338 @@
+"""Card layout, side-left popover, hover crossfade, rollover, and keyboard E2E checks."""
+from __future__ import annotations
+
+import json
+import re
+
+
+def run_card_and_popover_tests(page, t3x_web_js: str) -> None:
+    res = page.evaluate(
+        r"""async ([t3xWebSrc]) => {
+          function makeReactHost(initLimits, locale = "zh") {
+            const storageMap = new Map(), storageListeners = new Map();
+            let curLimits = initLimits, settingsComp = null, appComp = null;
+            const slots = [], states = [];
+            let hookIdx = 0, activeRender = null, pendingEffects = [];
+            const rerender = () => { if (activeRender) activeRender(); };
+            const React = {
+              useState(init) {
+                const i = hookIdx++;
+                if (!(i in states)) states[i] = typeof init === "function" ? init() : init;
+                return [states[i], (val) => { const next = typeof val === "function" ? val(states[i]) : val; if (next !== states[i]) { states[i] = next; queueMicrotask(rerender); } }];
+              },
+              useReducer(red, init) {
+                const i = hookIdx++;
+                if (!(i in states)) states[i] = init;
+                return [states[i], (act) => { states[i] = red(states[i], act); queueMicrotask(rerender); }];
+              },
+              useRef(init) { const i = hookIdx++; if (!(i in states)) states[i] = { current: init }; return states[i]; },
+              useMemo(fn, deps) {
+                const i = hookIdx++;
+                const prev = states[i];
+                if (!prev || !deps || !prev.deps || deps.length !== prev.deps.length || deps.some((d, k) => !Object.is(d, prev.deps[k]))) {
+                  states[i] = { val: fn(), deps };
+                }
+                return states[i].val;
+              },
+              useCallback(fn, deps) { return React.useMemo(() => fn, deps); },
+              useEffect(fn, deps) {
+                const i = hookIdx++;
+                const prev = states[i];
+                if (!prev || !deps || !prev.deps || deps.length !== prev.deps.length || deps.some((d, k) => !Object.is(d, prev.deps[k]))) {
+                  states[i] = { deps, cleanup: prev && prev.cleanup };
+                  pendingEffects.push(() => { if (typeof states[i].cleanup === "function") try { states[i].cleanup(); } catch {} states[i].cleanup = fn(); });
+                }
+              },
+            };
+            const h = (tag, props, ...children) => ({ tag, props: props || {}, children: children.flat() });
+            const host = {
+              React, h,
+              t: (zh, en) => locale === "en" ? en : zh,
+              agent: { useLimits: () => curLimits, useUsage: () => null },
+              server: { call: async (name) => name === "history" ? window.__MOCK_HISTORY : (name === "health" ? window.__MOCK_HISTORY.health : null) },
+              storage: {
+                get: (k, fb) => storageMap.has(k) ? storageMap.get(k) : fb,
+                set: (k, v) => { storageMap.set(k, v); const s = storageListeners.get(k); if (s) for (const fn of s) fn(v); },
+                subscribe: (k, fn) => { let s = storageListeners.get(k); if (!s) { s = new Set(); storageListeners.set(k, s); } s.add(fn); return () => s.delete(fn); },
+              },
+              register: (slot, comp) => { slots.push(slot); if (slot === "app") appComp = comp; return () => {}; },
+              settings: (comp) => { settingsComp = comp; },
+              setLimits: (next) => { curLimits = next; rerender(); },
+              mount: () => {
+                activeRender = () => {
+                  hookIdx = 0; pendingEffects = [];
+                  if (appComp) { const v = appComp(); if (v && typeof v.tag === "function") v.tag(v.props); }
+                  for (const ef of pendingEffects) ef();
+                };
+                activeRender();
+              },
+              getSettingsRows: () => {
+                const rows = [];
+                const ui = { Section: ({ children }) => children, Row: (props) => props, Switch: (props) => props };
+                const oldUS = React.useState, oldUE = React.useEffect;
+                const sStates = []; let si = 0;
+                React.useState = (init) => { const idx = si++; if (!(idx in sStates)) sStates[idx] = typeof init === "function" ? init() : init; return [sStates[idx], () => {}]; };
+                React.useEffect = () => {};
+                let out;
+                try { out = settingsComp({ ui }); } finally { React.useState = oldUS; React.useEffect = oldUE; }
+                const collect = (n) => { if (!n) return; if (Array.isArray(n)) return n.forEach(collect); if (n.tag === ui.Row) rows.push(n.props); else if (Array.isArray(n.children)) n.children.forEach(collect); };
+                collect(out);
+                return rows;
+              },
+              cleanup: () => { for (const s of states) if (s && typeof s.cleanup === "function") try { s.cleanup(); } catch {} },
+            };
+            return host;
+          }
+
+          const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+          const runHost = makeReactHost(window.__LIVE_GROUPS, "zh");
+          const disposeFn = new Function("host", '"use strict";\n' + t3xWebSrc)(runHost);
+          runHost.mount();
+          await wait(120);
+
+          const openCard = document.querySelector('[data-thread-details-card="open"]');
+          const closedSR = document.querySelector('[data-thread-details-card="closed"] [data-t3x-quota-slot="details"]').firstElementChild.shadowRoot;
+          const openSR = openCard.querySelector('[data-t3x-quota-slot="details"]').firstElementChild.shadowRoot;
+          if (closedSR.querySelector('.shell').dataset.open === "true") closedSR.querySelector('.chev-btn').click();
+          if (openSR.querySelector('.shell').dataset.open !== "true") openSR.querySelector('.chev-btn').click();
+          await wait(80);
+
+          const headActionButtons = Array.from(openSR.querySelectorAll('.head-actions > button')).map((b) => b.className);
+          const healthyDotHidden = openSR.querySelector('.health-dot').hidden === true;
+          const menuBtn = openSR.querySelector('.menu-btn');
+          const morePop = openSR.querySelector('.more-pop');
+          const noMenuRole = !menuBtn.hasAttribute('aria-haspopup') && !morePop.hasAttribute('role');
+          const tiles = Array.from(closedSR.querySelectorAll('.item')).map((el) => ({ name: el.querySelector('.name')?.textContent, pct: el.querySelector('.pct')?.textContent }));
+
+          const agyGrp = Array.from(openSR.querySelectorAll('section.group'))[1];
+          const agyNameRect = agyGrp.querySelector('.group-name').getBoundingClientRect();
+          const auxToggleBtn = agyGrp.querySelector('.group-head .aux-toggle-btn');
+          const auxBtnRect = auxToggleBtn.getBoundingClientRect();
+          const auxGapFromName = Math.round((auxBtnRect.left - agyNameRect.right) * 10) / 10;
+          const auxCollapsedInfo = {
+            exists: !!auxToggleBtn,
+            text: auxToggleBtn.textContent.trim(),
+            expanded: auxToggleBtn.getAttribute('aria-expanded'),
+            lines: agyGrp.querySelectorAll('.sub-aux-body .line').length,
+          };
+
+          // U1: open popover -> sits to LEFT of card with ZERO overlap, zero .pop-dot, 3 pref strips + 3 pure actions
+          menuBtn.click(); await wait(60);
+          const popRect = morePop.getBoundingClientRect();
+          const cardRect = openCard.getBoundingClientRect();
+          const u1Pop = {
+            open: morePop.matches(':popover-open'),
+            side: morePop.dataset.side,
+            zeroOverlap: popRect.right <= cardRect.left - 4,
+            dotCount: morePop.querySelectorAll('.pop-dot').length,
+            prefRows: Array.from(morePop.querySelectorAll('.pop-pref-row')).map((r) => r.dataset.pref),
+            actions: Array.from(morePop.querySelectorAll('.pop-item')).map((b) => b.dataset.act),
+            defaultPopResetCount: morePop.querySelectorAll('.pop-reset').length,
+            popFootZh: morePop.querySelector('.pop-foot')?.textContent?.trim() || '',
+            selectedCount: openSR.querySelectorAll('section.group.selected, .item.active').length,
+          };
+          const popChkLabels = Array.from(morePop.querySelectorAll('.pop-chk input')).map((i) => i.getAttribute('aria-label'));
+          if (morePop.matches(':popover-open')) morePop.hidePopover();
+          await wait(30);
+
+          // Expand left-hugging Antigravity extra pool chevron
+          auxToggleBtn.click(); await wait(40);
+          const agyGrpExp = Array.from(openSR.querySelectorAll('section.group'))[1];
+          const auxBodyCs = getComputedStyle(agyGrpExp.querySelector('.sub-aux-body'));
+          const auxExpInfo = {
+            expanded: agyGrpExp.querySelector('.aux-toggle-btn')?.getAttribute('aria-expanded'),
+            lines: agyGrpExp.querySelectorAll('.sub-aux-body .line').length,
+            loudVals: agyGrpExp.querySelectorAll('.sub-aux-body .val.warn, .sub-aux-body .val.hot').length,
+            borderTop: auxBodyCs.borderTopWidth,
+          };
+          const allTracks = Array.from(openSR.querySelectorAll('section.group .line .track'));
+          const tL = allTracks.map((t) => Math.round(t.getBoundingClientRect().left * 10) / 10);
+          const tR = allTracks.map((t) => Math.round(t.getBoundingClientRect().right * 10) / 10);
+          const vR = Array.from(openSR.querySelectorAll('section.group .line .val')).map((v) => Math.round(v.getBoundingClientRect().right * 10) / 10);
+          const alignSpreads = {
+            trackLeft: Math.round((Math.max(...tL) - Math.min(...tL)) * 10) / 10,
+            trackRight: Math.round((Math.max(...tR) - Math.min(...tR)) * 10) / 10,
+            valRight: Math.round((Math.max(...vR) - Math.min(...vR)) * 10) / 10,
+            trackCount: allTracks.length,
+          };
+          agyGrpExp.querySelector('.aux-toggle-btn').click(); await wait(30);
+
+          // Toggle Left -> Used via compact .pop-prefs strip & open Trends
+          menuBtn.click(); await wait(50);
+          morePop.querySelector('[data-pref="mode"] [data-value="used"]').click(); await wait(40);
+          const modeUsedPressed = morePop.querySelector('[data-pref="mode"] [data-value="used"]').getAttribute('aria-pressed');
+          morePop.querySelector('[data-pref="mode"] [data-value="rem"]').click(); await wait(30);
+          morePop.querySelector('[data-act="trends"]').click(); await wait(50);
+          const backArrowVisible = !openSR.querySelector('.back-icon').hasAttribute('hidden');
+          const trendCaptionRem = openSR.querySelector('.trend-caption')?.textContent || '';
+          const defaultBadge = openSR.querySelector('.series .series-head small')?.textContent || '';
+          openSR.querySelector('.trend-caption').click(); await wait(40);
+          const trendCaptionUsed = openSR.querySelector('.trend-caption')?.textContent || '';
+          openSR.querySelector('.trend-caption').click(); await wait(30);
+          const firstPlot = openSR.querySelector('.series .plot');
+          const pr = firstPlot.getBoundingClientRect();
+          firstPlot.dispatchEvent(new PointerEvent('pointermove', { clientX: pr.left + pr.width * 0.5, clientY: pr.top + 10, bubbles: true }));
+          const scrubActive = openSR.querySelector('.series .series-head small')?.textContent || '';
+          firstPlot.dispatchEvent(new PointerEvent('pointerleave', { bubbles: true }));
+          const scrubRestored = openSR.querySelector('.series .series-head small')?.textContent || '';
+          // Keyboard scrub check
+          firstPlot.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+          const kbLeft = openSR.querySelector('.series .series-head small')?.textContent || '';
+          firstPlot.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          const kbEsc = openSR.querySelector('.series .series-head small')?.textContent || '';
+          openSR.querySelector('.bar-toggle').click(); await wait(40);
+
+          // Visibility filter & restore via popover
+          menuBtn.click(); await wait(40);
+          const getChk = (lbl) => Array.from(morePop.querySelectorAll('.pop-chk input')).find((i) => i.getAttribute('aria-label') === lbl);
+          getChk('Codex').click(); await wait(50);
+          const grpAfterHideCodex = Array.from(openSR.querySelectorAll('.group-name')).map((el) => el.textContent);
+          morePop.querySelector('.pop-reset').click(); await wait(50);
+          const restoredGroups = Array.from(openSR.querySelectorAll('.group-name')).map((el) => el.textContent);
+          if (morePop.matches(':popover-open')) morePop.hidePopover();
+
+          // Summary style switch (default bar -> ring -> bar) via compact .pop-prefs
+          const settingsRowKeys = runHost.getSettingsRows().map((r) => r.key);
+          const dshGrp = Array.from(openSR.querySelectorAll('section.group'))[2];
+          const carrierColors = {
+            codex: getComputedStyle(openSR.querySelectorAll('section.group')[0].querySelector('.fill.nonzero')).backgroundColor,
+            agy: getComputedStyle(openSR.querySelectorAll('section.group')[1].querySelector('.fill.nonzero')).backgroundColor,
+            dshBar: getComputedStyle(dshGrp.querySelector('.fill.nonzero')).backgroundColor,
+          };
+          const balRow = dshGrp.querySelector('.bal-row');
+          const balInfo = {
+            val: balRow?.querySelector('.bal-val')?.textContent,
+            unit: balRow?.querySelector('.bal-unit')?.textContent,
+            balMetaCount: dshGrp.querySelectorAll('.bal-meta').length,
+            alt: balRow?.querySelector('.bal-right')?.dataset?.alt || '',
+          };
+
+          // Multi-relay 6-channel auto-collapse stress
+          runHost.setLimits(window.__MANY_RELAYS_GROUP); await wait(60);
+          const dshMany = Array.from(openSR.querySelectorAll('section.group'))[2];
+          const collapsedChCount = dshMany.querySelectorAll('.sub-head, .bal-row').length;
+          dshMany.querySelector('.more-ch-btn').click(); await wait(40);
+          const expandedChCount = Array.from(openSR.querySelectorAll('section.group'))[2].querySelectorAll('.sub-head, .bal-row').length;
+
+          // Aux-low must NEVER hijack Antigravity primary
+          runHost.setLimits(window.__AUX_LOW_GROUP); await wait(60);
+          const auxLowTiles = Array.from(openSR.querySelectorAll('.item')).map((el) => ({ name: el.querySelector('.name')?.textContent, pct: el.querySelector('.pct')?.textContent, alert: !!el.querySelector('.gauge.alert') }));
+          const auxLowUrgentCount = openSR.querySelectorAll('.note.urgent').length;
+
+          // Ring toggle check on closed card
+          const cMenu = closedSR.querySelector('.menu-btn');
+          const cPop = closedSR.querySelector('.more-pop');
+          const defSummary = closedSR.querySelector('.shell').dataset.summary;
+          cMenu.click(); await wait(40);
+          cPop.querySelector('[data-pref="summary"] [data-value="ring"]').click(); await wait(40);
+          const afterRing = closedSR.querySelector('.shell').dataset.summary;
+          cPop.querySelector('[data-pref="summary"] [data-value="bar"]').click(); await wait(30);
+          if (cPop.matches(':popover-open')) cPop.hidePopover();
+
+          disposeFn();
+          runHost.cleanup();
+
+          // Narrow 238px + EN truncation gate
+          const truncChecks = [292, 238].map((w) => {
+            const box = document.createElement('div'); box.style.width = w + 'px'; document.body.appendChild(box);
+            const v = jadeMount(box, async () => {}, () => {}, { persist: false, open: true });
+            const now = new Date().toISOString();
+            v.update([
+              { instanceId: "codex", driver: "codex", enabled: true, displayName: "Codex", plan: "Pro 200", usageLimits: { checkedAt: now, windows: [{ id: "primary", kind: "weekly", label: "Weekly", usedPercent: 2, resetsAt: new Date(Date.now() + 192 * 3600000).toISOString() }] } },
+              { instanceId: "antigravity", driver: "antigravity", enabled: true, displayName: "Antigravity", usageLimits: { checkedAt: now, windows: [{ id: "gemini-5h", kind: "session", label: "Session", usedPercent: 26, windowDurationMins: 300, resetsAt: new Date(Date.now() + 180 * 60000).toISOString() }, { id: "3p-5h", kind: "session", label: "Claude and GPT session", usedPercent: 10, windowDurationMins: 300, resetsAt: new Date(Date.now() + 180 * 60000).toISOString() }] } },
+            ], [], null, {});
+            const clipped = Array.from(box.shadowRoot.querySelectorAll('.stamp, .val, .label')).filter((el) => el.scrollWidth > el.clientWidth + 0.5 || el.getBoundingClientRect().height > 24).length;
+            v.dispose(); box.remove();
+            return { w, clipped };
+          });
+
+          // Streaming MutationObserver short-circuit check
+          const perfHost = {
+            React: { useState: (i) => [typeof i === 'function' ? i() : i, () => {}], useReducer: (_r, i) => [i, () => {}], useRef: (i) => ({ current: i }), useMemo: (fn) => fn(), useCallback: (fn) => fn, useEffect: (fn) => { perfHost._fx.push(fn); } },
+            _fx: [], h: (t, p, ...c) => ({ tag: t, props: p || {}, children: c.flat() }), t: (z) => z,
+            agent: { useLimits: () => window.__LIVE_GROUPS, useUsage: () => null },
+            server: { call: async () => window.__MOCK_HISTORY },
+            storage: { get: (_k, fb) => fb, set: () => {}, subscribe: () => () => {} },
+            register: (_s, comp) => { perfHost._comp = comp; return () => {}; },
+            settings: () => {},
+          };
+          const perfDispose = new Function('host', t3xWebSrc)(perfHost);
+          perfHost._comp();
+          const perfCleanups = perfHost._fx.map((fn) => fn()).filter((c) => typeof c === 'function');
+          await wait(30);
+          const syncBefore = window.__t3xQuotaSyncCount || 0;
+          const chatStream = document.createElement('div'); document.body.appendChild(chatStream);
+          for (let i = 0; i < 400; i++) { const s = document.createElement('span'); s.textContent = 't' + i; chatStream.appendChild(s); }
+          await wait(50);
+          const syncDelta = (window.__t3xQuotaSyncCount || 0) - syncBefore;
+          chatStream.remove();
+          for (const c of perfCleanups) try { c(); } catch {}
+          if (typeof perfDispose === 'function') perfDispose();
+
+          // Fuzz check
+          const fzBox = document.createElement('div'); document.body.appendChild(fzBox);
+          const fzv = jadeMount(fzBox, async () => {}, () => {}, { persist: false, open: true });
+          let fuzzErr = null;
+          try {
+            fzv.update(null, null, null, {});
+            fzv.update([{ instanceId: 'x', driver: 'weird', displayName: 'X'.repeat(160), usageLimits: { checkedAt: 'bad', windows: [null, { id: 'a', usedPercent: NaN }] } }], [], null, {});
+          } catch (e) { fuzzErr = String(e); }
+          fzv.dispose(); fzBox.remove();
+
+          return {
+            headActionButtons, healthyDotHidden, noMenuRole, tiles, auxGapFromName, auxCollapsedInfo,
+            u1Pop, popChkLabels, auxExpInfo, alignSpreads,
+            modeUsedPressed, backArrowVisible, trendCaptionRem, trendCaptionUsed, defaultBadge, scrubActive, scrubRestored, kbLeft, kbEsc,
+            grpAfterHideCodex, restoredGroups, settingsRowKeys, carrierColors, balInfo,
+            collapsedChCount, expandedChCount, auxLowTiles, auxLowUrgentCount,
+            defSummary, afterRing, truncChecks, syncDelta, fuzzErr,
+          };
+        }""",
+        [t3x_web_js],
+    )
+    assert res["headActionButtons"] == ["icon-act menu-btn", "icon-act chev-btn"], res["headActionButtons"]
+    assert res["healthyDotHidden"] is True and res["noMenuRole"] is True, res
+    assert [t["pct"] for t in res["tiles"]] == ["88%", "62%", "87%"], res["tiles"]
+    assert 0 <= res["auxGapFromName"] <= 12, f"Antigravity chevron must hug name on left: {res['auxGapFromName']}"
+    assert res["auxCollapsedInfo"] == {"exists": True, "text": "", "expanded": "false", "lines": 0}, res["auxCollapsedInfo"]
+    u1 = res["u1Pop"]
+    assert u1["open"] is True and u1["side"] == "left" and u1["zeroOverlap"] is True, u1
+    assert u1["dotCount"] == 0 and u1["selectedCount"] == 0, u1
+    assert u1["prefRows"] == ["mode", "summary", "lang"] and u1["actions"] == ["trends", "refresh", "usage"], u1
+    assert u1["defaultPopResetCount"] == 0 and u1["popFootZh"].startswith("更新于 "), u1
+    assert res["auxExpInfo"]["expanded"] == "true" and res["auxExpInfo"]["lines"] == 2 and res["auxExpInfo"]["loudVals"] == 0, res["auxExpInfo"]
+    al = res["alignSpreads"]
+    assert al["trackCount"] >= 8 and al["trackLeft"] <= 1.5 and al["trackRight"] <= 1.5 and al["valRight"] <= 1.5, al
+    assert res["modeUsedPressed"] == "true" and res["backArrowVisible"] is True and res["trendCaptionRem"] == "剩余" and res["trendCaptionUsed"] == "已用", res
+    assert res["scrubActive"] != "" and res["scrubRestored"] == res["defaultBadge"] and res["kbLeft"] != "" and res["kbEsc"] == res["defaultBadge"], res
+    assert res["grpAfterHideCodex"] == ["Antigravity", "DSH"] and res["restoredGroups"] == ["Codex", "Antigravity", "DSH"], res
+    assert "langPref" in res["settingsRowKeys"] and "health" in res["settingsRowKeys"] and "summaryRing" in res["settingsRowKeys"] and "copilotProbe" in res["settingsRowKeys"] and "relayActions" in res["settingsRowKeys"], res["settingsRowKeys"]
+    assert res["balInfo"] == {"val": "5,553", "unit": "积分", "balMetaCount": 0, "alt": "今日 -62"}, res["balInfo"]
+    assert res["collapsedChCount"] == 4 and res["expandedChCount"] == 6, res
+    assert [t["pct"] for t in res["auxLowTiles"]] == ["98%", "81%", "87%"] and not any(t["alert"] for t in res["auxLowTiles"]) and res["auxLowUrgentCount"] == 0, res
+    assert res["defSummary"] == "bar" and res["afterRing"] == "ring", res
+    assert all(tc["clipped"] == 0 for tc in res["truncChecks"]), res["truncChecks"]
+    assert res["syncDelta"] == 0 and res["fuzzErr"] is None, res
+    print("U1_AND_CARD_POPOVER_OK:", json.dumps({"side": u1["side"], "zeroOverlap": u1["zeroOverlap"], "auxGap": res["auxGapFromName"], "align": al, "dots": u1["dotCount"], "sel": u1["selectedCount"]}, ensure_ascii=False))
+
+    # Real hover check for in-place crossfade (bar stamp + credit row)
+    hover_pt = page.evaluate(
+        r"""() => {
+          const box = document.createElement('div'); box.id = 'hv-b'; box.style.width = '292px'; document.body.appendChild(box);
+          const v = jadeMount(box, async () => {}, () => {}, { persist: false, open: true });
+          v.update([{ instanceId: "antigravity", driver: "antigravity", enabled: true, displayName: "Antigravity", usageLimits: { checkedAt: new Date().toISOString(), windows: [{ id: "gemini-5h", kind: "session", label: "Session", usedPercent: 38, windowDurationMins: 300, resetsAt: new Date(Date.now() + 62 * 60000).toISOString() }] } }], [], null, {});
+          window.__hvView = v;
+          const r = box.shadowRoot.querySelector('.line').getBoundingClientRect();
+          return { x: r.left + r.width * 0.5, y: r.top + r.height * 0.5 };
+        }"""
+    )
+    page.mouse.move(hover_pt["x"], hover_pt["y"])
+    page.wait_for_timeout(200)
+    hm = page.evaluate(r"""() => {
+      const st = document.getElementById('hv-b').shadowRoot.querySelector('.stamp');
+      const out = { mainOp: parseFloat(getComputedStyle(st.querySelector('.stamp-main')).opacity), altOp: parseFloat(getComputedStyle(st, '::after').opacity) };
+      window.__hvView.dispose(); document.getElementById('hv-b').remove(); delete window.__hvView;
+      return out;
+    }""")
+    assert hm["mainOp"] <= 0.05 and hm["altOp"] >= 0.9, hm
+    print("HOVER_H1_OK:", json.dumps(hm))

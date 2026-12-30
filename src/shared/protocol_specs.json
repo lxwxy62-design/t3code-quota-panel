@@ -1,0 +1,65 @@
+{
+  "knownProtocols": [
+    "auto",
+    "oneapi",
+    "newapi",
+    "newapi-user",
+    "workbuddy",
+    "openrouter",
+    "deepseek",
+    "siliconflow",
+    "moonshot",
+    "kimi",
+    "glm",
+    "zhipu",
+    "minimax",
+    "qwen",
+    "dashscope",
+    "openai_billing",
+    "credits",
+    "custom",
+    "budget"
+  ],
+  "aliases": {
+    "moonshot": "kimi",
+    "zhipu": "glm",
+    "dashscope": "qwen"
+  },
+  "hostRules": [
+    ["openrouter.ai", "openrouter"],
+    ["api.deepseek.com", "deepseek"],
+    ["siliconflow.", "siliconflow"],
+    ["moonshot.", "kimi"],
+    ["bigmodel.cn", "glm"],
+    ["api.minimax.", "minimax"],
+    ["minimaxi.", "minimax"],
+    ["dashscope.", "qwen"]
+  ],
+  "statusPriority": {
+    "401": 4,
+    "403": 3,
+    "429": 2,
+    "404": 1
+  },
+  "endpoints": {
+    "newapi-user": [["/api/user/self", "newapi-user"]],
+    "openrouter": [["/api/v1/credits", "openrouter"], ["/api/v1/auth/key", "openrouter_key"]],
+    "deepseek": [["/user/balance", "deepseek"]],
+    "siliconflow": [["/v1/user/info", "siliconflow"]],
+    "kimi": [["/v1/users/me/balance", "kimi"]],
+    "glm": [["/api/monitor/usage/quota/limit", "glm"], ["/api/paas/v4/account/balance", "glm"], ["/v1/credits", "credits"]],
+    "qwen": [["/v1/credits", "qwen"], ["/api/v1/credits", "qwen"]],
+    "minimax": [["/v1/api/openplatform/coding_plan/remains", "minimax"], ["/v1/credits", "credits"]],
+    "openai_billing": [["/dashboard/billing/credit_grants", "openai_billing"]],
+    "credits": [["/v1/credits", "credits"], ["/api/v1/credits", "credits"]],
+    "oneapi": [["/api/usage/token/", "oneapi"]],
+    "newapi": [["/api/usage/token/", "newapi"]],
+    "workbuddy": [["/api/usage/token/", "workbuddy"]],
+    "auto": [
+      ["/api/usage/token/", "oneapi"],
+      ["/v1/credits", "credits"],
+      ["/api/v1/credits", "credits"],
+      ["/dashboard/billing/credit_grants", "openai_billing"]
+    ]
+  }
+}

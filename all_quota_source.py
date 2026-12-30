@@ -21,6 +21,58 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import urllib.error
+
+PROTOCOL_SPECS = {'knownProtocols': ['auto',
+                    'oneapi',
+                    'newapi',
+                    'newapi-user',
+                    'workbuddy',
+                    'openrouter',
+                    'deepseek',
+                    'siliconflow',
+                    'moonshot',
+                    'kimi',
+                    'glm',
+                    'zhipu',
+                    'minimax',
+                    'qwen',
+                    'dashscope',
+                    'openai_billing',
+                    'credits',
+                    'custom',
+                    'budget'],
+ 'aliases': {'moonshot': 'kimi', 'zhipu': 'glm', 'dashscope': 'qwen'},
+ 'hostRules': [['openrouter.ai', 'openrouter'],
+               ['api.deepseek.com', 'deepseek'],
+               ['siliconflow.', 'siliconflow'],
+               ['moonshot.', 'kimi'],
+               ['bigmodel.cn', 'glm'],
+               ['api.minimax.', 'minimax'],
+               ['minimaxi.', 'minimax'],
+               ['dashscope.', 'qwen']],
+ 'statusPriority': {'401': 4, '403': 3, '429': 2, '404': 1},
+ 'endpoints': {'newapi-user': [['/api/user/self', 'newapi-user']],
+               'openrouter': [['/api/v1/credits', 'openrouter'],
+                              ['/api/v1/auth/key', 'openrouter_key']],
+               'deepseek': [['/user/balance', 'deepseek']],
+               'siliconflow': [['/v1/user/info', 'siliconflow']],
+               'kimi': [['/v1/users/me/balance', 'kimi']],
+               'glm': [['/api/monitor/usage/quota/limit', 'glm'],
+                       ['/api/paas/v4/account/balance', 'glm'],
+                       ['/v1/credits', 'credits']],
+               'qwen': [['/v1/credits', 'qwen'], ['/api/v1/credits', 'qwen']],
+               'minimax': [['/v1/api/openplatform/coding_plan/remains', 'minimax'],
+                           ['/v1/credits', 'credits']],
+               'openai_billing': [['/dashboard/billing/credit_grants', 'openai_billing']],
+               'credits': [['/v1/credits', 'credits'], ['/api/v1/credits', 'credits']],
+               'oneapi': [['/api/usage/token/', 'oneapi']],
+               'newapi': [['/api/usage/token/', 'newapi']],
+               'workbuddy': [['/api/usage/token/', 'workbuddy']],
+               'auto': [['/api/usage/token/', 'oneapi'],
+                        ['/v1/credits', 'credits'],
+                        ['/api/v1/credits', 'credits'],
+                        ['/dashboard/billing/credit_grants', 'openai_billing']]}}
 
 ROOT = Path.home() / ".t3" / "dsh-go-quota"
 PORT = 48673
@@ -152,6 +204,18 @@ def _norm_pct(val):
     if type(val) not in (int,float) or not math.isfinite(val) or val<0:
         return None
     return min(val,100)
+
+
+def _make_window(wid: str, kind: str, label: str, used_pct, resets_at=None) -> dict:
+    w = {
+        "id": str(wid),
+        "kind": str(kind),
+        "label": str(label),
+        "usedPercent": _norm_pct(used_pct),
+    }
+    if isinstance(resets_at, str) and resets_at.strip():
+        w["resetsAt"] = resets_at.strip()
+    return w
 
 
 def _fmt_num(val: float) -> str:
@@ -335,6 +399,19 @@ def _resolve_secret(env_name: str = "", secret_ref: str = "") -> str:
 class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         raise urllib.error.HTTPError(req.full_url, code, "redirect blocked", headers, fp)
+
+
+def _load_protocol_specs() -> dict:
+    existing = globals().get("PROTOCOL_SPECS")
+    if isinstance(existing, dict) and existing.get("endpoints"):
+        return existing
+    from pathlib import Path
+    import json
+    spec_path = Path(__file__).resolve().parent.parent / "shared" / "protocol_specs.json"
+    return json.loads(spec_path.read_text(encoding="utf-8"))
+
+
+PROTOCOL_SPECS = _load_protocol_specs()
 
 
 def _parse_num(val) -> float | None:
@@ -802,29 +879,14 @@ def _relay_host_summary(root_url: str) -> str:
 
 def _infer_relay_protocol(base_url: str, hint: str = "") -> str:
     h = str(hint or "").strip().lower()
-    if h in ("oneapi", "newapi", "newapi-user", "workbuddy", "credits", "openrouter", "deepseek", "siliconflow", "moonshot", "kimi", "glm", "zhipu", "minimax", "qwen", "dashscope", "openai_billing", "custom", "budget", "auto"):
-        if h == "moonshot":
-            return "kimi"
-        if h == "zhipu":
-            return "glm"
-        if h == "dashscope":
-            return "qwen"
-        return h
+    known = PROTOCOL_SPECS.get("knownProtocols") or ()
+    aliases = PROTOCOL_SPECS.get("aliases") or {}
+    if h in known:
+        return aliases.get(h, h)
     host = (urllib.parse.urlparse(base_url).hostname or "").lower()
-    if "openrouter.ai" in host:
-        return "openrouter"
-    if "api.deepseek.com" in host:
-        return "deepseek"
-    if "siliconflow." in host:
-        return "siliconflow"
-    if "moonshot." in host:
-        return "kimi"
-    if "bigmodel.cn" in host:
-        return "glm"
-    if "api.minimax." in host or "minimaxi." in host:
-        return "minimax"
-    if "dashscope." in host:
-        return "qwen"
+    for needle, proto in PROTOCOL_SPECS.get("hostRules") or ():
+        if needle in host:
+            return proto
     return "auto"
 
 
@@ -1130,24 +1192,98 @@ def _discover_dsh_relays() -> list[dict]:
     return _disambiguate_relay_labels(list(found.values()))
 
 
-def _fetch_json_get(opener, url: str, token: str, extra_headers: dict[str, str] | None = None):
+_RELAY_BACKOFF_AUTH_SEC = 600
+_RELAY_BACKOFF_RATE_SEC = 300
+_RELAY_BACKOFF_STEPS = (60, 180, 300, 600)
+
+
+def _pick_higher_status(prev: int, nxt: int) -> int:
+    prio = PROTOCOL_SPECS.get("statusPriority") or {"401": 4, "403": 3, "429": 2, "404": 1}
+    ps = prio.get(str(prev), 0.5 if prev > 0 else 0)
+    ns = prio.get(str(nxt), 0.5 if nxt > 0 else 0)
+    return nxt if ns >= ps else prev
+
+
+def _error_code_for_status(status: int) -> str:
+    if status == 401:
+        return "invalid_key"
+    if status == 403:
+        return "forbidden"
+    if status == 429:
+        return "rate_limited"
+    if status == 404:
+        return "not_found"
+    if status > 0:
+        return f"http_{status}"
+    return "unreachable"
+
+
+def _backoff_for_failure(status: int, streak: int) -> int:
+    if status in (401, 403):
+        return _RELAY_BACKOFF_AUTH_SEC
+    if status == 429:
+        return _RELAY_BACKOFF_RATE_SEC
+    idx = min(max(0, streak - 1), len(_RELAY_BACKOFF_STEPS) - 1)
+    return _RELAY_BACKOFF_STEPS[idx]
+
+
+def _fetch_json_get_status(opener, url: str, token: str, extra_headers: dict[str, str] | None = None) -> tuple[object | None, int]:
     headers = {"Authorization": "Bearer " + token, "Accept": "application/json"}
     if extra_headers:
         for k, v in _sanitize_custom_headers(extra_headers).items():
             headers[k] = v
     req = urllib.request.Request(url, headers=headers)
-    with opener.open(req, timeout=3.5) as resp:
-        if resp.status != 200:
-            return None
-        return json.loads(resp.read().decode("utf-8", "replace"))
+    try:
+        with opener.open(req, timeout=3.5) as resp:
+            if resp.status != 200:
+                return None, int(resp.status or 0)
+            return json.loads(resp.read().decode("utf-8", "replace")), 200
+    except urllib.error.HTTPError as exc:
+        return None, int(exc.code or 0)
+    except Exception:
+        return None, 0
+
+
+def _fetch_json_get(opener, url: str, token: str, extra_headers: dict[str, str] | None = None):
+    data, status = _fetch_json_get_status(opener, url, token, extra_headers)
+    return data if status == 200 else None
+
+
+def _dispatch_parser(kind: str, slug: str, label: str, payload, cfg: dict | None = None) -> dict | None:
+    if kind == "newapi-user":
+        c = cfg or {}
+        qpu_raw = _parse_num(c.get("quotaPerUnit"))
+        qpu = qpu_raw if qpu_raw and qpu_raw > 0 else 500000.0
+        unit = str(c.get("unit") if c.get("unit") is not None else "$")
+        return _parse_newapi_user_balance(slug, label, payload, quota_per_unit=qpu, unit=unit)
+    if kind == "custom":
+        return _parse_custom_balance(slug, label, payload, cfg or {})
+    if kind == "openrouter":
+        return _parse_credits_balance(slug, label, payload, "$")
+    if kind == "openrouter_key":
+        return _parse_openrouter_key_balance(slug, label, payload)
+    if kind == "deepseek":
+        return _parse_deepseek_balance(slug, label, payload)
+    if kind == "siliconflow":
+        return _parse_siliconflow_balance(slug, label, payload)
+    if kind in ("kimi", "moonshot"):
+        return _parse_moonshot_balance(slug, label, payload)
+    if kind in ("glm", "zhipu"):
+        return _parse_glm_balance(slug, label, payload)
+    if kind in ("qwen", "dashscope"):
+        return _parse_qwen_balance(slug, label, payload)
+    if kind == "minimax":
+        return _parse_minimax_balance(slug, label, payload)
+    if kind == "openai_billing":
+        return _parse_openai_billing_grants(slug, label, payload)
+    if kind == "credits":
+        return _parse_credits_balance(slug, label, payload, "")
+    return _parse_relay_entry(slug, label, payload)
 
 
 def _fetch_openai_compat_billing(opener, root_url: str, token: str, slug: str, label: str) -> dict | None:
     """Fallback for One-API/New-API hosts that expose /v1/dashboard/billing/{subscription,usage}."""
-    try:
-        sub = _fetch_json_get(opener, root_url + "/v1/dashboard/billing/subscription", token)
-    except Exception:
-        return None
+    sub = _fetch_json_get(opener, root_url + "/v1/dashboard/billing/subscription", token)
     if not isinstance(sub, dict):
         return None
     hard_limit = _parse_num(sub.get("hard_limit_usd"))
@@ -1157,14 +1293,11 @@ def _fetch_openai_compat_billing(opener, root_url: str, token: str, slug: str, l
     start_date = now_dt.replace(day=1).strftime("%Y-%m-%d")
     end_date = now_dt.strftime("%Y-%m-%d")
     used_usd = None
-    try:
-        usage = _fetch_json_get(opener, f"{root_url}/v1/dashboard/billing/usage?start_date={start_date}&end_date={end_date}", token)
-        if isinstance(usage, dict):
-            raw_cents = _parse_num(usage.get("total_usage"))
-            if raw_cents is not None:
-                used_usd = raw_cents / 100.0
-    except Exception:
-        used_usd = None
+    usage = _fetch_json_get(opener, f"{root_url}/v1/dashboard/billing/usage?start_date={start_date}&end_date={end_date}", token)
+    if isinstance(usage, dict):
+        raw_cents = _parse_num(usage.get("total_usage"))
+        if raw_cents is not None:
+            used_usd = raw_cents / 100.0
     if used_usd is not None and hard_limit > 0:
         avail = max(0.0, hard_limit - used_usd)
         used_pct = round(min(100.0, max(0.0, used_usd / hard_limit * 100.0)), 1)
@@ -1182,7 +1315,19 @@ def _fetch_openai_compat_billing(opener, root_url: str, token: str, slug: str, l
     return None
 
 
-def _fetch_relay_one(opener, r: dict) -> dict | None:
+def _wrap_relay_result(slug: str, label: str, carrier: str, tag: str, parsed: dict) -> dict:
+    return {
+        "slug": slug,
+        "label": label,
+        "carrier": carrier,
+        "tag": tag,
+        "windows": parsed["windows"],
+        "balance_num": parsed.get("balance_num"),
+        "unit": parsed.get("unit") or "",
+    }
+
+
+def _fetch_relay_one_ex(opener, r: dict) -> tuple[dict | None, int]:
     root_url = r["root_url"]
     token = r["token"]
     slug = r["slug"]
@@ -1191,131 +1336,55 @@ def _fetch_relay_one(opener, r: dict) -> dict | None:
     tag = _normalize_relay_tag("", str(r.get("tag") or ""))
     proto = r.get("protocol") or _infer_relay_protocol(root_url)
     if proto == "budget":
-        return None
+        return None, 0
     extra_hdrs = _sanitize_custom_headers(r.get("headers"))
     if proto == "newapi-user":
         uid = str(r.get("userId") or "").strip()
         uhdr = str(r.get("userIdHeader") or "New-Api-User").strip()
         if uid and uhdr:
             extra_hdrs[uhdr] = uid
-        qpu_raw = _parse_num(r.get("quotaPerUnit"))
-        qpu = qpu_raw if qpu_raw and qpu_raw > 0 else 500000.0
-        unit = str(r.get("unit") if r.get("unit") is not None else "$")
-        try:
-            payload = _fetch_json_get(opener, root_url + "/api/user/self", token, extra_hdrs)
-            parsed = _parse_newapi_user_balance(slug, label, payload, quota_per_unit=qpu, unit=unit) if payload is not None else None
+        payload, st = _fetch_json_get_status(opener, root_url + "/api/user/self", token, extra_hdrs)
+        if payload is not None:
+            parsed = _dispatch_parser("newapi-user", slug, label, payload, r)
             if parsed and parsed.get("windows"):
-                return {
-                    "slug": slug,
-                    "label": label,
-                    "carrier": carrier,
-                    "tag": tag,
-                    "windows": parsed["windows"],
-                    "balance_num": parsed.get("balance_num"),
-                    "unit": parsed.get("unit") or "",
-                }
-        except Exception:
-            return None
-        return None
+                return _wrap_relay_result(slug, label, carrier, tag, parsed), 200
+        return None, st
     if proto == "custom":
         ep = str(r.get("endpoint") or "").strip()
         if not _is_safe_rel_path(ep):
-            return None
-        try:
-            payload = _fetch_json_get(opener, root_url + ep, token, extra_hdrs)
-            parsed = _parse_custom_balance(slug, label, payload, r) if payload is not None else None
+            return None, 0
+        payload, st = _fetch_json_get_status(opener, root_url + ep, token, extra_hdrs)
+        if payload is not None:
+            parsed = _dispatch_parser("custom", slug, label, payload, r)
             if parsed and parsed.get("windows"):
-                return {
-                    "slug": slug,
-                    "label": label,
-                    "carrier": carrier,
-                    "tag": tag,
-                    "windows": parsed["windows"],
-                    "balance_num": parsed.get("balance_num"),
-                    "unit": parsed.get("unit") or "",
-                }
-        except Exception:
-            return None
-        return None
-    probes = {
-        "openrouter": [
-            ("/api/v1/credits", lambda p: _parse_credits_balance(slug, label, p, "$")),
-            ("/api/v1/auth/key", lambda p: _parse_openrouter_key_balance(slug, label, p)),
-        ],
-        "deepseek": [("/user/balance", lambda p: _parse_deepseek_balance(slug, label, p))],
-        "siliconflow": [("/v1/user/info", lambda p: _parse_siliconflow_balance(slug, label, p))],
-        "moonshot": [("/v1/users/me/balance", lambda p: _parse_moonshot_balance(slug, label, p))],
-        "kimi": [("/v1/users/me/balance", lambda p: _parse_moonshot_balance(slug, label, p))],
-        "glm": [
-            ("/api/monitor/usage/quota/limit", lambda p: _parse_glm_balance(slug, label, p)),
-            ("/api/paas/v4/account/balance", lambda p: _parse_glm_balance(slug, label, p)),
-            ("/v1/credits", lambda p: _parse_credits_balance(slug, label, p, "¥")),
-        ],
-        "zhipu": [
-            ("/api/monitor/usage/quota/limit", lambda p: _parse_glm_balance(slug, label, p)),
-            ("/api/paas/v4/account/balance", lambda p: _parse_glm_balance(slug, label, p)),
-            ("/v1/credits", lambda p: _parse_credits_balance(slug, label, p, "¥")),
-        ],
-        "qwen": [
-            ("/v1/credits", lambda p: _parse_qwen_balance(slug, label, p)),
-            ("/api/v1/credits", lambda p: _parse_qwen_balance(slug, label, p)),
-        ],
-        "dashscope": [
-            ("/v1/credits", lambda p: _parse_qwen_balance(slug, label, p)),
-            ("/api/v1/credits", lambda p: _parse_qwen_balance(slug, label, p)),
-        ],
-        "minimax": [
-            ("/v1/api/openplatform/coding_plan/remains", lambda p: _parse_minimax_balance(slug, label, p)),
-            ("/v1/credits", lambda p: _parse_credits_balance(slug, label, p, "¥")),
-        ],
-        "openai_billing": [
-            ("/dashboard/billing/credit_grants", lambda p: _parse_openai_billing_grants(slug, label, p)),
-        ],
-        "credits": [
-            ("/v1/credits", lambda p: _parse_credits_balance(slug, label, p, "")),
-            ("/api/v1/credits", lambda p: _parse_credits_balance(slug, label, p, "")),
-        ],
-        "oneapi": [("/api/usage/token/", lambda p: _parse_relay_entry(slug, label, p))],
-        "newapi": [("/api/usage/token/", lambda p: _parse_relay_entry(slug, label, p))],
-        "workbuddy": [("/api/usage/token/", lambda p: _parse_relay_entry(slug, label, p))],
-        "auto": [
-            ("/api/usage/token/", lambda p: _parse_relay_entry(slug, label, p)),
-            ("/v1/credits", lambda p: _parse_credits_balance(slug, label, p, "")),
-            ("/api/v1/credits", lambda p: _parse_credits_balance(slug, label, p, "")),
-            ("/dashboard/billing/credit_grants", lambda p: _parse_openai_billing_grants(slug, label, p)),
-        ],
-    }
-    for path, parser in probes.get(proto, probes["auto"]):
-        try:
-            payload = _fetch_json_get(opener, root_url + path, token, extra_hdrs)
-            if payload is None:
-                continue
-            parsed = parser(payload)
-            if parsed and parsed.get("windows"):
-                return {
-                    "slug": slug,
-                    "label": label,
-                    "carrier": carrier,
-                    "tag": tag,
-                    "windows": parsed["windows"],
-                    "balance_num": parsed.get("balance_num"),
-                    "unit": parsed.get("unit") or "",
-                }
-        except Exception:
+                return _wrap_relay_result(slug, label, carrier, tag, parsed), 200
+        return None, st
+
+    aliases = PROTOCOL_SPECS.get("aliases") or {}
+    canon = aliases.get(proto, proto)
+    ep_map = PROTOCOL_SPECS.get("endpoints") or {}
+    steps = ep_map.get(canon) or ep_map.get("auto") or ()
+    last_status = 0
+    for ep, kind in steps:
+        payload, st = _fetch_json_get_status(opener, root_url + ep, token, extra_hdrs)
+        if st != 200:
+            last_status = _pick_higher_status(last_status, st)
             continue
-    if proto in ("oneapi", "newapi", "auto"):
+        if payload is None:
+            continue
+        parsed = _dispatch_parser(kind, slug, label, payload, r)
+        if parsed and parsed.get("windows"):
+            return _wrap_relay_result(slug, label, carrier, tag, parsed), 200
+    if canon in ("oneapi", "newapi", "auto"):
         compat = _fetch_openai_compat_billing(opener, root_url, token, slug, label)
         if compat and compat.get("windows"):
-            return {
-                "slug": slug,
-                "label": label,
-                "carrier": carrier,
-                "tag": tag,
-                "windows": compat["windows"],
-                "balance_num": compat.get("balance_num"),
-                "unit": compat.get("unit") or "",
-            }
-    return None
+            return _wrap_relay_result(slug, label, carrier, tag, compat), 200
+    return None, last_status
+
+
+def _fetch_relay_one(opener, r: dict) -> dict | None:
+    res, _st = _fetch_relay_one_ex(opener, r)
+    return res
 
 
 def _annotate_relay_burn(now: int, relays: list[dict]) -> None:
@@ -1361,50 +1430,90 @@ def _annotate_relay_burn(now: int, relays: list[dict]) -> None:
             pass
 
 
-def _fetch_dsh_relays() -> tuple[list[dict], str]:
+def _fetch_dsh_relays(force: bool = False) -> tuple[list[dict], str]:
     relays_cfg = _discover_dsh_relays()
     if not relays_cfg:
         _last_good_relays.clear()
+        _relay_health.clear()
         return [], "none"
     configured_slugs = {r["slug"] for r in relays_cfg}
     for old_slug in list(_last_good_relays.keys()):
         if old_slug not in configured_slugs:
             _last_good_relays.pop(old_slug, None)
+    for old_slug in list(_relay_health.keys()):
+        if old_slug not in configured_slugs:
+            _relay_health.pop(old_slug, None)
     now_ts = time.time()
+    to_fetch: list[dict] = []
     results: list[dict] = []
     errors = 0
 
-    def run_one(cfg):
-        local_opener = urllib.request.build_opener(_NoRedirectHandler())
-        return cfg["slug"], _fetch_relay_one(local_opener, cfg)
-
-    workers = min(8, len(relays_cfg))
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        fetched = list(pool.map(run_one, relays_cfg))
-    for slug, parsed in fetched:
-        if parsed:
-            _last_good_relays[slug] = (now_ts, parsed)
-            results.append(parsed)
-        else:
+    for cfg in relays_cfg:
+        slug = cfg["slug"]
+        h_state = _relay_health.get(slug)
+        if not force and h_state and now_ts < h_state.get("next_try_at", 0.0):
             errors += 1
             cached = _last_good_relays.get(slug)
             if cached and (now_ts - cached[0]) <= STALE_TTL_SEC:
                 results.append(cached[1])
                 _cycle_stale_fallback.append(f"relay:{slug}")
+            continue
+        to_fetch.append(cfg)
+
+    def run_one(cfg):
+        local_opener = urllib.request.build_opener(_NoRedirectHandler())
+        out = _fetch_relay_one(local_opener, cfg)
+        return cfg["slug"], out, 0
+
+    if to_fetch:
+        workers = min(8, len(to_fetch))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            # Prefer _fetch_relay_one_ex when _fetch_relay_one is not mocked by unit tests.
+            def run_adaptive(cfg):
+                local_opener = urllib.request.build_opener(_NoRedirectHandler())
+                if _fetch_relay_one is _DEFAULT_FETCH_RELAY_ONE:
+                    res, st = _fetch_relay_one_ex(local_opener, cfg)
+                    return cfg["slug"], res, st
+                return cfg["slug"], _fetch_relay_one(local_opener, cfg), 0
+            fetched = list(pool.map(run_adaptive, to_fetch))
+        for slug, parsed, status in fetched:
+            if parsed:
+                _last_good_relays[slug] = (now_ts, parsed)
+                _relay_health.pop(slug, None)
+                results.append(parsed)
+            else:
+                errors += 1
+                prev = _relay_health.get(slug) or {}
+                streak = int(prev.get("streak") or 0) + 1
+                backoff = _backoff_for_failure(status, streak)
+                _relay_health[slug] = {
+                    "streak": streak,
+                    "status": status,
+                    "code": _error_code_for_status(status),
+                    "next_try_at": now_ts + backoff,
+                }
+                cached = _last_good_relays.get(slug)
+                if cached and (now_ts - cached[0]) <= STALE_TTL_SEC:
+                    results.append(cached[1])
+                    _cycle_stale_fallback.append(f"relay:{slug}")
     status = "ok" if results and not errors else ("partial" if results else "unavailable")
     return results, status
 
 
-def _make_window(wid: str, kind: str, label: str, used_pct, resets_at=None) -> dict:
-    w = {
-        "id": str(wid),
-        "kind": str(kind),
-        "label": str(label),
-        "usedPercent": _norm_pct(used_pct),
-    }
-    if isinstance(resets_at, str) and resets_at.strip():
-        w["resetsAt"] = resets_at.strip()
-    return w
+_DEFAULT_FETCH_RELAY_ONE = _fetch_relay_one
+
+
+def _relay_errors_snapshot(now_ts: float | None = None) -> dict[str, dict]:
+    now = time.time() if now_ts is None else now_ts
+    out: dict[str, dict] = {}
+    for slug, info in _relay_health.items():
+        retry_after = max(0, int(round(info.get("next_try_at", 0.0) - now)))
+        out[slug] = {
+            "status": int(info.get("status") or 0),
+            "code": str(info.get("code") or "unreachable"),
+            "retryAfterSec": retry_after,
+        }
+    return out
 
 
 def _fetch_dsh_windows(dsh_query) -> tuple[list[dict] | None, str]:
@@ -1419,7 +1528,7 @@ def _fetch_dsh_windows(dsh_query) -> tuple[list[dict] | None, str]:
     except Exception as exc:
         _last_dsh_detail = _clean_detail(f"{type(exc).__name__}: {exc}")
         return None, f"dsh_err:{type(exc).__name__}"
-    if isinstance(data,dict) and "error" in data:
+    if isinstance(data, dict) and "error" in data:
         attempts = data.get("attempts")
         detail = _clean_detail(data.get("error"))
         if attempts:
@@ -1454,7 +1563,6 @@ def _fetch_t3_limits() -> tuple[list[dict], list[str], str]:
     env = os.environ.copy()
     env.setdefault("T3CODE_HOME", str(Path.home() / ".t3"))
     exe, bin_mjs, _asar, _mode = _resolve_t3_install()
-    cmd: list[str]
     if exe and bin_mjs:
         env["ELECTRON_RUN_AS_NODE"] = "1"
         env["T3CODE_DESKTOP_CLI_LAUNCHER"] = "1"
@@ -1583,7 +1691,7 @@ def _fetch_copilot_windows() -> tuple[list[dict] | None, str, str]:
         headers={
             "Authorization": f"token {token}",
             "Accept": "application/json",
-            "User-Agent": "t3code-quota-panel/1.2.0",
+            "User-Agent": "t3code-quota-panel/1.4.0",
         },
     )
     try:
@@ -1616,74 +1724,28 @@ def _build_payload(
     accounts: list[dict] = []
 
     def clone_windows(wins: list[dict], prefix: str) -> list[dict]:
-        return [
-            {**w, "id": f"{prefix}_{w['id']}"}
-            for w in wins
-        ]
+        return [{**w, "id": f"{prefix}_{w['id']}"} for w in wins]
 
-    # Inside Antigravity thread: native Antigravity already shown -> mirror Codex + DSH Go
     if codex_wins:
-        accounts.append({
-            "id": "ag-codex",
-            "label": "Codex",
-            "providerInstanceId": "antigravity",
-            "windows": clone_windows(codex_wins, "ag"),
-        })
+        accounts.append({"id": "ag-codex", "label": "Codex", "providerInstanceId": "antigravity", "windows": clone_windows(codex_wins, "ag")})
     if dsh_wins:
-        accounts.append({
-            "id": "ag-dsh-go",
-            "label": "DSH · Go",
-            "providerInstanceId": "antigravity",
-            "windows": clone_windows(dsh_wins, "ag"),
-        })
+        accounts.append({"id": "ag-dsh-go", "label": "DSH · Go", "providerInstanceId": "antigravity", "windows": clone_windows(dsh_wins, "ag")})
 
-    # Inside Codex thread: native Codex already shown -> mirror Antigravity + DSH Go
     if agy_wins:
-        accounts.append({
-            "id": "cx-agy",
-            "label": "Antigravity",
-            "providerInstanceId": "codex",
-            "windows": clone_windows(agy_wins, "cx"),
-        })
+        accounts.append({"id": "cx-agy", "label": "Antigravity", "providerInstanceId": "codex", "windows": clone_windows(agy_wins, "cx")})
     if dsh_wins:
-        accounts.append({
-            "id": "cx-dsh-go",
-            "label": "DSH · Go",
-            "providerInstanceId": "codex",
-            "windows": clone_windows(dsh_wins, "cx"),
-        })
+        accounts.append({"id": "cx-dsh-go", "label": "DSH · Go", "providerInstanceId": "codex", "windows": clone_windows(dsh_wins, "cx")})
 
-    # Inside DSH thread: no native quota -> show DSH Go + Antigravity + Codex
     if dsh_wins:
-        accounts.append({
-            "id": "dsh-go",
-            "label": "DSH · Go",
-            "providerInstanceId": "dsh-acp",
-            "windows": clone_windows(dsh_wins, "dsh"),
-        })
+        accounts.append({"id": "dsh-go", "label": "DSH · Go", "providerInstanceId": "dsh-acp", "windows": clone_windows(dsh_wins, "dsh")})
     if agy_wins:
-        accounts.append({
-            "id": "dsh-agy",
-            "label": "Antigravity",
-            "providerInstanceId": "dsh-acp",
-            "windows": clone_windows(agy_wins, "dsh"),
-        })
+        accounts.append({"id": "dsh-agy", "label": "Antigravity", "providerInstanceId": "dsh-acp", "windows": clone_windows(agy_wins, "dsh")})
     if codex_wins:
-        accounts.append({
-            "id": "dsh-codex",
-            "label": "Codex",
-            "providerInstanceId": "dsh-acp",
-            "windows": clone_windows(codex_wins, "dsh"),
-        })
+        accounts.append({"id": "dsh-codex", "label": "Codex", "providerInstanceId": "dsh-acp", "windows": clone_windows(codex_wins, "dsh")})
 
     if copilot and copilot[0]:
         cp_wins, cp_plan = copilot
-        cp_entry = {
-            "id": "copilot-premium",
-            "label": "GitHub Copilot",
-            "providerInstanceId": "githubCopilot",
-            "windows": cp_wins,
-        }
+        cp_entry = {"id": "copilot-premium", "label": "GitHub Copilot", "providerInstanceId": "githubCopilot", "windows": cp_wins}
         if cp_plan:
             cp_entry["plan"] = cp_plan
         accounts.append(cp_entry)
@@ -1697,21 +1759,9 @@ def _build_payload(
         carrier_name = _CARRIER_LABELS.get(carrier, carrier.title())
         if slug and wins:
             if carrier == "balances":
-                accounts.append({
-                    "id": f"bal-relay-{slug}",
-                    "label": f"余额 · {label}",
-                    "plan": tag,
-                    "providerInstanceId": "balances",
-                    "windows": wins,
-                })
+                accounts.append({"id": f"bal-relay-{slug}", "label": f"余额 · {label}", "plan": tag, "providerInstanceId": "balances", "windows": wins})
             elif carrier == "standalone":
-                accounts.append({
-                    "id": f"relay-standalone-{slug}",
-                    "label": label,
-                    "plan": tag,
-                    "providerInstanceId": f"relay-{slug}",
-                    "windows": wins,
-                })
+                accounts.append({"id": f"relay-standalone-{slug}", "label": label, "plan": tag, "providerInstanceId": f"relay-{slug}", "windows": wins})
             else:
                 accounts.append({
                     "id": f"dsh-relay-{slug}" if carrier == "dsh" else f"relay-{carrier}-{slug}",
@@ -1722,6 +1772,99 @@ def _build_payload(
                 })
 
     return {"version": 1, "accounts": accounts}
+
+
+def _maybe_manual_refresh() -> bool:
+    global _last_manual_refresh
+    with _manual_refresh_lock:
+        now_mono = time.monotonic()
+        if _last_manual_refresh > 0.0 and (now_mono - _last_manual_refresh) < MANUAL_REFRESH_COOLDOWN_SEC:
+            return False
+        _last_manual_refresh = now_mono
+    try:
+        _refresh_once(_load_dsh_query(), force_relays=True)
+    except Exception as exc:
+        try:
+            _write_status("manual_" + type(exc).__name__, _cached_sources)
+        except OSError:
+            pass
+        return False
+    return True
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        parsed = urllib.parse.urlsplit(self.path)
+        if (
+            self.headers.get("Host") != f"127.0.0.1:{PORT}"
+            or parsed.path != ROUTE
+            or "Origin" in self.headers
+            or "Sec-Fetch-Site" in self.headers
+        ):
+            self.send_error(404)
+            return
+        if urllib.parse.parse_qs(parsed.query).get("fresh") == ["1"]:
+            _maybe_manual_refresh()
+        with _cache_lock:
+            body = _cached_body
+        if body is None:
+            payload = b"{}"
+            self.send_response(503)
+        else:
+            payload = body
+            self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+
+class LocalServer(ThreadingHTTPServer):
+    allow_reuse_address = False
+    daemon_threads = True
+
+    def server_bind(self):
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+    def get_request(self):
+        conn, addr = super().get_request()
+        conn.settimeout(4)
+        return conn, addr
+
+
+def _repair_corrupt_files_on_start() -> list[str]:
+    """Quarantine corrupt JSON state files on startup so sampling never stalls."""
+    repaired: list[str] = []
+    for fname, expected_type, default_val in (
+        ("samples.json", list, []),
+        ("relay_balances.json", dict, {}),
+        ("config.json", dict, {"copilotProbe": True}),
+    ):
+        fpath = ROOT / fname
+        if not fpath.is_file():
+            continue
+        ok = False
+        try:
+            raw = fpath.read_text(encoding="utf-8-sig")
+            parsed = json.loads(raw)
+            ok = isinstance(parsed, expected_type)
+        except (OSError, ValueError):
+            ok = False
+        if not ok:
+            backup = fpath.with_name(fname + ".corrupt")
+            try:
+                fpath.replace(backup)
+            except OSError:
+                pass
+            _atomic_write_json(fpath, default_val, compact=(fname == "samples.json"))
+            repaired.append(fname)
+    return repaired
 
 
 _native_samples = {}
@@ -1738,6 +1881,7 @@ _last_good_dsh: tuple[float, list[dict]] | None = None
 _last_good_agy: tuple[float, list[dict]] | None = None
 _last_good_codex: tuple[float, list[dict]] | None = None
 _last_good_relays: dict[str, tuple[float, dict]] = {}
+_relay_health: dict[str, dict] = {}
 _cycle_stale_fallback: list[str] = []
 
 
@@ -1754,6 +1898,7 @@ def _reset_runtime_state() -> None:
     _copilot_neg_until = 0.0
     _copilot_last_plan = ""
     _last_good_relays.clear()
+    _relay_health.clear()
     _cycle_stale_fallback.clear()
     _last_stat = None
     _compat = {}
@@ -1827,6 +1972,9 @@ def _write_status(result, sources, detail="", stale_fallback=None):
         report["detail"] = detail
     if stale_fallback:
         report["staleFallback"] = list(stale_fallback)
+    relay_errs = _relay_errors_snapshot(float(now))
+    if relay_errs:
+        report["relayErrors"] = relay_errs
     if result == "ok" and _last_dsh_attempts > 1:
         report["dshAttempts"] = _last_dsh_attempts
     _atomic_write_json(ROOT / "status.json", report)
@@ -1850,7 +1998,7 @@ def _write_status(result, sources, detail="", stale_fallback=None):
                 pass
 
 
-def _refresh_once(dsh_query):
+def _refresh_once(dsh_query, force_relays: bool = False):
     with _refresh_lock:
         global _cached_body, _cached_sources, _last_signature, _idle, _delay, _native_samples
         global _last_good_dsh, _last_good_agy, _last_good_codex
@@ -1878,7 +2026,7 @@ def _refresh_once(dsh_query):
             cx = _last_good_codex[1]
             _cycle_stale_fallback.append("codex")
 
-        relays, rres = _fetch_dsh_relays()
+        relays, rres = _fetch_dsh_relays(force=True) if force_relays else _fetch_dsh_relays()
         cp_wins, cp_plan, _cpres = _fetch_copilot_windows()
         sources = [k for k, w in (("dsh-go", dsh), ("antigravity", ag), ("codex", cx), ("githubCopilot", cp_wins)) if w]
         sources.extend(f"relay:{r['slug']}" for r in relays)
@@ -1908,107 +2056,20 @@ def _refresh_once(dsh_query):
         _write_status(result, sources, _last_dsh_detail if dres != "ok" else "", _cycle_stale_fallback)
 
 
-def _maybe_manual_refresh() -> bool:
-    global _last_manual_refresh
-    with _manual_refresh_lock:
-        now_mono = time.monotonic()
-        if _last_manual_refresh > 0.0 and (now_mono - _last_manual_refresh) < MANUAL_REFRESH_COOLDOWN_SEC:
-            return False
-        _last_manual_refresh = now_mono
-    try:
-        _refresh_once(_load_dsh_query())
-    except Exception as exc:
-        try: _write_status("manual_"+type(exc).__name__, _cached_sources)
-        except OSError: pass
-        return False
-    return True
-
 def _refresh_loop():
-    global _cached_body,_delay
+    global _cached_body, _delay
     while True:
         try:
             _refresh_once(_load_dsh_query())
         except Exception as exc:
-            with _cache_lock: _cached_body=None
-            _delay=30
-            try: _write_status("refresh_"+type(exc).__name__,[])
-            except OSError: pass
-        time.sleep(_delay)
-
-
-class Handler(BaseHTTPRequestHandler):
-    def log_message(self, *args):
-        pass
-
-    def do_GET(self):
-        parsed = urllib.parse.urlsplit(self.path)
-        if (
-            self.headers.get("Host") != f"127.0.0.1:{PORT}"
-            or parsed.path != ROUTE
-            or "Origin" in self.headers
-            or "Sec-Fetch-Site" in self.headers
-        ):
-            self.send_error(404)
-            return
-        if urllib.parse.parse_qs(parsed.query).get("fresh") == ["1"]:
-            _maybe_manual_refresh()
-        with _cache_lock:
-            body = _cached_body
-        if body is None:
-            payload = b'{}'
-            self.send_response(503)
-        else:
-            payload = body
-            self.send_response(200)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Length", str(len(payload)))
-        self.end_headers()
-        self.wfile.write(payload)
-
-
-class LocalServer(ThreadingHTTPServer):
-    allow_reuse_address = False
-    daemon_threads = True
-
-    def server_bind(self):
-        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
-            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-        super().server_bind()
-
-    def get_request(self):
-        conn, addr = super().get_request()
-        conn.settimeout(4)
-        return conn, addr
-
-
-def _repair_corrupt_files_on_start() -> list[str]:
-    """Quarantine corrupt JSON state files on startup so sampling never stalls."""
-    repaired: list[str] = []
-    for fname, expected_type, default_val in (
-        ("samples.json", list, []),
-        ("relay_balances.json", dict, {}),
-        ("config.json", dict, {"copilotProbe": True}),
-    ):
-        fpath = ROOT / fname
-        if not fpath.is_file():
-            continue
-        ok = False
-        try:
-            raw = fpath.read_text(encoding="utf-8-sig")
-            parsed = json.loads(raw)
-            ok = isinstance(parsed, expected_type)
-        except (OSError, ValueError):
-            ok = False
-        if not ok:
-            backup = fpath.with_name(fname + ".corrupt")
+            with _cache_lock:
+                _cached_body = None
+            _delay = 30
             try:
-                fpath.replace(backup)
+                _write_status("refresh_" + type(exc).__name__, [])
             except OSError:
                 pass
-            _atomic_write_json(fpath, default_val, compact=(fname == "samples.json"))
-            repaired.append(fname)
-    return repaired
+        time.sleep(_delay)
 
 
 if __name__ == "__main__":

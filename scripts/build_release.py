@@ -12,10 +12,10 @@ INCLUDE_FILES = [
     "README.md", "README.en.md", "LICENSE", "CHANGELOG.md", "VERSION",
     "CONTRIBUTING.md", "relays.json.example",
     "plugin.json", "t3x-web.js", "t3x-server.mjs",
-    "update.py", "install.py", "after_exit.py", "all_quota_source.py",
-    "quota_cli.py", "quota.js", "test.py", "test_service.py",
+    "update.py", "all_quota_source.py",
+    "quota_cli.py", "quota.js", "test_service.py",
 ]
-INCLUDE_DIRS = ["src", "scripts", "skills", "tests", "docs", "screenshots"]
+INCLUDE_DIRS = ["src", "scripts", "skills", "tests", "docs", "screenshots", "legacy"]
 
 
 def collect():

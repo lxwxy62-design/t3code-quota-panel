@@ -9,7 +9,9 @@ import { inferProtocol, parseFiniteNum, parseProbePayload, probeRelayLive } from
 import { scanLocalConfigSources } from "./scanner.mjs";
 import {
   atomicWritePrivateJson,
+  clearSecretsCache,
   dpapiProtect,
+  dpapiProtectBatchAsync,
   dpapiUnprotect,
   hostSummary,
   isSafeRelPath,
@@ -107,7 +109,7 @@ export function normalizeWindowKey(rawId) {
 
 export function buildHealthSummary(rawStatus, relayCount, nowSec) {
   if (!rawStatus || typeof rawStatus !== "object") {
-    return { ok: false, statusAt: null, ageSec: null, stale: true, result: null, sources: [], staleFallback: [], dshAttempts: 1, relayCount };
+    return { ok: false, statusAt: null, ageSec: null, stale: true, result: null, sources: [], staleFallback: [], relayErrors: {}, dshAttempts: 1, relayCount };
   }
   const atSec = Number.isFinite(Number(rawStatus.at)) ? Number(rawStatus.at) : null;
   const nextAtSec = Number.isFinite(Number(rawStatus.nextAt)) ? Number(rawStatus.nextAt) : null;
@@ -115,9 +117,24 @@ export function buildHealthSummary(rawStatus, relayCount, nowSec) {
   const stale = atSec == null || (nextAtSec != null ? nowSec > nextAtSec + 120 : ageSec > 600);
   const sources = Array.isArray(rawStatus.sources) ? rawStatus.sources.filter((x) => typeof x === "string").slice(0, 32) : [];
   const staleFallback = Array.isArray(rawStatus.staleFallback) ? rawStatus.staleFallback.filter((x) => typeof x === "string").slice(0, 32) : [];
+  const relayErrors = sanitizeRelayErrors(rawStatus.relayErrors);
   const result = typeof rawStatus.result === "string" ? rawStatus.result : null;
   const dshAttempts = Number.isFinite(Number(rawStatus.dshAttempts)) ? Math.max(1, Math.round(Number(rawStatus.dshAttempts))) : 1;
-  return { ok: result === "ok" && !stale && staleFallback.length === 0, statusAt: atSec != null ? atSec * 1000 : null, ageSec, stale, result, sources, staleFallback, dshAttempts, relayCount };
+  return { ok: result === "ok" && !stale && staleFallback.length === 0, statusAt: atSec != null ? atSec * 1000 : null, ageSec, stale, result, sources, staleFallback, relayErrors, dshAttempts, relayCount };
+}
+
+function sanitizeRelayErrors(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  for (const [slug, info] of Object.entries(raw)) {
+    if (!info || typeof info !== "object") continue;
+    const cleanSlug = slugifyRelayId(slug);
+    const status = Number.isFinite(Number(info.status)) ? Math.max(0, Math.round(Number(info.status))) : 0;
+    const code = typeof info.code === "string" ? info.code.replace(/[^a-z0-9_]/gi, "").slice(0, 24) : "unreachable";
+    const retryAfterSec = Number.isFinite(Number(info.retryAfterSec)) ? Math.max(0, Math.round(Number(info.retryAfterSec))) : 0;
+    out[cleanSlug] = { status, code: code || "unreachable", retryAfterSec };
+  }
+  return out;
 }
 
 export function computeRelaySeries(rawRelays, nowSec) {
@@ -153,7 +170,7 @@ export function computeRelaySeries(rawRelays, nowSec) {
   return { relayBalances, relayStats };
 }
 
-function sanitizeRelayForUi(item, secretsMap) {
+function sanitizeRelayForUi(item, secretsMap, relayErrors) {
   const id = String(item.id || item.slug || item.label || "").trim();
   const slug = slugifyRelayId(id);
   const baseURL = String(item.baseURL || item.baseUrl || item.url || "").trim();
@@ -164,6 +181,7 @@ function sanitizeRelayForUi(item, secretsMap) {
     (apiKeyEnv && process.env[apiKeyEnv]) ||
     (secretRef && secretsMap && typeof secretsMap[secretRef] === "string" && secretsMap[secretRef].trim())
   );
+  const lastError = protocol !== "budget" && relayErrors && relayErrors[slug] ? relayErrors[slug] : null;
   return {
     id: id || slug,
     slug,
@@ -176,6 +194,7 @@ function sanitizeRelayForUi(item, secretsMap) {
     apiKeyEnv,
     secretRef,
     hasSecret,
+    lastError,
     userId: item.userId != null ? String(item.userId) : "",
     userIdHeader: String(item.userIdHeader || "New-Api-User"),
     quotaPerUnit: parseFiniteNum(item.quotaPerUnit) ?? 500000,
@@ -344,8 +363,14 @@ export async function activate(t3x) {
   });
   t3x.handle("relaysList", async () => {
     const dir = quotaDir();
-    const [items, secrets, config] = await Promise.all([readRelaysDoc(), loadSecretsMap(dir), readCollectorConfig()]);
-    return { relays: items.map((item) => sanitizeRelayForUi(item, secrets)), config };
+    const [items, secrets, config, rawStatus] = await Promise.all([
+      readRelaysDoc(),
+      loadSecretsMap(dir),
+      readCollectorConfig(),
+      readJsonSafe(path.join(dir, "status.json"), null, "status"),
+    ]);
+    const relayErrors = sanitizeRelayErrors(rawStatus && rawStatus.relayErrors);
+    return { relays: items.map((item) => sanitizeRelayForUi(item, secrets, relayErrors)), config };
   });
   t3x.handle("relaySave", async (params) => {
     const p = params && typeof params === "object" ? params : {};
@@ -462,7 +487,9 @@ export async function activate(t3x) {
 
 export {
   atomicWritePrivateJson,
+  clearSecretsCache,
   dpapiProtect,
+  dpapiProtectBatchAsync,
   dpapiUnprotect,
   ensureCollectorAlive,
   inferProtocol,

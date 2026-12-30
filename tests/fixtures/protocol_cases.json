@@ -1,0 +1,112 @@
+[
+  {
+    "name": "oneapi_pool",
+    "kind": "oneapi",
+    "payload": { "code": true, "data": { "total_granted": 5054.0, "total_used": 0.0, "total_available": 5054.0, "pool_available": true } },
+    "expect": { "ok": true, "balance": 5054, "unlimited": false, "unit": "" }
+  },
+  {
+    "name": "oneapi_quota",
+    "kind": "oneapi",
+    "payload": { "code": true, "data": { "total_granted": 100, "total_used": 35, "total_available": 65 } },
+    "expect": { "ok": true, "unlimited": false, "unit": "" }
+  },
+  {
+    "name": "oneapi_unlimited",
+    "kind": "oneapi",
+    "payload": { "code": true, "data": { "unlimited_quota": true } },
+    "expect": { "ok": true, "balance": null, "unlimited": true, "unit": "" }
+  },
+  {
+    "name": "newapi_user",
+    "kind": "newapi-user",
+    "cfg": { "quotaPerUnit": 500000, "unit": "$" },
+    "payload": { "success": true, "data": { "quota": 2500000 } },
+    "expect": { "ok": true, "balance": 5, "unlimited": false, "unit": "$" }
+  },
+  {
+    "name": "openrouter_credits",
+    "kind": "openrouter",
+    "payload": { "data": { "total_credits": 25, "total_usage": 5 } },
+    "expect": { "ok": true, "balance": 20, "unlimited": false, "unit": "$" }
+  },
+  {
+    "name": "openrouter_key_fallback",
+    "kind": "openrouter_key",
+    "payload": { "data": { "limit": 20, "limit_remaining": 14.5, "usage": 5.5 } },
+    "expect": { "ok": true, "balance": 14.5, "unlimited": false, "unit": "$" }
+  },
+  {
+    "name": "deepseek_cny",
+    "kind": "deepseek",
+    "payload": { "is_available": true, "balance_infos": [{ "currency": "CNY", "total_balance": "18.60" }] },
+    "expect": { "ok": true, "balance": 18.6, "unlimited": false, "unit": "¥" }
+  },
+  {
+    "name": "siliconflow_balance",
+    "kind": "siliconflow",
+    "payload": { "code": 20000, "data": { "totalBalance": "42.0" } },
+    "expect": { "ok": true, "balance": 42, "unlimited": false, "unit": "¥" }
+  },
+  {
+    "name": "kimi_balance",
+    "kind": "kimi",
+    "payload": { "code": 0, "data": { "available_balance": 9.5 } },
+    "expect": { "ok": true, "balance": 9.5, "unlimited": false, "unit": "¥" }
+  },
+  {
+    "name": "kimi_coding_plan",
+    "kind": "kimi",
+    "payload": { "code": 0, "data": { "windows": [{ "window": "5h", "usedPercent": 40 }, { "window": "weekly", "percent_remaining": 75 }] } },
+    "expect": { "ok": true, "balance": null, "unlimited": false, "unit": "" }
+  },
+  {
+    "name": "glm_coding_plan",
+    "kind": "glm",
+    "payload": { "code": 200, "data": { "limits": [{ "type": "TOKENS_LIMIT", "percentage": 22.5, "nextResetTime": 1800000000000 }] } },
+    "expect": { "ok": true, "balance": null, "unlimited": false, "unit": "" }
+  },
+  {
+    "name": "glm_balance",
+    "kind": "glm",
+    "payload": { "code": 200, "data": { "available_balance": 68.5 } },
+    "expect": { "ok": true, "balance": 68.5, "unlimited": false, "unit": "¥" }
+  },
+  {
+    "name": "qwen_coding_plan",
+    "kind": "qwen",
+    "payload": { "data": { "quotas": [{ "period": "daily", "used": 10, "total": 50 }] } },
+    "expect": { "ok": true, "balance": null, "unlimited": false, "unit": "" }
+  },
+  {
+    "name": "qwen_credits_balance",
+    "kind": "qwen",
+    "payload": { "data": { "remaining_credits": 88.2 } },
+    "expect": { "ok": true, "balance": 88.2, "unlimited": false, "unit": "¥" }
+  },
+  {
+    "name": "minimax_coding_plan",
+    "kind": "minimax",
+    "payload": { "base_resp": { "status_code": 0 }, "model_remains": [{ "model_name": "MiniMax-M2", "current_interval_total_count": 100, "current_interval_usage_count": 75 }] },
+    "expect": { "ok": true, "unlimited": false, "unit": "" }
+  },
+  {
+    "name": "openai_billing_grants",
+    "kind": "openai_billing",
+    "payload": { "total_granted": 20, "total_used": 5, "total_available": 15 },
+    "expect": { "ok": true, "balance": 15, "unlimited": false, "unit": "$" }
+  },
+  {
+    "name": "custom_json_path",
+    "kind": "custom",
+    "cfg": { "balancePath": "data.items.0.remain", "totalPath": "data.items.0.total", "divisor": 100, "unit": "¥" },
+    "payload": { "data": { "items": [{ "remain": 3200, "total": 10000 }] } },
+    "expect": { "ok": true, "balance": 32, "unlimited": false, "unit": "¥" }
+  },
+  {
+    "name": "inactive_coding_plan_rejected",
+    "kind": "glm",
+    "payload": { "code": 200, "data": { "limits": [{ "type": "TOKENS_LIMIT", "has_quota": false, "percentage": 100 }] } },
+    "expect": { "ok": false }
+  }
+]

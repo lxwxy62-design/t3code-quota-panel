@@ -23,7 +23,8 @@ jobs:
       - name: Bundle drift check, syntax, shellcheck and restricted-word guard
         run: |
           python -B -X utf8 scripts/build_bundle.py --check
-          python -m py_compile src/collector/*.py update.py install.py after_exit.py all_quota_source.py quota_cli.py scripts/build_bundle.py scripts/build_release.py test_service.py
+          python -m py_compile src/collector/*.py legacy/*.py update.py all_quota_source.py quota_cli.py scripts/build_bundle.py scripts/build_release.py test_service.py tests/test_t3x_ui.py tests/ui/*.py
+          python -c "import json,pathlib;[json.loads(pathlib.Path(p).read_text('utf-8')) for p in ('src/shared/protocol_specs.json','tests/fixtures/protocol_cases.json')]"
           for f in src/ui/*.js; do node --check "$f"; done
           for f in src/t3x/web/*.js src/t3x/server/*.mjs; do node --check "$f"; done
           node --check quota.js

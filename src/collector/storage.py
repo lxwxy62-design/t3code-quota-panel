@@ -154,6 +154,18 @@ def _norm_pct(val):
     return min(val,100)
 
 
+def _make_window(wid: str, kind: str, label: str, used_pct, resets_at=None) -> dict:
+    w = {
+        "id": str(wid),
+        "kind": str(kind),
+        "label": str(label),
+        "usedPercent": _norm_pct(used_pct),
+    }
+    if isinstance(resets_at, str) and resets_at.strip():
+        w["resetsAt"] = resets_at.strip()
+    return w
+
+
 def _fmt_num(val: float) -> str:
     if not math.isfinite(val) or val < 0:
         return "0"

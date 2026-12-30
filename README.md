@@ -2,7 +2,7 @@
 
 简体中文 | [English](README.en.md)
 
-一个嵌在 [T3 Code](https://t3.codes) 会话详情卡最底部的极简跨平台额度面板（**`v1.3.0`**）：**默认跟随 T3 Code 语言实时中英热切**（`⋯` 菜单与设置页一键秒切/恢复跟随），**以接入的 Agent 为载体**，收起态默认**迷你横条**（随时切 `26px` 矢量圆环，4 源自动 `2×2`），**余额与百分比彻底分治**（独立 `余额` 分组、官方 API **预算账本**联动 `useUsage()`、`不限额` 与低余额预警）；内置 **GLM / Kimi / Qwen Coding Plan** 周期解析、**Windows DPAPI** 密钥加密与**采集器三端自愈守护**；全仓 `src/ui/` + `src/collector/` + `src/t3x/` 零依赖四合一确定性合包。
+一个嵌在 [T3 Code](https://t3.codes) 会话详情卡最底部的极简跨平台额度面板（**`v1.4.0`**）：**默认跟随 T3 Code 语言实时中英热切**，`⋯` 弹窗贴卡左侧零遮挡展开并配三行快捷胶囊切换条（`剩余/已用` · `横条/圆环` · `自动/中/EN`），`Antigravity` 附带箭头左移紧贴名称且彻底移除永久选中竖条；**余额与百分比彻底分治**（独立 `余额` 分组、官方 API **预算账本**、`不限额` 与低余额预警）；内置 **GLM / Kimi / Qwen Coding Plan**、**异步批量 Windows DPAPI**、**单中转熔断退避**与**采集器三端自愈**；全仓 `src/shared/` + `src/ui/` + `src/collector/` + `src/t3x/` 零依赖模块化合包与跨语言契约测试。
 
 ![收起与展开卡片（浅色）](screenshots/card-light.png)
 ![收起与展开卡片（深色）](screenshots/card-dark.png)
@@ -55,8 +55,8 @@
 
 1. 到 [Releases](https://github.com/lxwxy62-design/t3code-quota-panel/releases/latest) 下载 `t3code-quota-panel-v*.zip` 与 `SHA256SUMS.txt` 并校验解压。
 2. **完全关闭 T3 Code**。
-3. 运行 `python install.py check` 校验，再运行 `python install.py install`（自动备份至 `%USERPROFILE%\.t3\jade-quota-backups` 并原子替换）。
-4. 恢复原版：关闭 T3 后运行 `python install.py restore`。
+3. 运行 `python -m legacy.install check` 校验，再运行 `python -m legacy.install install`（自动备份至 `%USERPROFILE%\.t3\jade-quota-backups` 并原子替换）。
+4. 恢复原版：关闭 T3 后运行 `python -m legacy.install restore`。
 
 </details>
 
@@ -86,7 +86,7 @@ python update.py download
 - `python -B -X utf8 -m unittest -v test_service.py`
 - `node --test tests/test_t3x_server.mjs`
 - `python -B -X utf8 tests/test_t3x_ui.py`（Cloud CI 同步运行 Chromium + `fonts-noto-cjk`）
-- `python -B -X utf8 test.py`（Windows 16 组多宽度布局门禁）
+- `python -B -X utf8 legacy/test.py`（Windows 16 组多宽度布局门禁）
 
 ## 隐私、安全与协议
 
