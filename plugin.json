@@ -2,14 +2,14 @@
   "id": "t3-quota-panel",
   "apiVersion": 11,
   "name": "T3 额度面板",
-  "version": "2.0.1",
-  "description": "v2.0.1 · 彻底解决 DSH 掉线消失：内置常驻 DSH (OpenCode Go / WorkBuddy) 与中转直采进 t3x-server、前端智能去重合并、缺失载体 30 分钟兜底与采集器启动零 503 预热。",
+  "version": "2.0.2",
+  "description": "T3 Code 跨平台企业级额度面板：一屏总览 Codex / Antigravity / DSH（OpenCode Go & WorkBuddy 原生常驻零掉线）及官方组织账单、LiteLLM 与多中转余额；默认细横条可切圆环、左展零遮挡菜单、智能探测/预算账本 2.0、中英跟随与本机时区、三端加密凭据库及双语 Skill。",
   "author": "lxwxy62-design",
   "repository": "https://github.com/lxwxy62-design/t3code-quota-panel",
   "locales": {
     "en": {
       "name": "T3 Quota Panel",
-      "description": "v2.0.1 · Zero-vanish DSH & relays: built-in always-on DSH (OpenCode Go / WorkBuddy) and relay poller inside t3x-server, deduplicating merge, 30-min missing-carrier guard, and collector zero-503 cold-start preload."
+      "description": "Cross-platform quota panel for T3 Code: Codex, Antigravity, always-on zero-vanish DSH (OpenCode Go / WorkBuddy), OpenAI/Anthropic Org, LiteLLM & relays. Bar/ring toggle, zero-overlap menu, smart detect, Budget 2.0, local TZ, OS secret vaults & bilingual Skill."
     }
   },
   "permissions": ["ui", "agent", "server"],

@@ -2,7 +2,7 @@
 
 简体中文 | [English](README.en.md) | [交互预览](docs/demo.html) | [安全策略](SECURITY.md)
 
-一个嵌在 [T3 Code](https://t3.codes) 会话详情卡最底部的企业级极简跨平台额度面板（**`v2.0.1`**）：**DSH（OpenCode Go / WorkBuddy）与全部中转原生常驻在 `t3x-server` 后端，无需外部 Python 采集器也永不掉线**；**默认细横条摘要（可切圆环）**、**默认跟随 T3 Code 语言与本机时区**、`⋯` 菜单贴卡左侧零遮挡展开、`Antigravity ⌄` 附带箭头紧贴名称左侧、彻底移除常驻选中竖条；**打通官方组织账单、主流中转与企业网关生态**（OpenAI / Anthropic Org、LiteLLM、New-API、Veloera、Sub2API、One-Hub 等），配**智能协议探测、一键清熔断重试、脱敏模板导入导出、预算账本按月重置与实余校准、三端原生加密凭据库、JSON Schema 与静态类型门禁、以及跨 Agent 双语 Skill**。
+一个嵌在 [T3 Code](https://t3.codes) 会话详情卡最底部的企业级极简跨平台额度面板（**`v2.0.2`**）：**DSH（OpenCode Go / WorkBuddy）与全部中转原生常驻在 `t3x-server` 后端，无需外部 Python 采集器也永不掉线**；**默认细横条摘要（可切圆环）**、**默认跟随 T3 Code 语言与本机时区**、`⋯` 菜单贴卡左侧零遮挡展开、`Antigravity ⌄` 附带箭头紧贴名称左侧、彻底移除常驻选中竖条；**打通官方组织账单、主流中转与企业网关生态**（OpenAI / Anthropic Org、LiteLLM、New-API、Veloera、Sub2API、One-Hub 等），配**智能协议探测、一键清熔断重试、脱敏模板导入导出、预算账本按月重置与实余校准、三端原生加密凭据库、JSON Schema 与静态类型门禁、以及跨 Agent 双语 Skill**。
 
 ![收起与展开卡片（浅色）](screenshots/card-light.png)
 ![收起与展开卡片（深色）](screenshots/card-dark.png)
@@ -37,11 +37,15 @@
 | **macOS** | T3X | Keychain（`security`） | `scripts/setup-quota-source.sh`（LaunchAgent） | `macos-latest` |
 | **Linux** | T3X | Secret Service / `0600` | `scripts/setup-quota-source.sh`（`systemd --user`） | `ubuntu-latest` + Chromium E2E |
 
-## 快速安装（推荐：T3X 跨平台插件）
+## 快速安装（插件市场 & Skill）
 
-1. 在 [T3 Code Extensions](https://github.com/ZiHao256/t3code-extensions) 中打开 **Settings → Extensions → Browse**，搜索 `T3 Quota Panel` 或粘贴本仓库地址安装。
-2. 面板固定在右侧会话详情卡最底部；在 **Settings → Extensions → T3 额度面板** 管理来源、探测协议、导入导出模板或开启低余额优先排序。
-3. **可选：安装本地汇总采集服务**（仅监听 `127.0.0.1:48673` 随机路由）：
+1. **T3X 社区扩展市场（推荐 · 自动索引）**：在 [T3 Code Extensions](https://github.com/ZiHao256/t3code-extensions) 中打开 **Settings → Extensions → Browse**，搜索 `t3code-quota-panel` / `T3 Quota Panel` 一键安装（本仓库已标记 `t3code-extension` 与 `t3-code-extension`）。
+2. **T3X 签名注册表市场（SHA-256 逐文件校验）**：在 **Settings → Extensions → Browse** 添加市场地址：
+   `https://raw.githubusercontent.com/lxwxy62-design/t3code-quota-panel/main/registry/index.json`
+3. **Agent Skill（`skills.sh` / `npx skills`）**：
+   `npx skills add lxwxy62-design/t3code-quota-panel`
+4. 面板固定在右侧会话详情卡最底部；在 **Settings → Extensions → T3 额度面板** 管理来源、探测协议、导入导出模板或开启低余额优先排序。
+5. **可选：安装本地汇总采集服务**（仅监听 `127.0.0.1:48673` 随机路由）：
    - **Windows**：`powershell -ExecutionPolicy Bypass -File scripts\setup-quota-source.ps1`（卸载加 `-Uninstall`）
    - **macOS / Linux**：`bash scripts/setup-quota-source.sh`（卸载加 `--uninstall`）
    - 将输出地址填入 **Settings → Usage limit sources → Add an HTTP quota source**（标签填 `DSH · OpenCode Go`）。

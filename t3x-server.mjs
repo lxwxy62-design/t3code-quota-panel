@@ -1,4 +1,4 @@
-// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.0.1 (apiVersion 11, entries.server).
+// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.0.2 (apiVersion 11, entries.server).
 // Generated deterministically by scripts/build_bundle.py from src/shared/protocol_specs.json and src/t3x/server/{secrets,probes,scanner,self_heal,store,native_dsh,index}.mjs.
 import { spawn, spawnSync } from "node:child_process";
 import fsp from "node:fs/promises";

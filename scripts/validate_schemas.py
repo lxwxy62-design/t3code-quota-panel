@@ -2,15 +2,23 @@
 """Validate project JSON configs and fixtures against schemas/."""
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
 def _load(rel: str):
     return json.loads((ROOT / rel).read_text(encoding="utf-8-sig"))
+
+
+def _sha256_lf_file(rel: str) -> str:
+    raw = (ROOT / rel).read_text(encoding="utf-8").replace("\r\n", "\n").replace("\r", "\n")
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
 def _validate(instance, schema, label: str) -> None:
@@ -23,6 +31,37 @@ def _validate(instance, schema, label: str) -> None:
             if req not in instance:
                 raise AssertionError(f"{label}: missing required key {req!r}")
     print(f"SCHEMA_OK: {label}")
+
+
+def _validate_registry() -> None:
+    reg = _load("registry/index.json")
+    manifest = _load("plugin.json")
+    version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    assert reg.get("apiVersion") == 1, f"registry apiVersion must be 1, got {reg.get('apiVersion')!r}"
+    exts = reg.get("extensions")
+    assert isinstance(exts, list) and len(exts) == 1, f"registry extensions must have 1 entry, got {exts!r}"
+    entry = exts[0]
+    for k in ("id", "name", "version", "description", "author", "locales"):
+        assert entry.get(k) == manifest.get(k), f"registry entry mismatch on {k!r}"
+    assert manifest.get("version") == version, f"plugin.json version {manifest.get('version')!r} != VERSION {version!r}"
+    assert entry.get("manifest") == "../plugin.json", f"unexpected manifest path {entry.get('manifest')!r}"
+    assert len(manifest.get("description", "")) <= 300, "plugin.json description exceeds 300 chars"
+    en_desc = ((manifest.get("locales") or {}).get("en") or {}).get("description", "")
+    assert 0 < len(en_desc) <= 300, "locales.en.description invalid length"
+    entries = manifest.get("entries") or {}
+    web = entries.get("web") or []
+    web_list = [web] if isinstance(web, str) else list(web)
+    server = entries.get("server")
+    expected_keys = ["plugin.json", *web_list, *([server] if server else [])]
+    hashes = entry.get("sha256")
+    assert isinstance(hashes, dict), "registry sha256 must be an object"
+    assert set(hashes.keys()) == set(expected_keys), f"registry sha256 keys mismatch: {sorted(hashes)} != {sorted(expected_keys)}"
+    for rel in expected_keys:
+        digest = hashes[rel]
+        assert isinstance(digest, str) and HEX64_RE.match(digest), f"invalid sha256 hex for {rel}: {digest!r}"
+        actual = _sha256_lf_file(rel)
+        assert digest == actual, f"sha256 mismatch for {rel}: registry={digest} actual={actual}"
+    print(f"SCHEMA_OK: registry/index.json ({len(expected_keys)} verified sha256)")
 
 
 def main() -> int:
@@ -46,8 +85,9 @@ def main() -> int:
         "compatibility": "t3x",
     }
     _validate(sample_status, _load("schemas/status.schema.json"), "status.sample")
-    sample_cli = {"schemaVersion": 1, "version": "2.0.0"}
+    sample_cli = {"schemaVersion": 1, "version": "2.0.2"}
     _validate(sample_cli, _load("schemas/cli_output.schema.json"), "cli_output.sample")
+    _validate_registry()
     return 0
 
 

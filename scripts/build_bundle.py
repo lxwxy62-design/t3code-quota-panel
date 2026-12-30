@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Zero-dependency deterministic bundler for T3 Quota Panel v2.0.1.
+"""Zero-dependency deterministic bundler for T3 Quota Panel v2.0.2.
 
 Compiles:
   - src/ui/{stock_adapter,normalize,icons,styles.css,i18n,state,advice,trends,popover,renderer,panel} -> quota.js
   - src/shared/protocol_specs.json + src/collector/{storage,protocols,naming,fetch_relays,fetch_native,http_server,service}.py -> all_quota_source.py
   - src/t3x/web/{identity,settings,host}.js -> t3x-web.js
   - src/shared/protocol_specs.json + src/t3x/server/{secrets,probes,scanner,self_heal,store,native_dsh,index}.mjs -> t3x-server.mjs
+  - plugin.json + built entry SHA-256 checksums -> registry/index.json
 
 Pass --check to verify generated outputs match checked-in root bundles byte-for-byte.
 """
@@ -13,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import difflib
+import hashlib
 import json
 import pprint
 import re
@@ -166,6 +168,7 @@ def _check_or_write(path: Path, expected: str, check: bool) -> bool:
                 print(line, file=sys.stderr)
             return False
         return True
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(expected, encoding="utf-8", newline="\n")
     return True
 
@@ -173,7 +176,7 @@ def _check_or_write(path: Path, expected: str, check: bool) -> bool:
 def build_t3x_web_js() -> str:
     web = ROOT / "src" / "t3x" / "web"
     hdr = (
-        "// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v2.0.1.\n"
+        "// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v2.0.2.\n"
         "// Generated deterministically by scripts/build_bundle.py from src/t3x/web/{identity,settings,host}.js.\n"
         "return (function () {\n"
     )
@@ -258,7 +261,7 @@ def build_t3x_server_mjs() -> str:
     merged_imports = _merge_node_imports(raw_imports)
     specs_js = "const PROTOCOL_SPECS = " + json.dumps(_load_protocol_specs(), ensure_ascii=False, indent=2) + ";"
     hdr = [
-        "// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.0.1 (apiVersion 11, entries.server).",
+        "// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.0.2 (apiVersion 11, entries.server).",
         "// Generated deterministically by scripts/build_bundle.py from src/shared/protocol_specs.json and src/t3x/server/{secrets,probes,scanner,self_heal,store,native_dsh,index}.mjs.",
         *merged_imports,
         "",
@@ -268,16 +271,63 @@ def build_t3x_server_mjs() -> str:
     return "\n".join(hdr) + "\n\n".join(bodies) + "\n"
 
 
+def _sha256_lf(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def build_registry_json(built_files: dict[str, str]) -> str:
+    manifest_text = _read_lf(ROOT / "plugin.json")
+    manifest = json.loads(manifest_text)
+    entries = manifest.get("entries") or {}
+    web = entries.get("web") or []
+    web_list = [web] if isinstance(web, str) else list(web)
+    server = entries.get("server")
+    declared = list(web_list) + ([server] if isinstance(server, str) and server else [])
+    hashes = {"plugin.json": _sha256_lf(manifest_text)}
+    for rel in declared:
+        if rel not in built_files:
+            raise KeyError(f"Missing built entry for registry hash: {rel}")
+        hashes[rel] = _sha256_lf(built_files[rel])
+    registry = {
+        "name": "T3 Quota Panel Marketplace",
+        "apiVersion": 1,
+        "extensions": [
+            {
+                "id": manifest["id"],
+                "name": manifest["name"],
+                "version": manifest["version"],
+                "description": manifest["description"],
+                "author": manifest["author"],
+                "locales": manifest["locales"],
+                "manifest": "../plugin.json",
+                "sha256": hashes,
+            }
+        ],
+    }
+    return json.dumps(registry, ensure_ascii=False, indent=2) + "\n"
+
+
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Build or check quota.js, all_quota_source.py, t3x-web.js, and t3x-server.mjs from src/.")
+    ap = argparse.ArgumentParser(description="Build or check quota.js, all_quota_source.py, t3x-web.js, t3x-server.mjs, and registry/index.json from src/.")
     ap.add_argument("--check", action="store_true", help="Verify root bundles match src/ without writing.")
     args = ap.parse_args()
 
+    quota_js = build_quota_js()
+    collector_py = build_collector_py()
+    t3x_web_js = build_t3x_web_js()
+    t3x_server_mjs = build_t3x_server_mjs()
+    registry_json = build_registry_json({
+        "quota.js": quota_js,
+        "t3x-web.js": t3x_web_js,
+        "t3x-server.mjs": t3x_server_mjs,
+    })
+
     targets = [
-        (ROOT / "quota.js", build_quota_js()),
-        (ROOT / "all_quota_source.py", build_collector_py()),
-        (ROOT / "t3x-web.js", build_t3x_web_js()),
-        (ROOT / "t3x-server.mjs", build_t3x_server_mjs()),
+        (ROOT / "quota.js", quota_js),
+        (ROOT / "all_quota_source.py", collector_py),
+        (ROOT / "t3x-web.js", t3x_web_js),
+        (ROOT / "t3x-server.mjs", t3x_server_mjs),
+        (ROOT / "registry" / "index.json", registry_json),
     ]
     ok = True
     for path, content in targets:

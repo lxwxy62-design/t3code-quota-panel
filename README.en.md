@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | English | [Interactive Demo](docs/demo.html) | [Security Policy](SECURITY.md)
 
-An enterprise-grade, minimal cross-platform quota panel docked at the bottom of the [T3 Code](https://t3.codes) thread details card (**`v2.0.1`**). **DSH (`OpenCode Go` / `WorkBuddy`) and all relays now poll natively inside `t3x-server` (zero external collector required, zero vanish on restarts)**. Defaults to **slim horizontal bar summary tiles** (switchable to vector rings), **auto-follows T3 Code language & host local timezone**, opens its `⋯` popover **to the left of the card with zero overlap**, hugs the `Antigravity ⌄` extra-pool chevron next to the title, and removes any permanent selection stripe. Built with a unified **official billing + enterprise gateway + relay ecosystem**, **smart protocol auto-detection**, **circuit-breaker Retry**, **sanitized template Export/Import**, **monthly calibrated Budget Ledgers**, **cross-platform native secret vaults**, **JSON Schemas**, and a **bilingual Agent Skill**.
+An enterprise-grade, minimal cross-platform quota panel docked at the bottom of the [T3 Code](https://t3.codes) thread details card (**`v2.0.2`**). **DSH (`OpenCode Go` / `WorkBuddy`) and all relays now poll natively inside `t3x-server` (zero external collector required, zero vanish on restarts)**. Defaults to **slim horizontal bar summary tiles** (switchable to vector rings), **auto-follows T3 Code language & host local timezone**, opens its `⋯` popover **to the left of the card with zero overlap**, hugs the `Antigravity ⌄` extra-pool chevron next to the title, and removes any permanent selection stripe. Built with a unified **official billing + enterprise gateway + relay ecosystem**, **smart protocol auto-detection**, **circuit-breaker Retry**, **sanitized template Export/Import**, **monthly calibrated Budget Ledgers**, **cross-platform native secret vaults**, **JSON Schemas**, and a **bilingual Agent Skill**.
 
 ![Collapsed and expanded card (light)](screenshots/card-light.png)
 ![Collapsed and expanded card (dark)](screenshots/card-dark.png)
@@ -37,11 +37,15 @@ More screenshots: [EN Showcase](screenshots/showcase-en.png) · [Popover (Light)
 | **macOS** | T3X | Keychain (`security`) | `scripts/setup-quota-source.sh` (LaunchAgent) | `macos-latest` |
 | **Linux** | T3X | Secret Service / `0600` | `scripts/setup-quota-source.sh` (`systemd --user`) | `ubuntu-latest` + Chromium E2E |
 
-## Quick Install (T3X)
+## Quick Install (Marketplaces & Skill)
 
-1. In [T3 Code Extensions](https://github.com/ZiHao256/t3code-extensions), open **Settings → Extensions → Browse**, search `T3 Quota Panel` or paste this repository URL.
-2. Manage sources, auto-detect protocols, import/export templates, or toggle low-balance sorting under **Settings → Extensions → T3 Quota Panel**.
-3. **Optional local collector** (loopback-only `127.0.0.1:48673` with secret random route):
+1. **T3X Community Marketplace (Recommended · Auto-indexed)**: In [T3 Code Extensions](https://github.com/ZiHao256/t3code-extensions), open **Settings → Extensions → Browse**, search `t3code-quota-panel` / `T3 Quota Panel`, and click Install (indexed via `t3code-extension` & `t3-code-extension`).
+2. **T3X Signed Registry (SHA-256 Verified)**: Add this marketplace URL under **Settings → Extensions → Browse**:
+   `https://raw.githubusercontent.com/lxwxy62-design/t3code-quota-panel/main/registry/index.json`
+3. **Agent Skill (`skills.sh` / `npx skills`)**:
+   `npx skills add lxwxy62-design/t3code-quota-panel`
+4. Manage sources, auto-detect protocols, import/export templates, or toggle low-balance sorting under **Settings → Extensions → T3 Quota Panel**.
+5. **Optional local collector** (loopback-only `127.0.0.1:48673` with secret random route):
    - **Windows**: `powershell -ExecutionPolicy Bypass -File scripts\setup-quota-source.ps1` (`-Uninstall` to remove)
    - **macOS / Linux**: `bash scripts/setup-quota-source.sh` (`--uninstall` to remove)
 

@@ -1,0 +1,26 @@
+{
+  "name": "T3 Quota Panel Marketplace",
+  "apiVersion": 1,
+  "extensions": [
+    {
+      "id": "t3-quota-panel",
+      "name": "T3 额度面板",
+      "version": "2.0.2",
+      "description": "T3 Code 跨平台企业级额度面板：一屏总览 Codex / Antigravity / DSH（OpenCode Go & WorkBuddy 原生常驻零掉线）及官方组织账单、LiteLLM 与多中转余额；默认细横条可切圆环、左展零遮挡菜单、智能探测/预算账本 2.0、中英跟随与本机时区、三端加密凭据库及双语 Skill。",
+      "author": "lxwxy62-design",
+      "locales": {
+        "en": {
+          "name": "T3 Quota Panel",
+          "description": "Cross-platform quota panel for T3 Code: Codex, Antigravity, always-on zero-vanish DSH (OpenCode Go / WorkBuddy), OpenAI/Anthropic Org, LiteLLM & relays. Bar/ring toggle, zero-overlap menu, smart detect, Budget 2.0, local TZ, OS secret vaults & bilingual Skill."
+        }
+      },
+      "manifest": "../plugin.json",
+      "sha256": {
+        "plugin.json": "99fdaa457cf706704b0a63aa19f0c8e8c5db95fe8bd8992f062c811cd4938499",
+        "quota.js": "c6e4b20e412ef3bd5632bd80166f653ede8528e9e3f45d17d5527818a6353223",
+        "t3x-web.js": "cad5074023cf0868ce9605968c3f6266c5f1f4e2973b819cf600527ac9115cc7",
+        "t3x-server.mjs": "59070d288d05618bfb60b21d543f2de76c0bc77ef207067cf80beee044909ec1"
+      }
+    }
+  ]
+}

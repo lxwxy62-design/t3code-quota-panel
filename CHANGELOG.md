@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.2 - 2026-12-30
+
+全市场发布与签名注册表升级版，并同步纳入 `native_dsh.mjs` 冷启动 `hydrated` 保底。
+
+- **T3X 签名注册表市场（`registry/index.json` · `apiVersion: 1`）**：由 `scripts/build_bundle.py` 自动生成并校验 `plugin.json`、`quota.js`、`t3x-web.js`、`t3x-server.mjs` 的 UTF-8 LF SHA-256，支持直接添加为 T3X 第三方校验市场源；`scripts/validate_schemas.py` 与 CI 强守零漂移。
+- **最新版双语市场简介**：更新 `plugin.json`（中英均 `≤ 300` 字）及 GitHub About/Topics，补齐 `t3code-extension`、`t3-code-extension` 与 `agent-skill` 索引标签，刷新 `README.md` / `README.en.md` / `docs/COMMUNITY_POSTS.md`。
+- **正式 Release 同步冷启动防掉线修复**：正式发行包同步包含 `t3x-server` 的 `await poller.hydrated` 冷启动预热修复与精简双平台 Release 流水线（`ci.yml` 保留全三端矩阵）。
+
 ## 2.0.1 - 2026-12-30
 
 彻底解决重启采集器或外部服务瞬断时 DSH 卡片消失的问题（四层零掉线常驻架构）。

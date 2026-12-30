@@ -3,9 +3,9 @@ name: t3-quota
 description: Query T3 Code Agent quotas, remaining percentages, reset times, trends, multi-relay / official API balances (OpenAI/Anthropic Org, LiteLLM, New-API, OpenRouter, DeepSeek, GLM, Kimi, Qwen, MiniMax), live protocol probing, and sanitized diagnostics. 查询 T3 Code 各 Agent 的额度、剩余、重置、趋势、中转/官方余额与排障诊断。Only use dsh-go-quota when asking strictly for DSH OpenCode Go. Never use for billing changes or top-ups.
 ---
 
-# T3 Quota Skill (`v2.0.1`, `schemaVersion: 1`)
+# T3 Quota Skill (`v2.0.2`, `schemaVersion: 1`)
 
-Run commands from the repo root containing `quota_cli.py`. All outputs are versioned JSON (`"schemaVersion": 1, "version": "2.0.1"`) in the host's **local timezone** with zero secrets, emails, route tokens, or plaintext keys. Pass `--lang en` for English labels/hints or `--lang zh` for Chinese.
+Run commands from the repo root containing `quota_cli.py`. All outputs are versioned JSON (`"schemaVersion": 1, "version": "2.0.2"`) in the host's **local timezone** with zero secrets, emails, route tokens, or plaintext keys. Pass `--lang en` for English labels/hints or `--lang zh` for Chinese.
 
 ## Command Routing
 
