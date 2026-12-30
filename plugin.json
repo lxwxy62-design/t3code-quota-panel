@@ -2,14 +2,14 @@
   "id": "t3-quota-panel",
   "apiVersion": 11,
   "name": "T3 额度面板",
-  "version": "1.4.0",
-  "description": "v1.4.0 · ⋯ 弹窗左侧零遮挡展开+顶部胶囊切换条+去冗余圆点、Antigravity 附带箭头左移紧贴名称、移除永久选中竖条、前后端全面模块化拆分与单轨偏好存储、跨语言协议单源与契约测试、异步批量 DPAPI 缓存与单中转独立熔断退避、测试套件拆分与旧脚本归档。",
+  "version": "2.0.0",
+  "description": "v2.0.0 · 企业级重构：LiteLLM 与 OpenAI/Anthropic 组织账单、智能探测/重试/导入导出、预算账本按月重置与校准、全球本地时区、首次引导空态与余额小计、macOS/Linux 原生凭据库、Schema/类型门禁与双语 Skill。",
   "author": "lxwxy62-design",
   "repository": "https://github.com/lxwxy62-design/t3code-quota-panel",
   "locales": {
     "en": {
       "name": "T3 Quota Panel",
-      "description": "v1.4.0 · Side-left popover with preference pills & dotless rows, left-hugging Antigravity chevron, no selection stripe, modular UI/collector, shared protocol specs & contract tests, async batched DPAPI + relay circuit breaker, split UI E2E & archived legacy."
+      "description": "v2.0.0 · LiteLLM + OpenAI/Anthropic org costs, smart detect/retry/export/import, monthly calibrated budget ledgers, local timezone, onboarding & balance subtotals, Keychain/libsecret vault, JSON schemas, CLI v2 + bilingual Skill, and 3-OS CI."
     }
   },
   "permissions": ["ui", "agent", "server"],

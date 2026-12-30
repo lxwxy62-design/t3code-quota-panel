@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/lxwxy62-design/t3code-quota-panel/schemas/status.schema.json",
+  "title": "Collector Status Document",
+  "type": "object",
+  "required": ["at", "result", "sources", "nextAt"],
+  "properties": {
+    "at": { "type": "integer" },
+    "nextAt": { "type": "integer" },
+    "result": { "type": "string" },
+    "sources": { "type": "array", "items": { "type": "string" } },
+    "staleFallback": { "type": "array", "items": { "type": "string" } },
+    "relayErrors": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["status", "code", "retryAfterSec"],
+        "properties": {
+          "status": { "type": "integer", "minimum": 0 },
+          "code": { "type": "string" },
+          "retryAfterSec": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "relayMetrics": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["latencyMs", "lastOkAt"],
+        "properties": {
+          "latencyMs": { "type": "integer", "minimum": 0 },
+          "lastOkAt": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "dshAttempts": { "type": "integer", "minimum": 1 },
+    "compatibility": { "type": "string" }
+  }
+}

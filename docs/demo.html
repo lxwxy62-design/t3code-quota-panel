@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>T3 Quota Panel v2.0.0 — Interactive Demo</title>
+  <style>
+    :root { --bg: #f4f3ef; --card: #ffffff; --fg: #2c2924; --sub: #686058; --border: rgba(23,19,10,.1); }
+    html.dark { --bg: #121216; --card: #1a1a20; --fg: #f4f3f8; --sub: #a3a0ae; --border: rgba(255,255,255,.1); }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--fg); font: 13px/1.5 system-ui, -apple-system, sans-serif; padding: 24px; box-sizing: border-box; }
+    .stage { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+    .controls button { height: 28px; padding: 0 11px; border-radius: 7px; border: 1px solid var(--border); background: var(--card); color: var(--fg); font-size: 12px; font-weight: 500; cursor: pointer; }
+    .controls button[aria-pressed="true"] { background: #4e6dd8; border-color: #4e6dd8; color: #fff; }
+    .card { width: 292px; padding: 12px 10px 8px; border-radius: 14px; background: var(--card); border: 1px solid var(--border); box-shadow: 0 10px 30px rgba(0,0,0,.08); }
+    .card-head { font-size: 12px; font-weight: 600; color: var(--sub); padding: 0 4px 6px; }
+    .hint { font-size: 11px; color: var(--sub); text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <div class="controls">
+      <button type="button" id="bTheme" aria-pressed="false">深色 / Dark</button>
+      <button type="button" id="bLang" aria-pressed="false">English</button>
+      <button type="button" id="bRing" aria-pressed="false">圆环 / Ring</button>
+      <button type="button" id="bEmpty" aria-pressed="false">空态引导 / Empty</button>
+    </div>
+    <div class="card">
+      <div class="card-head">T3 Code · Details Sidebar Preview</div>
+      <div id="mount"></div>
+    </div>
+    <div class="hint">Zero-install preview powered directly by <code>../quota.js</code> (no network calls).</div>
+  </div>
+  <script src="../quota.js"></script>
+  <script>
+    const h = (hrs) => new Date(Date.now() + hrs * 3600000).toISOString();
+    const now = new Date().toISOString();
+    const mockProviders = [
+      { instanceId: "codex", driver: "codex", enabled: true, displayName: "Codex", plan: "官方 · Pro 200", official: true, usageLimits: { checkedAt: now, windows: [{ id: "primary", kind: "weekly", label: "每周", usedPercent: 14, resetsAt: h(120) }] } },
+      { instanceId: "antigravity", driver: "antigravity", enabled: true, displayName: "Antigravity", official: true, usageLimits: { checkedAt: now, windows: [{ id: "gemini-5h", kind: "session", label: "Gemini 5h", usedPercent: 32, resetsAt: h(2.5) }, { id: "gemini-weekly", kind: "weekly", label: "Gemini 周", usedPercent: 21, resetsAt: h(96) }, { id: "3p-5h", kind: "session", label: "Claude/G 5h", usedPercent: 8, resetsAt: h(3) }, { id: "3p-weekly", kind: "weekly", label: "Claude/G 周", usedPercent: 12, resetsAt: h(96) }] } },
+      { instanceId: "dsh-acp", driver: "dsh-acp", enabled: true, displayName: "DSH", channels: [
+        { id: "go", brand: "opencode", name: "OpenCode Go", tag: "订阅", windows: [{ id: "go_5h", kind: "session", label: "5 小时", usedPercent: 5, resetsAt: h(4) }, { id: "go_w", kind: "weekly", label: "每周", usedPercent: 12, resetsAt: h(80) }] },
+        { id: "wb", brand: "workbuddy", name: "WorkBuddy", tag: "中转", windows: [{ id: "wb", kind: "other", label: "余额 5553 · 今日-120", usedPercent: 0, resetsAt: null }] }
+      ], usageLimits: { checkedAt: now, windows: [] } },
+      { instanceId: "balances", driver: "balances", enabled: true, displayName: "余额", channels: [
+        { id: "bal:openrouter", brand: "openrouter", name: "OpenRouter", tag: "官方", windows: [{ id: "or", kind: "other", label: "余额 $24.5", usedPercent: 0, resetsAt: null }] },
+        { id: "bal:deepseek", brand: "deepseek", name: "DeepSeek", tag: "官方", windows: [{ id: "ds", kind: "other", label: "余额 ¥68.0", usedPercent: 0, resetsAt: null }] },
+        { id: "bal:litellm", brand: "relay", name: "LiteLLM", tag: "中转", windows: [{ id: "lt", kind: "other", label: "额度 $74.5/$100", usedPercent: 25.5, resetsAt: null }] }
+      ], usageLimits: { checkedAt: now, windows: [] } }
+    ];
+    const mockHistory = {
+      samples: [[Date.now() - 7200000, [["codex", 10], ["antigravity", 26], ["dsh:opencode", 8]]], [Date.now() - 3600000, [["codex", 12], ["antigravity", 29], ["dsh:opencode", 10]]], [Date.now() - 60000, [["codex", 14], ["antigravity", 32], ["dsh:opencode", 12]]]],
+      relayBalances: { openrouter: [[Date.now() - 7200000, 26.2], [Date.now() - 60000, 24.5]], "workbuddy-local": [[Date.now() - 7200000, 5673], [Date.now() - 60000, 5553]] },
+      relayStats: { openrouter: { todayBurn: 1.7, latest: 24.5 }, "workbuddy-local": { todayBurn: 120, latest: 5553 } },
+      relayMeta: { openrouter: { protocol: "openrouter", unit: "$" }, "workbuddy-local": { protocol: "workbuddy", unit: "" } },
+      budgets: [{ id: "openai-org", label: "OpenAI Budget", budgetTotal: 50, budgetCycle: "monthly", budgetResetDay: 1, unit: "$" }],
+      health: { ok: true, statusAt: Date.now(), sources: ["codex", "antigravity", "dsh-go"], relayCount: 2, vaultBackend: "dpapi", relayMetrics: { openrouter: { latencyMs: 142, lastOkAt: Math.floor(Date.now() / 1000) } } }
+    };
+    const state = { lang: "zh", ring: false, empty: false };
+    const view = jadeMount(document.getElementById("mount"), async () => {}, () => {}, { persist: false, open: true, openSettings: () => alert("Demo: opens Settings → Extensions → T3 Quota Panel") });
+    function render() {
+      view.update(state.empty ? [] : mockProviders, [], null, {
+        hydrated: true,
+        history: mockHistory,
+        health: mockHistory.health,
+        summaryStyle: state.ring ? "ring" : "bar",
+        langPref: state.lang,
+      });
+    }
+    document.getElementById("bTheme").onclick = (e) => { const on = document.documentElement.classList.toggle("dark"); e.target.setAttribute("aria-pressed", String(on)); };
+    document.getElementById("bLang").onclick = (e) => { state.lang = state.lang === "en" ? "zh" : "en"; document.documentElement.lang = state.lang === "en" ? "en" : "zh-CN"; e.target.setAttribute("aria-pressed", String(state.lang === "en")); render(); };
+    document.getElementById("bRing").onclick = (e) => { state.ring = !state.ring; e.target.setAttribute("aria-pressed", String(state.ring)); render(); };
+    document.getElementById("bEmpty").onclick = (e) => { state.empty = !state.empty; e.target.setAttribute("aria-pressed", String(state.empty)); render(); };
+    render();
+  </script>
+</body>
+</html>

@@ -629,7 +629,7 @@ class Service(unittest.TestCase):
 
     def test_v140_protocol_contract_fixtures(self):
         fixtures = json.loads((Path(__file__).resolve().parent / "tests" / "fixtures" / "protocol_cases.json").read_text(encoding="utf-8"))
-        self.assertGreaterEqual(len(fixtures), 15)
+        self.assertGreaterEqual(len(fixtures), 24)
         for case in fixtures:
             name = case["name"]
             kind = case["kind"]
@@ -646,6 +646,46 @@ class Service(unittest.TestCase):
                     self.assertEqual(res.get("unit") or "", exp["unit"], name)
             else:
                 self.assertIsNone(res, f"{name}: expected rejection")
+
+    def test_v200_org_headers_metrics_and_cli_contracts(self):
+        # Anthropic org header & query contract
+        seen_calls = []
+        def fake_get(_opener, url, _tok, hdrs=None, *, use_auth_bearer=True):
+            seen_calls.append((url, dict(hdrs or {}), use_auth_bearer))
+            return {"data": [{"results": [{"amount": "12.50"}]}]}, 200
+        cfg_ant = {"slug": "ant-org", "label": "Anthropic Org", "root_url": "https://api.anthropic.com", "token": "sk-ant-admin-test", "protocol": "anthropic_org", "carrier": "balances", "tag": "官方", "budgetTotal": 50}
+        with patch.object(q, "_fetch_json_get_status", side_effect=fake_get):
+            res, st = q._fetch_relay_one_ex(None, cfg_ant)
+        self.assertEqual(st, 200)
+        self.assertEqual(res["balance_num"], 37.5)
+        self.assertIn("latency_ms", res)
+        self.assertIn("/v1/organizations/cost_report?starting_at=", seen_calls[0][0])
+        self.assertFalse(seen_calls[0][2])
+        self.assertEqual(seen_calls[0][1].get("x-api-key"), "sk-ant-admin-test")
+        self.assertEqual(seen_calls[0][1].get("anthropic-version"), "2023-06-01")
+
+        # relayMetrics persisted to status.json
+        with patch.object(q, "_discover_dsh_relays", return_value=[cfg_ant]), \
+             patch.object(q, "_fetch_json_get_status", side_effect=fake_get):
+            q._fetch_dsh_relays(force=True)
+            q._write_status("ok", ["relay:ant-org"])
+        st_doc = cli.read("status.json", {})
+        self.assertIn("ant-org", st_doc.get("relayMetrics", {}))
+        self.assertGreaterEqual(st_doc["relayMetrics"]["ant-org"]["latencyMs"], 0)
+
+        # CLI v2 schemaVersion + export-diagnostics scrubbing + relay-probe SSRF guard
+        doc = cli.doctor()
+        self.assertEqual(doc["schemaVersion"], 1)
+        self.assertEqual(doc["version"], "2.0.0")
+        (q.ROOT / "failures.log").write_text("Bearer secret123 sk-1234567890 /quota/abcdefghijkl user@example.com\n", encoding="utf-8")
+        diag = cli.export_diagnostics()
+        self.assertEqual(diag["schemaVersion"], 1)
+        dumped = json.dumps(diag, ensure_ascii=False)
+        for leak in ("secret123", "sk-1234567890", "abcdefghijkl", "user@example.com"):
+            self.assertNotIn(leak, dumped)
+        bad_probe = cli.relay_probe("http://evil.example.com/v1", env_name="NOPE")
+        self.assertFalse(bad_probe["ok"])
+        self.assertEqual(bad_probe["code"], "unsafe_url")
 
     def test_v140_relay_circuit_breaker(self):
         import urllib.error

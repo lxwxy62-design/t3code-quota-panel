@@ -5,10 +5,27 @@ import path from "node:path";
 
 const secretsFileCache = new Map();
 const decryptedCache = new Map();
+let _vaultBackendCache = null;
 
 export function clearSecretsCache() {
   secretsFileCache.clear();
   decryptedCache.clear();
+  _vaultBackendCache = null;
+}
+
+export function vaultBackendInfo() {
+  if (_vaultBackendCache) return _vaultBackendCache;
+  if (process.platform === "win32") _vaultBackendCache = "dpapi";
+  else if (process.platform === "darwin") {
+    const r = spawnSync("security", ["-h"], { stdio: "ignore", timeout: 1500 });
+    _vaultBackendCache = r && !r.error ? "keychain" : "file-0600";
+  } else if (process.platform === "linux") {
+    const r = spawnSync("secret-tool", ["--help"], { stdio: "ignore", timeout: 1500 });
+    _vaultBackendCache = r && !r.error ? "libsecret" : "file-0600";
+  } else {
+    _vaultBackendCache = "file-0600";
+  }
+  return _vaultBackendCache;
 }
 
 export const FORBIDDEN_HEADERS = new Set([
@@ -258,15 +275,99 @@ export async function loadSecretsMap(dir = quotaDir()) {
   }
 }
 
+function runCmdAsync(cmd, args, inputStr = "", timeoutMs = 6000) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd, args, {
+      windowsHide: true,
+      stdio: ["pipe", "pipe", "ignore"],
+    });
+    let out = "";
+    let settled = false;
+    const done = (fn, val) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      fn(val);
+    };
+    const timer = setTimeout(() => {
+      try { child.kill(); } catch {}
+      done(reject, new Error(`${cmd} timeout`));
+    }, timeoutMs);
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => { out += chunk; });
+    child.on("error", (err) => done(reject, err));
+    child.on("close", (code) => {
+      if (code === 0) done(resolve, out);
+      else done(reject, new Error(`${cmd} exit ${code}`));
+    });
+    child.stdin.on("error", () => {});
+    if (inputStr) child.stdin.end(inputStr, "utf8");
+    else child.stdin.end();
+  });
+}
+
+async function keychainProtectAsync(ref, plain) {
+  if (process.platform !== "darwin" || !ref || !plain) return null;
+  try {
+    await runCmdAsync("security", ["add-generic-password", "-U", "-s", "t3-quota-panel", "-a", ref, "-w", plain], "", 5000);
+    return `keychain:${ref}`;
+  } catch {
+    return null;
+  }
+}
+
+async function keychainUnprotectAsync(ref) {
+  if (process.platform !== "darwin" || !ref) return "";
+  try {
+    return (await runCmdAsync("security", ["find-generic-password", "-s", "t3-quota-panel", "-a", ref, "-w"], "", 5000)).trim();
+  } catch {
+    return "";
+  }
+}
+
+async function libsecretProtectAsync(ref, plain) {
+  if (process.platform !== "linux" || !ref || !plain) return null;
+  try {
+    await runCmdAsync("secret-tool", ["store", "--label=T3 Quota Panel", "service", "t3-quota-panel", "key", ref], plain, 5000);
+    return `libsecret:${ref}`;
+  } catch {
+    return null;
+  }
+}
+
+async function libsecretUnprotectAsync(ref) {
+  if (process.platform !== "linux" || !ref) return "";
+  try {
+    return (await runCmdAsync("secret-tool", ["lookup", "service", "t3-quota-panel", "key", ref], "", 5000)).trim();
+  } catch {
+    return "";
+  }
+}
+
 export async function saveSecretsMap(secretsMap, dir = quotaDir()) {
   const entries = [];
   for (const [k, v] of Object.entries(secretsMap || {})) {
     if (typeof v !== "string" || !v.trim()) continue;
     entries.push([k, v.trim()]);
   }
-  const encrypted = process.platform === "win32" && entries.length
-    ? await dpapiProtectBatchAsync(entries.map((x) => x[1]))
-    : entries.map((x) => x[1]);
+  let encrypted;
+  if (process.platform === "win32" && entries.length) {
+    encrypted = await dpapiProtectBatchAsync(entries.map((x) => x[1]));
+  } else if (process.platform === "darwin" && entries.length) {
+    encrypted = [];
+    for (const [k, v] of entries) {
+      if (v.startsWith("keychain:")) encrypted.push(v);
+      else encrypted.push((await keychainProtectAsync(k, v)) || v);
+    }
+  } else if (process.platform === "linux" && entries.length) {
+    encrypted = [];
+    for (const [k, v] of entries) {
+      if (v.startsWith("libsecret:")) encrypted.push(v);
+      else encrypted.push((await libsecretProtectAsync(k, v)) || v);
+    }
+  } else {
+    encrypted = entries.map((x) => x[1]);
+  }
   const out = {};
   for (let i = 0; i < entries.length; i++) {
     out[entries[i][0]] = encrypted[i];
@@ -275,7 +376,9 @@ export async function saveSecretsMap(secretsMap, dir = quotaDir()) {
   await atomicWritePrivateJson(fp, out);
   clearSecretsCache();
   for (let i = 0; i < entries.length; i++) {
-    if (encrypted[i].startsWith("dpapi:")) decryptedCache.set(encrypted[i], entries[i][1]);
+    if (/^(dpapi|keychain|libsecret):/.test(encrypted[i]) && !/^(dpapi|keychain|libsecret):/.test(entries[i][1])) {
+      decryptedCache.set(encrypted[i], entries[i][1]);
+    }
   }
   return out;
 }
@@ -310,7 +413,10 @@ export async function resolveSecretForRelay(entry, secretsMap, explicitSecret) {
   const ref = String((entry && entry.secretRef) || "").trim();
   if (ref && secretsMap && typeof secretsMap === "object" && typeof secretsMap[ref] === "string" && secretsMap[ref].trim()) {
     const stored = secretsMap[ref].trim();
-    return stored.startsWith("dpapi:") ? await dpapiUnprotectAsync(stored) : stored;
+    if (stored.startsWith("dpapi:")) return await dpapiUnprotectAsync(stored);
+    if (stored.startsWith("keychain:")) return decryptedCache.get(stored) || await keychainUnprotectAsync(stored.slice(9).trim() || ref);
+    if (stored.startsWith("libsecret:")) return decryptedCache.get(stored) || await libsecretUnprotectAsync(stored.slice(10).trim() || ref);
+    return stored;
   }
   return "";
 }

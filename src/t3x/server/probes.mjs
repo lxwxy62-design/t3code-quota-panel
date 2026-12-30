@@ -113,6 +113,13 @@ export function parseProbePayload(proto, payload, cfg) {
     label: `额度 ${u}${fmtNum(rem)}/${u}${fmtNum(tot)}`,
     labelEn: `Quota ${u}${fmtNum(rem)}/${u}${fmtNum(tot)}`,
   });
+  const mkSpent = (spent, u) => ({
+    unlimited: false,
+    balance: null,
+    unit: u,
+    label: `已花 ${u}${fmtNum(spent)}`,
+    labelEn: `Spent ${u}${fmtNum(spent)}`,
+  });
   if (proto === "oneapi" || proto === "newapi" || proto === "workbuddy") {
     if (payload.code === false || !payload.data || typeof payload.data !== "object") return null;
     if (payload.data.unlimited_quota === true) return { unlimited: true, balance: null, unit: "", label: "不限额", labelEn: "Unlimited" };
@@ -193,6 +200,50 @@ export function parseProbePayload(proto, payload, cfg) {
     if (bal === null) return null;
     return mkBal(bal, currencyUnit(d.currency, "¥"));
   }
+  if (proto === "litellm") {
+    if (payload.error) return null;
+    const info = payload.info && typeof payload.info === "object" ? payload.info : payload;
+    const maxBudget = parseFiniteNum(info.max_budget);
+    const spend = parseFiniteNum(info.spend);
+    if (maxBudget !== null && maxBudget > 0) {
+      return mkQuota(Math.max(0, maxBudget - (spend ?? 0)), maxBudget, "$");
+    }
+    if (spend !== null && maxBudget === null) return mkSpent(spend, "$");
+    return null;
+  }
+  if (proto === "openai_org") {
+    if (payload.error || !Array.isArray(payload.data)) return null;
+    let spent = 0;
+    for (const bucket of payload.data) {
+      const results = bucket && Array.isArray(bucket.results) ? bucket.results : [];
+      for (const res of results) {
+        const amt = res && res.amount;
+        const val = amt && typeof amt === "object" ? parseFiniteNum(amt.value) : parseFiniteNum(amt);
+        if (val !== null) spent += val;
+      }
+    }
+    spent = Math.round(spent * 10000) / 10000;
+    const bt = parseFiniteNum(cfg && cfg.budgetTotal);
+    return bt && bt > 0 ? mkQuota(Math.max(0, bt - spent), bt, "$") : mkSpent(spent, "$");
+  }
+  if (proto === "anthropic_org") {
+    if (payload.error || !Array.isArray(payload.data)) return null;
+    let spent = 0;
+    for (const bucket of payload.data) {
+      const results = bucket && Array.isArray(bucket.results) ? bucket.results : [];
+      for (const res of results) {
+        if (!res || typeof res !== "object") continue;
+        const cents = parseFiniteNum(res.amount_cents);
+        if (cents !== null) { spent += cents / 100; continue; }
+        const amt = res.amount;
+        const val = amt && typeof amt === "object" ? parseFiniteNum(amt.value) : parseFiniteNum(amt);
+        if (val !== null) spent += val;
+      }
+    }
+    spent = Math.round(spent * 10000) / 10000;
+    const bt = parseFiniteNum(cfg && cfg.budgetTotal);
+    return bt && bt > 0 ? mkQuota(Math.max(0, bt - spent), bt, "$") : mkSpent(spent, "$");
+  }
   if (proto === "openai_billing") {
     if (payload.error) return null;
     const avail = parseFiniteNum(payload.total_available);
@@ -265,6 +316,7 @@ export async function probeRelayLive(cfg, secretValue) {
       messageEn: "No API key found (configure env var or local secret)",
     };
   }
+  const startedAt = Date.now();
   const rootUrl = baseUrl.replace(/\/+$/, "").replace(/\/v1\/?$/, "");
   const proto = protoHint;
   const extraHeaders = sanitizeHeaders(cfg && cfg.headers);
@@ -294,17 +346,37 @@ export async function probeRelayLive(cfg, secretValue) {
     steps = _loadedProtocolSpecs.endpoints[canon] || _loadedProtocolSpecs.endpoints.auto;
   }
 
+  const nowDt = new Date();
+  const monthStart = new Date(nowDt.getFullYear(), nowDt.getMonth(), 1);
+  const startEpoch = Math.floor(monthStart.getTime() / 1000);
+  const startIsoZ = monthStart.toISOString().replace(/\.\d{3}Z$/, "Z");
+  const buildReqUrl = (ep, pKind) => {
+    if (pKind === "openai_org") return `${rootUrl}${ep}?start_time=${startEpoch}&bucket_width=1d&limit=31`;
+    if (pKind === "anthropic_org") return `${rootUrl}${ep}?starting_at=${encodeURIComponent(startIsoZ)}&bucket_width=1d`;
+    return rootUrl + ep;
+  };
+  const buildHeaders = (pKind) => {
+    const hdrs = { Accept: "application/json", ...extraHeaders };
+    if (pKind === "anthropic_org") {
+      if (!Object.keys(hdrs).some((k) => k.toLowerCase() === "x-api-key")) hdrs["x-api-key"] = token;
+      if (!Object.keys(hdrs).some((k) => k.toLowerCase() === "anthropic-version")) hdrs["anthropic-version"] = "2023-06-01";
+    } else {
+      hdrs.Authorization = `Bearer ${token}`;
+    }
+    return hdrs;
+  };
+
   let lastStatus = 0;
   let lastErr = "";
   let lastErrEn = "";
-  const doFetchJson = async (p) => {
+  const doFetchJson = async (p, pKind = proto) => {
     const ctrl = typeof AbortController === "function" ? new AbortController() : null;
     const t = ctrl ? setTimeout(() => ctrl.abort(), 4500) : null;
     try {
-      const resp = await fetch(rootUrl + p, {
+      const resp = await fetch(buildReqUrl(p, pKind), {
         method: "GET",
         redirect: "error",
-        headers: { Authorization: `Bearer ${token}`, Accept: "application/json", ...extraHeaders },
+        headers: buildHeaders(pKind),
         signal: ctrl ? ctrl.signal : undefined,
       });
       if (resp.status !== 200) {
@@ -327,14 +399,17 @@ export async function probeRelayLive(cfg, secretValue) {
   };
 
   for (const [ep, pKind] of steps) {
-    const data = await doFetchJson(ep);
+    const data = await doFetchJson(ep, pKind);
     if (!data) continue;
     const parsed = parseProbePayload(pKind, data, cfg);
     if (parsed) {
+      const latencyMs = Math.max(0, Date.now() - startedAt);
       return {
         ok: true,
         status: 200,
         protocol: proto,
+        endpoint: ep,
+        latencyMs,
         code: "ok",
         message: `成功：${parsed.label}`,
         messageEn: `OK: ${parsed.labelEn || parsed.label}`,
@@ -344,19 +419,21 @@ export async function probeRelayLive(cfg, secretValue) {
   }
 
   if (proto === "oneapi" || proto === "newapi" || proto === "auto") {
-    const sub = await doFetchJson("/v1/dashboard/billing/subscription");
+    const sub = await doFetchJson("/v1/dashboard/billing/subscription", proto);
     const hardLimit = parseFiniteNum(sub && sub.hard_limit_usd);
     if (hardLimit !== null && hardLimit > 0) {
       const now = new Date();
       const sDate = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}-01`;
       const eDate = now.toISOString().slice(0, 10);
-      const usage = await doFetchJson(`/v1/dashboard/billing/usage?start_date=${sDate}&end_date=${eDate}`);
+      const usage = await doFetchJson(`/v1/dashboard/billing/usage?start_date=${sDate}&end_date=${eDate}`, proto);
       const cents = parseFiniteNum(usage && usage.total_usage);
       const avail = cents !== null ? Math.max(0, hardLimit - cents / 100) : hardLimit;
+      const latencyMs = Math.max(0, Date.now() - startedAt);
       return {
         ok: true,
         status: 200,
         protocol: proto,
+        latencyMs,
         code: "ok",
         balance: avail,
         unit: "$",
@@ -390,5 +467,44 @@ export async function probeRelayLive(cfg, secretValue) {
     msg = lastErr;
     msgEn = lastErrEn || lastErr;
   }
-  return { ok: false, status: lastStatus, code: lastStatus ? `http_${lastStatus}` : "probe_failed", message: msg, messageEn: msgEn };
+  return { ok: false, status: lastStatus, latencyMs: Math.max(0, Date.now() - startedAt), code: lastStatus ? `http_${lastStatus}` : "probe_failed", message: msg, messageEn: msgEn };
+}
+
+export async function detectRelayLive(cfg, secretValue) {
+  const baseUrl = String((cfg && (cfg.baseURL || cfg.baseUrl || cfg.url)) || "").trim();
+  const hostProto = inferProtocol(baseUrl, "");
+  const candidates = [];
+  const push = (p) => { if (p && !candidates.includes(p)) candidates.push(p); };
+  if (hostProto !== "auto") push(hostProto);
+  push("oneapi");
+  push("credits");
+  push("litellm");
+  if (cfg && String(cfg.userId || "").trim()) push("newapi-user");
+  push("openai_billing");
+  push("openrouter");
+  push("deepseek");
+  push("siliconflow");
+  push("kimi");
+  push("glm");
+  push("qwen");
+  push("minimax");
+
+  let bestErr = null;
+  for (const proto of candidates) {
+    const res = await probeRelayLive({ ...(cfg || {}), protocol: proto }, secretValue);
+    if (res && res.ok) {
+      return {
+        ...res,
+        protocol: proto,
+        quotaPerUnit: proto === "newapi-user" ? (parseFiniteNum(cfg && cfg.quotaPerUnit) || 500000) : undefined,
+        message: `识别为 ${proto} · ${res.label}`,
+        messageEn: `Detected ${proto} · ${res.labelEn || res.label}`,
+      };
+    }
+    if (!bestErr || pickHigherPriorityStatus(bestErr.status || 0, res.status || 0) === (res.status || 0)) {
+      bestErr = res;
+    }
+    if (res && (res.code === "unsafe_url" || res.code === "missing_key")) return res;
+  }
+  return bestErr || { ok: false, status: 0, code: "detect_failed", message: "未能自动识别协议", messageEn: "Could not auto-detect protocol" };
 }

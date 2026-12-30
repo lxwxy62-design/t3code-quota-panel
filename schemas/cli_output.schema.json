@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/lxwxy62-design/t3code-quota-panel/schemas/cli_output.schema.json",
+  "title": "quota_cli.py v2.0.0 Output Contract",
+  "type": "object",
+  "required": ["schemaVersion", "version"],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "version": { "type": "string", "minLength": 1 }
+  }
+}

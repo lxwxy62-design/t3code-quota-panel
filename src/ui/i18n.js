@@ -78,8 +78,17 @@ function jadeCreateI18n(doc, win, opts, getLangPref, resetGraceMs) {
   }
   const stripOfficial = s => String(s || "").replace(/^官方(\s*·\s*)?/, "").replace(/^Official(\s*·\s*)?/i, "").trim()
   const pct = v => v === null || !Number.isFinite(v) ? "—" : v === 0 ? "0%" : v > 0 && v < 0.1 ? "<0.1%" : Number(v.toFixed(1)) + "%"
-  const bjDate = t => new Date(t + 28800000).toISOString().slice(5, 16).replace("T", " ").replace("-", "/")
-  const bjTime = t => new Date(t + 28800000).toISOString().slice(11, 16)
+  const pad2 = n => String(n).padStart(2, "0")
+  const localDate = t => {
+    const d = new Date(t)
+    return pad2(d.getMonth() + 1) + "/" + pad2(d.getDate()) + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes())
+  }
+  const localTime = t => {
+    const d = new Date(t)
+    return pad2(d.getHours()) + ":" + pad2(d.getMinutes())
+  }
+  const bjDate = localDate
+  const bjTime = localTime
   function countdown(reset) {
     if (!Number.isFinite(reset)) return tr("未提供重置时间", "No reset time")
     const diffMs = reset - Date.now()
@@ -107,15 +116,19 @@ function jadeCreateI18n(doc, win, opts, getLangPref, resetGraceMs) {
       const m = Math.max(1, Math.ceil((reset - now) / 60000))
       return tr("剩 " + m + " 分", m + "m left")
     }
-    const stamp = bjDate(reset)
-    const days = Math.floor((reset + 28800000) / 86400000) - Math.floor((now + 28800000) / 86400000)
+    const rDt = new Date(reset)
+    const nDt = new Date(now)
+    const stamp = localDate(reset)
+    const rDay = Date.UTC(rDt.getFullYear(), rDt.getMonth(), rDt.getDate())
+    const nDay = Date.UTC(nDt.getFullYear(), nDt.getMonth(), nDt.getDate())
+    const days = Math.round((rDay - nDay) / 86400000)
     if (days === 0) return stamp.slice(6)
     if (days === 1) return tr("明 ", "Tmr ") + stamp.slice(6)
     if (days >= 2 && days < 7) {
-      const wd = new Date(reset + 28800000).getUTCDay()
+      const wd = rDt.getDay()
       return tr("周" + "日一二三四五六"[wd] + " ", ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][wd] + " ") + stamp.slice(6)
     }
     return stamp.slice(0, 5)
   }
-  return { isEnNow, tr, trFullLabel, trTag, trPlan, trPeriod, fmtBalDisplay, rowLabel, trBalLabel, stripOfficial, pct, bjDate, bjTime, countdown, compactCountdown, compactReset }
+  return { isEnNow, tr, trFullLabel, trTag, trPlan, trPeriod, fmtBalDisplay, rowLabel, trBalLabel, stripOfficial, pct, localDate, localTime, bjDate, bjTime, countdown, compactCountdown, compactReset }
 }

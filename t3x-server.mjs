@@ -1,5 +1,5 @@
-// Read-only + safe relay management T3X background bridge for T3 Quota Panel v1.4.0 (apiVersion 11, entries.server).
-// Generated deterministically by scripts/build_bundle.py from src/shared/protocol_specs.json and src/t3x/server/{secrets,probes,scanner,self_heal,index}.mjs.
+// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.0.0 (apiVersion 11, entries.server).
+// Generated deterministically by scripts/build_bundle.py from src/shared/protocol_specs.json and src/t3x/server/{secrets,probes,scanner,self_heal,store,index}.mjs.
 import { spawn, spawnSync } from "node:child_process";
 import fsp from "node:fs/promises";
 import os from "node:os";
@@ -24,7 +24,14 @@ const PROTOCOL_SPECS = {
     "minimax",
     "qwen",
     "dashscope",
+    "litellm",
+    "openai_org",
+    "anthropic_org",
     "openai_billing",
+    "veloera",
+    "sub2api",
+    "onehub",
+    "donehub",
     "credits",
     "custom",
     "budget"
@@ -32,12 +39,24 @@ const PROTOCOL_SPECS = {
   "aliases": {
     "moonshot": "kimi",
     "zhipu": "glm",
-    "dashscope": "qwen"
+    "dashscope": "qwen",
+    "veloera": "credits",
+    "sub2api": "credits",
+    "onehub": "oneapi",
+    "donehub": "oneapi"
   },
   "hostRules": [
     [
       "openrouter.ai",
       "openrouter"
+    ],
+    [
+      "api.openai.com",
+      "openai_org"
+    ],
+    [
+      "api.anthropic.com",
+      "anthropic_org"
     ],
     [
       "api.deepseek.com",
@@ -143,6 +162,24 @@ const PROTOCOL_SPECS = {
         "credits"
       ]
     ],
+    "litellm": [
+      [
+        "/key/info",
+        "litellm"
+      ]
+    ],
+    "openai_org": [
+      [
+        "/v1/organization/costs",
+        "openai_org"
+      ]
+    ],
+    "anthropic_org": [
+      [
+        "/v1/organizations/cost_report",
+        "anthropic_org"
+      ]
+    ],
     "openai_billing": [
       [
         "/dashboard/billing/credit_grants",
@@ -191,6 +228,10 @@ const PROTOCOL_SPECS = {
         "credits"
       ],
       [
+        "/key/info",
+        "litellm"
+      ],
+      [
         "/dashboard/billing/credit_grants",
         "openai_billing"
       ]
@@ -199,10 +240,27 @@ const PROTOCOL_SPECS = {
 };
 const secretsFileCache = new Map();
 const decryptedCache = new Map();
+let _vaultBackendCache = null;
 
 export function clearSecretsCache() {
   secretsFileCache.clear();
   decryptedCache.clear();
+  _vaultBackendCache = null;
+}
+
+export function vaultBackendInfo() {
+  if (_vaultBackendCache) return _vaultBackendCache;
+  if (process.platform === "win32") _vaultBackendCache = "dpapi";
+  else if (process.platform === "darwin") {
+    const r = spawnSync("security", ["-h"], { stdio: "ignore", timeout: 1500 });
+    _vaultBackendCache = r && !r.error ? "keychain" : "file-0600";
+  } else if (process.platform === "linux") {
+    const r = spawnSync("secret-tool", ["--help"], { stdio: "ignore", timeout: 1500 });
+    _vaultBackendCache = r && !r.error ? "libsecret" : "file-0600";
+  } else {
+    _vaultBackendCache = "file-0600";
+  }
+  return _vaultBackendCache;
 }
 
 export const FORBIDDEN_HEADERS = new Set([
@@ -452,15 +510,99 @@ export async function loadSecretsMap(dir = quotaDir()) {
   }
 }
 
+function runCmdAsync(cmd, args, inputStr = "", timeoutMs = 6000) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd, args, {
+      windowsHide: true,
+      stdio: ["pipe", "pipe", "ignore"],
+    });
+    let out = "";
+    let settled = false;
+    const done = (fn, val) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      fn(val);
+    };
+    const timer = setTimeout(() => {
+      try { child.kill(); } catch {}
+      done(reject, new Error(`${cmd} timeout`));
+    }, timeoutMs);
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => { out += chunk; });
+    child.on("error", (err) => done(reject, err));
+    child.on("close", (code) => {
+      if (code === 0) done(resolve, out);
+      else done(reject, new Error(`${cmd} exit ${code}`));
+    });
+    child.stdin.on("error", () => {});
+    if (inputStr) child.stdin.end(inputStr, "utf8");
+    else child.stdin.end();
+  });
+}
+
+async function keychainProtectAsync(ref, plain) {
+  if (process.platform !== "darwin" || !ref || !plain) return null;
+  try {
+    await runCmdAsync("security", ["add-generic-password", "-U", "-s", "t3-quota-panel", "-a", ref, "-w", plain], "", 5000);
+    return `keychain:${ref}`;
+  } catch {
+    return null;
+  }
+}
+
+async function keychainUnprotectAsync(ref) {
+  if (process.platform !== "darwin" || !ref) return "";
+  try {
+    return (await runCmdAsync("security", ["find-generic-password", "-s", "t3-quota-panel", "-a", ref, "-w"], "", 5000)).trim();
+  } catch {
+    return "";
+  }
+}
+
+async function libsecretProtectAsync(ref, plain) {
+  if (process.platform !== "linux" || !ref || !plain) return null;
+  try {
+    await runCmdAsync("secret-tool", ["store", "--label=T3 Quota Panel", "service", "t3-quota-panel", "key", ref], plain, 5000);
+    return `libsecret:${ref}`;
+  } catch {
+    return null;
+  }
+}
+
+async function libsecretUnprotectAsync(ref) {
+  if (process.platform !== "linux" || !ref) return "";
+  try {
+    return (await runCmdAsync("secret-tool", ["lookup", "service", "t3-quota-panel", "key", ref], "", 5000)).trim();
+  } catch {
+    return "";
+  }
+}
+
 export async function saveSecretsMap(secretsMap, dir = quotaDir()) {
   const entries = [];
   for (const [k, v] of Object.entries(secretsMap || {})) {
     if (typeof v !== "string" || !v.trim()) continue;
     entries.push([k, v.trim()]);
   }
-  const encrypted = process.platform === "win32" && entries.length
-    ? await dpapiProtectBatchAsync(entries.map((x) => x[1]))
-    : entries.map((x) => x[1]);
+  let encrypted;
+  if (process.platform === "win32" && entries.length) {
+    encrypted = await dpapiProtectBatchAsync(entries.map((x) => x[1]));
+  } else if (process.platform === "darwin" && entries.length) {
+    encrypted = [];
+    for (const [k, v] of entries) {
+      if (v.startsWith("keychain:")) encrypted.push(v);
+      else encrypted.push((await keychainProtectAsync(k, v)) || v);
+    }
+  } else if (process.platform === "linux" && entries.length) {
+    encrypted = [];
+    for (const [k, v] of entries) {
+      if (v.startsWith("libsecret:")) encrypted.push(v);
+      else encrypted.push((await libsecretProtectAsync(k, v)) || v);
+    }
+  } else {
+    encrypted = entries.map((x) => x[1]);
+  }
   const out = {};
   for (let i = 0; i < entries.length; i++) {
     out[entries[i][0]] = encrypted[i];
@@ -469,7 +611,9 @@ export async function saveSecretsMap(secretsMap, dir = quotaDir()) {
   await atomicWritePrivateJson(fp, out);
   clearSecretsCache();
   for (let i = 0; i < entries.length; i++) {
-    if (encrypted[i].startsWith("dpapi:")) decryptedCache.set(encrypted[i], entries[i][1]);
+    if (/^(dpapi|keychain|libsecret):/.test(encrypted[i]) && !/^(dpapi|keychain|libsecret):/.test(entries[i][1])) {
+      decryptedCache.set(encrypted[i], entries[i][1]);
+    }
   }
   return out;
 }
@@ -504,7 +648,10 @@ export async function resolveSecretForRelay(entry, secretsMap, explicitSecret) {
   const ref = String((entry && entry.secretRef) || "").trim();
   if (ref && secretsMap && typeof secretsMap === "object" && typeof secretsMap[ref] === "string" && secretsMap[ref].trim()) {
     const stored = secretsMap[ref].trim();
-    return stored.startsWith("dpapi:") ? await dpapiUnprotectAsync(stored) : stored;
+    if (stored.startsWith("dpapi:")) return await dpapiUnprotectAsync(stored);
+    if (stored.startsWith("keychain:")) return decryptedCache.get(stored) || await keychainUnprotectAsync(stored.slice(9).trim() || ref);
+    if (stored.startsWith("libsecret:")) return decryptedCache.get(stored) || await libsecretUnprotectAsync(stored.slice(10).trim() || ref);
+    return stored;
   }
   return "";
 }
@@ -620,6 +767,13 @@ export function parseProbePayload(proto, payload, cfg) {
     label: `额度 ${u}${fmtNum(rem)}/${u}${fmtNum(tot)}`,
     labelEn: `Quota ${u}${fmtNum(rem)}/${u}${fmtNum(tot)}`,
   });
+  const mkSpent = (spent, u) => ({
+    unlimited: false,
+    balance: null,
+    unit: u,
+    label: `已花 ${u}${fmtNum(spent)}`,
+    labelEn: `Spent ${u}${fmtNum(spent)}`,
+  });
   if (proto === "oneapi" || proto === "newapi" || proto === "workbuddy") {
     if (payload.code === false || !payload.data || typeof payload.data !== "object") return null;
     if (payload.data.unlimited_quota === true) return { unlimited: true, balance: null, unit: "", label: "不限额", labelEn: "Unlimited" };
@@ -700,6 +854,50 @@ export function parseProbePayload(proto, payload, cfg) {
     if (bal === null) return null;
     return mkBal(bal, currencyUnit(d.currency, "¥"));
   }
+  if (proto === "litellm") {
+    if (payload.error) return null;
+    const info = payload.info && typeof payload.info === "object" ? payload.info : payload;
+    const maxBudget = parseFiniteNum(info.max_budget);
+    const spend = parseFiniteNum(info.spend);
+    if (maxBudget !== null && maxBudget > 0) {
+      return mkQuota(Math.max(0, maxBudget - (spend ?? 0)), maxBudget, "$");
+    }
+    if (spend !== null && maxBudget === null) return mkSpent(spend, "$");
+    return null;
+  }
+  if (proto === "openai_org") {
+    if (payload.error || !Array.isArray(payload.data)) return null;
+    let spent = 0;
+    for (const bucket of payload.data) {
+      const results = bucket && Array.isArray(bucket.results) ? bucket.results : [];
+      for (const res of results) {
+        const amt = res && res.amount;
+        const val = amt && typeof amt === "object" ? parseFiniteNum(amt.value) : parseFiniteNum(amt);
+        if (val !== null) spent += val;
+      }
+    }
+    spent = Math.round(spent * 10000) / 10000;
+    const bt = parseFiniteNum(cfg && cfg.budgetTotal);
+    return bt && bt > 0 ? mkQuota(Math.max(0, bt - spent), bt, "$") : mkSpent(spent, "$");
+  }
+  if (proto === "anthropic_org") {
+    if (payload.error || !Array.isArray(payload.data)) return null;
+    let spent = 0;
+    for (const bucket of payload.data) {
+      const results = bucket && Array.isArray(bucket.results) ? bucket.results : [];
+      for (const res of results) {
+        if (!res || typeof res !== "object") continue;
+        const cents = parseFiniteNum(res.amount_cents);
+        if (cents !== null) { spent += cents / 100; continue; }
+        const amt = res.amount;
+        const val = amt && typeof amt === "object" ? parseFiniteNum(amt.value) : parseFiniteNum(amt);
+        if (val !== null) spent += val;
+      }
+    }
+    spent = Math.round(spent * 10000) / 10000;
+    const bt = parseFiniteNum(cfg && cfg.budgetTotal);
+    return bt && bt > 0 ? mkQuota(Math.max(0, bt - spent), bt, "$") : mkSpent(spent, "$");
+  }
   if (proto === "openai_billing") {
     if (payload.error) return null;
     const avail = parseFiniteNum(payload.total_available);
@@ -772,6 +970,7 @@ export async function probeRelayLive(cfg, secretValue) {
       messageEn: "No API key found (configure env var or local secret)",
     };
   }
+  const startedAt = Date.now();
   const rootUrl = baseUrl.replace(/\/+$/, "").replace(/\/v1\/?$/, "");
   const proto = protoHint;
   const extraHeaders = sanitizeHeaders(cfg && cfg.headers);
@@ -801,17 +1000,37 @@ export async function probeRelayLive(cfg, secretValue) {
     steps = _loadedProtocolSpecs.endpoints[canon] || _loadedProtocolSpecs.endpoints.auto;
   }
 
+  const nowDt = new Date();
+  const monthStart = new Date(nowDt.getFullYear(), nowDt.getMonth(), 1);
+  const startEpoch = Math.floor(monthStart.getTime() / 1000);
+  const startIsoZ = monthStart.toISOString().replace(/\.\d{3}Z$/, "Z");
+  const buildReqUrl = (ep, pKind) => {
+    if (pKind === "openai_org") return `${rootUrl}${ep}?start_time=${startEpoch}&bucket_width=1d&limit=31`;
+    if (pKind === "anthropic_org") return `${rootUrl}${ep}?starting_at=${encodeURIComponent(startIsoZ)}&bucket_width=1d`;
+    return rootUrl + ep;
+  };
+  const buildHeaders = (pKind) => {
+    const hdrs = { Accept: "application/json", ...extraHeaders };
+    if (pKind === "anthropic_org") {
+      if (!Object.keys(hdrs).some((k) => k.toLowerCase() === "x-api-key")) hdrs["x-api-key"] = token;
+      if (!Object.keys(hdrs).some((k) => k.toLowerCase() === "anthropic-version")) hdrs["anthropic-version"] = "2023-06-01";
+    } else {
+      hdrs.Authorization = `Bearer ${token}`;
+    }
+    return hdrs;
+  };
+
   let lastStatus = 0;
   let lastErr = "";
   let lastErrEn = "";
-  const doFetchJson = async (p) => {
+  const doFetchJson = async (p, pKind = proto) => {
     const ctrl = typeof AbortController === "function" ? new AbortController() : null;
     const t = ctrl ? setTimeout(() => ctrl.abort(), 4500) : null;
     try {
-      const resp = await fetch(rootUrl + p, {
+      const resp = await fetch(buildReqUrl(p, pKind), {
         method: "GET",
         redirect: "error",
-        headers: { Authorization: `Bearer ${token}`, Accept: "application/json", ...extraHeaders },
+        headers: buildHeaders(pKind),
         signal: ctrl ? ctrl.signal : undefined,
       });
       if (resp.status !== 200) {
@@ -834,14 +1053,17 @@ export async function probeRelayLive(cfg, secretValue) {
   };
 
   for (const [ep, pKind] of steps) {
-    const data = await doFetchJson(ep);
+    const data = await doFetchJson(ep, pKind);
     if (!data) continue;
     const parsed = parseProbePayload(pKind, data, cfg);
     if (parsed) {
+      const latencyMs = Math.max(0, Date.now() - startedAt);
       return {
         ok: true,
         status: 200,
         protocol: proto,
+        endpoint: ep,
+        latencyMs,
         code: "ok",
         message: `成功：${parsed.label}`,
         messageEn: `OK: ${parsed.labelEn || parsed.label}`,
@@ -851,19 +1073,21 @@ export async function probeRelayLive(cfg, secretValue) {
   }
 
   if (proto === "oneapi" || proto === "newapi" || proto === "auto") {
-    const sub = await doFetchJson("/v1/dashboard/billing/subscription");
+    const sub = await doFetchJson("/v1/dashboard/billing/subscription", proto);
     const hardLimit = parseFiniteNum(sub && sub.hard_limit_usd);
     if (hardLimit !== null && hardLimit > 0) {
       const now = new Date();
       const sDate = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}-01`;
       const eDate = now.toISOString().slice(0, 10);
-      const usage = await doFetchJson(`/v1/dashboard/billing/usage?start_date=${sDate}&end_date=${eDate}`);
+      const usage = await doFetchJson(`/v1/dashboard/billing/usage?start_date=${sDate}&end_date=${eDate}`, proto);
       const cents = parseFiniteNum(usage && usage.total_usage);
       const avail = cents !== null ? Math.max(0, hardLimit - cents / 100) : hardLimit;
+      const latencyMs = Math.max(0, Date.now() - startedAt);
       return {
         ok: true,
         status: 200,
         protocol: proto,
+        latencyMs,
         code: "ok",
         balance: avail,
         unit: "$",
@@ -897,7 +1121,46 @@ export async function probeRelayLive(cfg, secretValue) {
     msg = lastErr;
     msgEn = lastErrEn || lastErr;
   }
-  return { ok: false, status: lastStatus, code: lastStatus ? `http_${lastStatus}` : "probe_failed", message: msg, messageEn: msgEn };
+  return { ok: false, status: lastStatus, latencyMs: Math.max(0, Date.now() - startedAt), code: lastStatus ? `http_${lastStatus}` : "probe_failed", message: msg, messageEn: msgEn };
+}
+
+export async function detectRelayLive(cfg, secretValue) {
+  const baseUrl = String((cfg && (cfg.baseURL || cfg.baseUrl || cfg.url)) || "").trim();
+  const hostProto = inferProtocol(baseUrl, "");
+  const candidates = [];
+  const push = (p) => { if (p && !candidates.includes(p)) candidates.push(p); };
+  if (hostProto !== "auto") push(hostProto);
+  push("oneapi");
+  push("credits");
+  push("litellm");
+  if (cfg && String(cfg.userId || "").trim()) push("newapi-user");
+  push("openai_billing");
+  push("openrouter");
+  push("deepseek");
+  push("siliconflow");
+  push("kimi");
+  push("glm");
+  push("qwen");
+  push("minimax");
+
+  let bestErr = null;
+  for (const proto of candidates) {
+    const res = await probeRelayLive({ ...(cfg || {}), protocol: proto }, secretValue);
+    if (res && res.ok) {
+      return {
+        ...res,
+        protocol: proto,
+        quotaPerUnit: proto === "newapi-user" ? (parseFiniteNum(cfg && cfg.quotaPerUnit) || 500000) : undefined,
+        message: `识别为 ${proto} · ${res.label}`,
+        messageEn: `Detected ${proto} · ${res.labelEn || res.label}`,
+      };
+    }
+    if (!bestErr || pickHigherPriorityStatus(bestErr.status || 0, res.status || 0) === (res.status || 0)) {
+      bestErr = res;
+    }
+    if (res && (res.code === "unsafe_url" || res.code === "missing_key")) return res;
+  }
+  return bestErr || { ok: false, status: 0, code: "detect_failed", message: "未能自动识别协议", messageEn: "Could not auto-detect protocol" };
 }
 
 export async function scanLocalConfigSources(existingRelays = []) {
@@ -1038,15 +1301,8 @@ export function ensureCollectorAlive(opts = {}) {
   }
 }
 
-// Read-only + safe relay management T3X background bridge for T3 Quota Panel v1.3.0 (apiVersion 11, entries.server).
-// Exposes 7-day samples, relay balance history, read-only health summary, DPAPI/0600 relay config CRUD/testing, budget ledgers, local config scan, collector self-healing, and throttled loopback refresh.
-// Never prints, logs, or returns route tokens, plaintext API keys, or secret values. Cross-platform (Windows/macOS/Linux).
-
-
-const PORT = 48673;
 const MAX_POINTS = 140;
 const RECENT_WINDOW_SEC = 7200;
-const BJ_OFFSET_MS = 8 * 3600 * 1000;
 const ROUTE_RE = /^[A-Za-z0-9_-]{8,128}$/;
 const PROVIDER_MAP = {
   codex: "codex",
@@ -1073,11 +1329,12 @@ function round2(n) {
   return Math.round(n * 100) / 100;
 }
 
-function bjDayKey(tsMs) {
-  return new Date(tsMs + BJ_OFFSET_MS).toISOString().slice(0, 10);
+export function localDayKey(tsMs) {
+  const d = new Date(tsMs);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-async function readJsonSafe(filePath, fallback, lastGoodKey) {
+export async function readJsonSafe(filePath, fallback, lastGoodKey) {
   try {
     const raw = await fsp.readFile(filePath, "utf8");
     const parsed = JSON.parse(raw.replace(/^\uFEFF/, ""));
@@ -1124,23 +1381,7 @@ export function normalizeWindowKey(rawId) {
   return s;
 }
 
-export function buildHealthSummary(rawStatus, relayCount, nowSec) {
-  if (!rawStatus || typeof rawStatus !== "object") {
-    return { ok: false, statusAt: null, ageSec: null, stale: true, result: null, sources: [], staleFallback: [], relayErrors: {}, dshAttempts: 1, relayCount };
-  }
-  const atSec = Number.isFinite(Number(rawStatus.at)) ? Number(rawStatus.at) : null;
-  const nextAtSec = Number.isFinite(Number(rawStatus.nextAt)) ? Number(rawStatus.nextAt) : null;
-  const ageSec = atSec != null ? Math.max(0, Math.round(nowSec - atSec)) : null;
-  const stale = atSec == null || (nextAtSec != null ? nowSec > nextAtSec + 120 : ageSec > 600);
-  const sources = Array.isArray(rawStatus.sources) ? rawStatus.sources.filter((x) => typeof x === "string").slice(0, 32) : [];
-  const staleFallback = Array.isArray(rawStatus.staleFallback) ? rawStatus.staleFallback.filter((x) => typeof x === "string").slice(0, 32) : [];
-  const relayErrors = sanitizeRelayErrors(rawStatus.relayErrors);
-  const result = typeof rawStatus.result === "string" ? rawStatus.result : null;
-  const dshAttempts = Number.isFinite(Number(rawStatus.dshAttempts)) ? Math.max(1, Math.round(Number(rawStatus.dshAttempts))) : 1;
-  return { ok: result === "ok" && !stale && staleFallback.length === 0, statusAt: atSec != null ? atSec * 1000 : null, ageSec, stale, result, sources, staleFallback, relayErrors, dshAttempts, relayCount };
-}
-
-function sanitizeRelayErrors(raw) {
+export function sanitizeRelayErrors(raw) {
   const out = {};
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
   for (const [slug, info] of Object.entries(raw)) {
@@ -1154,12 +1395,52 @@ function sanitizeRelayErrors(raw) {
   return out;
 }
 
+export function sanitizeRelayMetrics(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  for (const [slug, info] of Object.entries(raw)) {
+    if (!info || typeof info !== "object") continue;
+    const cleanSlug = slugifyRelayId(slug);
+    const latencyMs = Number.isFinite(Number(info.latencyMs)) ? Math.max(0, Math.round(Number(info.latencyMs))) : 0;
+    const lastOkAt = Number.isFinite(Number(info.lastOkAt)) ? Math.max(0, Math.round(Number(info.lastOkAt))) : 0;
+    out[cleanSlug] = { latencyMs, lastOkAt };
+  }
+  return out;
+}
+
+export function buildHealthSummary(rawStatus, relayCount, nowSec) {
+  const vaultBackend = vaultBackendInfo();
+  if (!rawStatus || typeof rawStatus !== "object") {
+    return {
+      ok: false, statusAt: null, ageSec: null, stale: true, result: null,
+      sources: [], staleFallback: [], relayErrors: {}, relayMetrics: {},
+      dshAttempts: 1, relayCount, vaultBackend,
+    };
+  }
+  const atSec = Number.isFinite(Number(rawStatus.at)) ? Number(rawStatus.at) : null;
+  const nextAtSec = Number.isFinite(Number(rawStatus.nextAt)) ? Number(rawStatus.nextAt) : null;
+  const ageSec = atSec != null ? Math.max(0, Math.round(nowSec - atSec)) : null;
+  const stale = atSec == null || (nextAtSec != null ? nowSec > nextAtSec + 120 : ageSec > 600);
+  const sources = Array.isArray(rawStatus.sources) ? rawStatus.sources.filter((x) => typeof x === "string").slice(0, 32) : [];
+  const staleFallback = Array.isArray(rawStatus.staleFallback) ? rawStatus.staleFallback.filter((x) => typeof x === "string").slice(0, 32) : [];
+  const relayErrors = sanitizeRelayErrors(rawStatus.relayErrors);
+  const relayMetrics = sanitizeRelayMetrics(rawStatus.relayMetrics);
+  const result = typeof rawStatus.result === "string" ? rawStatus.result : null;
+  const dshAttempts = Number.isFinite(Number(rawStatus.dshAttempts)) ? Math.max(1, Math.round(Number(rawStatus.dshAttempts))) : 1;
+  return {
+    ok: result === "ok" && !stale && staleFallback.length === 0,
+    statusAt: atSec != null ? atSec * 1000 : null,
+    ageSec, stale, result, sources, staleFallback, relayErrors, relayMetrics,
+    dshAttempts, relayCount, vaultBackend,
+  };
+}
+
 export function computeRelaySeries(rawRelays, nowSec) {
   const relayBalances = {};
   const relayStats = {};
   if (!rawRelays || typeof rawRelays !== "object" || Array.isArray(rawRelays)) return { relayBalances, relayStats };
   const cutoffSec = nowSec - 604800;
-  const todayBj = bjDayKey(nowSec * 1000);
+  const todayLocal = localDayKey(nowSec * 1000);
   for (const [slug, arr] of Object.entries(rawRelays)) {
     if (!slug || !Array.isArray(arr)) continue;
     const valid = arr
@@ -1174,7 +1455,7 @@ export function computeRelaySeries(rawRelays, nowSec) {
       if (curr < prev) {
         const drop = prev - curr;
         totalDrop += drop;
-        if (bjDayKey(tsSec * 1000) === todayBj) todayDrop += drop;
+        if (localDayKey(tsSec * 1000) === todayLocal) todayDrop += drop;
       }
     }
     const firstTs = valid[0][0];
@@ -1187,7 +1468,7 @@ export function computeRelaySeries(rawRelays, nowSec) {
   return { relayBalances, relayStats };
 }
 
-function sanitizeRelayForUi(item, secretsMap, relayErrors) {
+export function sanitizeRelayForUi(item, secretsMap, relayErrors, relayMetrics) {
   const id = String(item.id || item.slug || item.label || "").trim();
   const slug = slugifyRelayId(id);
   const baseURL = String(item.baseURL || item.baseUrl || item.url || "").trim();
@@ -1199,6 +1480,7 @@ function sanitizeRelayForUi(item, secretsMap, relayErrors) {
     (secretRef && secretsMap && typeof secretsMap[secretRef] === "string" && secretsMap[secretRef].trim())
   );
   const lastError = protocol !== "budget" && relayErrors && relayErrors[slug] ? relayErrors[slug] : null;
+  const lastMetric = protocol !== "budget" && relayMetrics && relayMetrics[slug] ? relayMetrics[slug] : null;
   return {
     id: id || slug,
     slug,
@@ -1212,6 +1494,8 @@ function sanitizeRelayForUi(item, secretsMap, relayErrors) {
     secretRef,
     hasSecret,
     lastError,
+    lastMetric,
+    headers: sanitizeHeaders(item.headers),
     userId: item.userId != null ? String(item.userId) : "",
     userIdHeader: String(item.userIdHeader || "New-Api-User"),
     quotaPerUnit: parseFiniteNum(item.quotaPerUnit) ?? 500000,
@@ -1226,22 +1510,26 @@ function sanitizeRelayForUi(item, secretsMap, relayErrors) {
     budgetTotal: parseFiniteNum(item.budgetTotal),
     budgetStart: String(item.budgetStart || ""),
     budgetProvider: String(item.budgetProvider || "all"),
+    budgetCycle: item.budgetCycle === "monthly" ? "monthly" : "none",
+    budgetResetDay: Math.max(1, Math.min(28, Math.round(parseFiniteNum(item.budgetResetDay) ?? 1))),
+    budgetCalibratedBalance: parseFiniteNum(item.budgetCalibratedBalance),
+    budgetCalibratedAt: String(item.budgetCalibratedAt || ""),
   };
 }
 
-async function readRelaysDoc() {
+export async function readRelaysDoc() {
   const raw = await readJsonFile(path.join(quotaDir(), "relays.json"), { relays: [] });
   if (Array.isArray(raw)) return raw.filter((x) => x && typeof x === "object");
   if (raw && Array.isArray(raw.relays)) return raw.relays.filter((x) => x && typeof x === "object");
   return [];
 }
 
-async function readCollectorConfig() {
+export async function readCollectorConfig() {
   const raw = await readJsonFile(path.join(quotaDir(), "config.json"), {});
   return { copilotProbe: raw && typeof raw.copilotProbe === "boolean" ? raw.copilotProbe : true };
 }
 
-async function loadHealth() {
+export async function loadHealth() {
   const dir = quotaDir();
   const nowSec = Math.floor(Date.now() / 1000);
   const [rawRelays, rawStatus] = await Promise.all([
@@ -1252,7 +1540,7 @@ async function loadHealth() {
   return buildHealthSummary(rawStatus, relayCount, nowSec);
 }
 
-async function loadHistory(rawHours) {
+export async function loadHistory(rawHours) {
   const parsedHours = Number(rawHours);
   const hours = Number.isFinite(parsedHours) ? Math.max(1, Math.min(168, Math.round(parsedHours))) : 168;
   const dir = quotaDir();
@@ -1330,6 +1618,10 @@ async function loadHistory(rawHours) {
         budgetTotal: parseFiniteNum(item.budgetTotal) ?? 0,
         budgetStart: String(item.budgetStart || ""),
         budgetProvider: String(item.budgetProvider || "all"),
+        budgetCycle: item.budgetCycle === "monthly" ? "monthly" : "none",
+        budgetResetDay: Math.max(1, Math.min(28, Math.round(parseFiniteNum(item.budgetResetDay) ?? 1))),
+        budgetCalibratedBalance: parseFiniteNum(item.budgetCalibratedBalance),
+        budgetCalibratedAt: String(item.budgetCalibratedAt || ""),
         unit: item.unit != null && String(item.unit) ? String(item.unit) : "$",
         warnBelow: parseFiniteNum(item.warnBelow),
         hotBelow: parseFiniteNum(item.hotBelow),
@@ -1339,12 +1631,155 @@ async function loadHistory(rawHours) {
   return { hours, samples: downsample(series, MAX_POINTS), recentPoints, relayBalances, relayStats, relayMeta, budgets, health, statusAt: health.statusAt, result: health.result, sources: health.sources };
 }
 
+export function exportRelaysTemplate(items) {
+  const relays = (Array.isArray(items) ? items : []).map((it) => {
+    const protocol = inferProtocol(it.baseURL || it.baseUrl || it.url || "", it.protocol);
+    const out = {
+      id: slugifyRelayId(it.id || it.slug || it.label || ""),
+      label: String(it.label || it.id || "").trim(),
+      protocol,
+      carrier: String(it.carrier || "balances").trim().toLowerCase() || "balances",
+    };
+    if (protocol === "budget") {
+      out.unit = it.unit != null && String(it.unit) ? String(it.unit) : "$";
+      out.budgetTotal = parseFiniteNum(it.budgetTotal) ?? 0;
+      if (it.budgetStart) out.budgetStart = String(it.budgetStart);
+      out.budgetProvider = String(it.budgetProvider || "all");
+      out.budgetCycle = it.budgetCycle === "monthly" ? "monthly" : "none";
+      if (out.budgetCycle === "monthly") out.budgetResetDay = Math.max(1, Math.min(28, Math.round(parseFiniteNum(it.budgetResetDay) ?? 1)));
+    } else {
+      if (it.baseURL) out.baseURL = String(it.baseURL).trim();
+      if (it.apiKeyEnv) out.apiKeyEnv = String(it.apiKeyEnv).trim();
+      if (it.unit) out.unit = String(it.unit).slice(0, 8);
+      if (protocol === "newapi-user" && parseFiniteNum(it.quotaPerUnit)) out.quotaPerUnit = parseFiniteNum(it.quotaPerUnit);
+      if (protocol === "custom") {
+        if (it.endpoint) out.endpoint = String(it.endpoint);
+        if (it.balancePath) out.balancePath = String(it.balancePath);
+        if (it.totalPath) out.totalPath = String(it.totalPath);
+        if (it.usedPath) out.usedPath = String(it.usedPath);
+        if (parseFiniteNum(it.divisor)) out.divisor = parseFiniteNum(it.divisor);
+      }
+    }
+    if (parseFiniteNum(it.warnBelow) !== null) out.warnBelow = parseFiniteNum(it.warnBelow);
+    if (parseFiniteNum(it.hotBelow) !== null) out.hotBelow = parseFiniteNum(it.hotBelow);
+    return out;
+  });
+  return { schemaVersion: 1, exportedAt: new Date().toISOString(), relays };
+}
+
+export function importRelaysTemplate(rawInput, existingItems) {
+  let doc;
+  try {
+    doc = typeof rawInput === "string" ? JSON.parse(rawInput.replace(/^\uFEFF/, "")) : rawInput;
+  } catch {
+    return { ok: false, error: "JSON 格式无效", errorEn: "Invalid JSON template" };
+  }
+  const incoming = Array.isArray(doc) ? doc : (doc && Array.isArray(doc.relays) ? doc.relays : null);
+  if (!incoming) return { ok: false, error: "缺少 relays 数组", errorEn: "Missing relays array" };
+  const existing = Array.isArray(existingItems) ? [...existingItems] : [];
+  const seen = new Set(existing.map((it) => slugifyRelayId(it.id || it.slug || it.label || "")));
+  let added = 0, skipped = 0, rejected = 0;
+  for (const raw of incoming.slice(0, 50)) {
+    if (!raw || typeof raw !== "object") { rejected++; continue; }
+    const label = String(raw.label || raw.id || "").trim().slice(0, 36);
+    if (!label) { rejected++; continue; }
+    const slug = slugifyRelayId(raw.id || raw.slug || label);
+    if (seen.has(slug)) { skipped++; continue; }
+    const protocol = inferProtocol(raw.baseURL || raw.baseUrl || "", raw.protocol);
+    const isBudget = protocol === "budget";
+    const baseURL = isBudget ? "" : String(raw.baseURL || raw.baseUrl || "").trim();
+    if (!isBudget && !isSafeRelayUrl(baseURL)) { rejected++; continue; }
+    if (protocol === "custom" && !isSafeRelPath(raw.endpoint)) { rejected++; continue; }
+    const entry = {
+      id: slug,
+      label,
+      protocol,
+      carrier: String(raw.carrier || "balances").trim().toLowerCase() || "balances",
+    };
+    if (isBudget) {
+      entry.unit = raw.unit != null && String(raw.unit) ? String(raw.unit).slice(0, 8) : "$";
+      entry.budgetTotal = parseFiniteNum(raw.budgetTotal) ?? 0;
+      if (raw.budgetStart) entry.budgetStart = String(raw.budgetStart).trim().slice(0, 16);
+      entry.budgetProvider = String(raw.budgetProvider || "all").trim().slice(0, 32) || "all";
+      entry.budgetCycle = raw.budgetCycle === "monthly" ? "monthly" : "none";
+      if (entry.budgetCycle === "monthly") entry.budgetResetDay = Math.max(1, Math.min(28, Math.round(parseFiniteNum(raw.budgetResetDay) ?? 1)));
+    } else {
+      entry.baseURL = baseURL;
+      if (raw.apiKeyEnv) entry.apiKeyEnv = String(raw.apiKeyEnv).trim();
+      if (raw.unit) entry.unit = String(raw.unit).slice(0, 8);
+      if (protocol === "newapi-user" && parseFiniteNum(raw.quotaPerUnit)) entry.quotaPerUnit = parseFiniteNum(raw.quotaPerUnit);
+      if (protocol === "custom") {
+        entry.endpoint = String(raw.endpoint).trim();
+        if (raw.balancePath) entry.balancePath = String(raw.balancePath).trim();
+        if (raw.totalPath) entry.totalPath = String(raw.totalPath).trim();
+        if (raw.usedPath) entry.usedPath = String(raw.usedPath).trim();
+        if (parseFiniteNum(raw.divisor)) entry.divisor = parseFiniteNum(raw.divisor);
+      }
+    }
+    if (parseFiniteNum(raw.warnBelow) !== null) entry.warnBelow = parseFiniteNum(raw.warnBelow);
+    if (parseFiniteNum(raw.hotBelow) !== null) entry.hotBelow = parseFiniteNum(raw.hotBelow);
+    existing.push(entry);
+    seen.add(slug);
+    added++;
+  }
+  return { ok: true, relays: existing, added, skipped, rejected };
+}
+
+function scrubLogLine(line) {
+  return String(line || "")
+    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, "Bearer [REDACTED]")
+    .replace(/sk-[A-Za-z0-9_-]{8,}/g, "sk-[REDACTED]")
+    .replace(/\/quota\/[A-Za-z0-9_-]{8,}/g, "/quota/[REDACTED]")
+    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "[EMAIL]")
+    .slice(0, 240);
+}
+
+export async function exportDiagnostics(dir = quotaDir()) {
+  const [rawStatus, items] = await Promise.all([
+    readJsonSafe(path.join(dir, "status.json"), null, "status"),
+    readRelaysDoc(),
+  ]);
+  const health = buildHealthSummary(rawStatus, items.length, Math.floor(Date.now() / 1000));
+  let failuresTail = [];
+  try {
+    const raw = await fsp.readFile(path.join(dir, "failures.log"), "utf8");
+    failuresTail = raw.split(/\r?\n/).filter(Boolean).slice(-10).map(scrubLogLine);
+  } catch {}
+  return {
+    schemaVersion: 1,
+    version: "2.0.0",
+    generatedAt: new Date().toISOString(),
+    platform: process.platform,
+    arch: process.arch,
+    node: process.version,
+    osRelease: os.release(),
+    vaultBackend: vaultBackendInfo(),
+    health,
+    relays: items.map((it) => ({
+      slug: slugifyRelayId(it.id || it.slug || it.label || ""),
+      protocol: inferProtocol(it.baseURL || it.baseUrl || "", it.protocol),
+      carrier: String(it.carrier || "balances"),
+      host: inferProtocol(it.baseURL || it.baseUrl || "", it.protocol) === "budget" ? "local" : hostSummary(it.baseURL || it.baseUrl || ""),
+      hasEnv: Boolean(it.apiKeyEnv),
+      hasSecretRef: Boolean(it.secretRef),
+      headerKeys: Object.keys(sanitizeHeaders(it.headers)),
+    })),
+    failuresTail,
+  };
+}
+
+// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.0.0 (apiVersion 11, entries.server).
+// Never prints, logs, or returns route tokens, plaintext API keys, or secret values. Cross-platform (Windows/macOS/Linux).
+
+
+const PORT = 48673;
+
 function triggerLoopbackRefresh() {
   return fsp
     .readFile(path.join(quotaDir(), "route"), "ascii")
     .then((raw) => raw.trim())
     .then((token) => {
-      if (!ROUTE_RE.test(token)) return false;
+      if (!isValidRouteToken(token)) return false;
       return new Promise((resolve) => {
         const req = http.get(
           { hostname: "127.0.0.1", port: PORT, path: `/quota/${token}?fresh=1`, timeout: 5000, headers: { Host: `127.0.0.1:${PORT}` } },
@@ -1366,7 +1801,6 @@ function triggerLoopbackRefresh() {
 }
 
 export async function activate(t3x) {
-  // Proactive non-blocking self-heal if collector exists and status is stale > 180s
   loadHealth().then((h) => {
     if (h && (h.ageSec === null || h.ageSec > 180)) ensureCollectorAlive();
   }).catch(() => {});
@@ -1387,7 +1821,8 @@ export async function activate(t3x) {
       readJsonSafe(path.join(dir, "status.json"), null, "status"),
     ]);
     const relayErrors = sanitizeRelayErrors(rawStatus && rawStatus.relayErrors);
-    return { relays: items.map((item) => sanitizeRelayForUi(item, secrets, relayErrors)), config };
+    const relayMetrics = sanitizeRelayMetrics(rawStatus && rawStatus.relayMetrics);
+    return { relays: items.map((item) => sanitizeRelayForUi(item, secrets, relayErrors, relayMetrics)), config, vaultBackend: vaultBackendInfo() };
   });
   t3x.handle("relaySave", async (params) => {
     const p = params && typeof params === "object" ? params : {};
@@ -1432,16 +1867,28 @@ export async function activate(t3x) {
       entry.budgetTotal = parseFiniteNum(p.budgetTotal) ?? 0;
       if (p.budgetStart) entry.budgetStart = String(p.budgetStart).trim().slice(0, 16);
       entry.budgetProvider = String(p.budgetProvider || "all").trim().slice(0, 32) || "all";
+      entry.budgetCycle = p.budgetCycle === "monthly" ? "monthly" : "none";
+      if (entry.budgetCycle === "monthly") {
+        entry.budgetResetDay = Math.max(1, Math.min(28, Math.round(parseFiniteNum(p.budgetResetDay) ?? 1)));
+      }
+      const calBal = parseFiniteNum(p.budgetCalibratedBalance);
+      if (calBal !== null) {
+        entry.budgetCalibratedBalance = calBal;
+        entry.budgetCalibratedAt = p.budgetCalibratedAt ? String(p.budgetCalibratedAt).trim().slice(0, 16) : localDayKey(Date.now());
+      }
     } else {
       entry.baseURL = baseURL;
       if (p.kind === "subscription" || p.kind === "relay") entry.kind = p.kind;
       if (apiKeyEnv) entry.apiKeyEnv = apiKeyEnv;
       if (secretRef) entry.secretRef = secretRef;
+      const cleanHeaders = sanitizeHeaders(p.headers);
+      if (Object.keys(cleanHeaders).length) entry.headers = cleanHeaders;
       if (p.userId != null && String(p.userId).trim()) entry.userId = String(p.userId).trim();
       if (p.userIdHeader && /^[A-Za-z0-9-]+$/.test(String(p.userIdHeader).trim())) entry.userIdHeader = String(p.userIdHeader).trim();
       const qpu = parseFiniteNum(p.quotaPerUnit);
       if (qpu && qpu > 0) entry.quotaPerUnit = qpu;
       if (p.unit != null && String(p.unit) !== "") entry.unit = String(p.unit).slice(0, 8);
+      if (p.budgetTotal !== undefined && parseFiniteNum(p.budgetTotal) !== null) entry.budgetTotal = parseFiniteNum(p.budgetTotal);
       if (protocol === "custom") {
         entry.endpoint = String(p.endpoint || "").trim();
         if (p.balancePath) entry.balancePath = String(p.balancePath).trim();
@@ -1487,6 +1934,36 @@ export async function activate(t3x) {
     const secret = await resolveSecretForRelay(p, secrets, p.secretValue);
     return probeRelayLive(p, secret);
   });
+  t3x.handle("relayDetect", async (params) => {
+    const p = params && typeof params === "object" ? params : {};
+    const secrets = await loadSecretsMap(quotaDir());
+    const secret = await resolveSecretForRelay(p, secrets, p.secretValue);
+    return detectRelayLive(p, secret);
+  });
+  t3x.handle("relayRetry", async (params) => {
+    const slug = slugifyRelayId(params && (params.slug || params.id));
+    const dir = quotaDir();
+    const [items, secrets] = await Promise.all([readRelaysDoc(), loadSecretsMap(dir)]);
+    const target = items.find((it) => slugifyRelayId(it.id || it.slug || it.label || "") === slug);
+    if (!target) return { ok: false, error: "未找到来源", errorEn: "Source not found" };
+    const secret = await resolveSecretForRelay(target, secrets);
+    const probe = await probeRelayLive(target, secret);
+    const refreshedLocalSource = await triggerLoopbackRefresh();
+    return { ...probe, refreshedLocalSource };
+  });
+  t3x.handle("relaysExport", async () => exportRelaysTemplate(await readRelaysDoc()));
+  t3x.handle("relaysImport", async (params) => {
+    const dir = quotaDir();
+    const [items, secrets] = await Promise.all([readRelaysDoc(), loadSecretsMap(dir)]);
+    const res = importRelaysTemplate(params && params.template, items);
+    if (!res.ok) return res;
+    if (res.added > 0) {
+      await atomicWritePrivateJson(path.join(dir, "relays.json"), { relays: res.relays });
+      await triggerLoopbackRefresh();
+    }
+    return { ok: true, added: res.added, skipped: res.skipped, rejected: res.rejected, relays: res.relays.map((it) => sanitizeRelayForUi(it, secrets)) };
+  });
+  t3x.handle("exportDiagnostics", async () => exportDiagnostics(quotaDir()));
   t3x.handle("scanLocalSources", async () => {
     const items = await readRelaysDoc();
     return { candidates: await scanLocalConfigSources(items) };

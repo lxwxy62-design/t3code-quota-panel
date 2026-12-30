@@ -376,6 +376,25 @@
     }
   }
 
+  function localYmd(d) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+
+  function effectiveBudgetStartDay(b, nowDate) {
+    if (b && b.budgetCycle === "monthly") {
+      const targetDay = Math.max(1, Math.min(28, Math.round(Number(b.budgetResetDay) || 1)));
+      const y = nowDate.getFullYear();
+      const m = nowDate.getMonth();
+      const d = nowDate.getDate();
+      if (d >= targetDay) return localYmd(new Date(y, m, targetDay));
+      const prevYear = m === 0 ? y - 1 : y;
+      const prevMonth = m === 0 ? 11 : m - 1;
+      const lastDay = new Date(prevYear, prevMonth + 1, 0).getDate();
+      return localYmd(new Date(prevYear, prevMonth, Math.min(targetDay, lastDay)));
+    }
+    return String((b && b.budgetStart) || "").trim();
+  }
+
   function applyBudgetLedgers(providers, budgets, usageBundle) {
     if (!Array.isArray(budgets) || !budgets.length) return providers;
     const uEntry = (usageBundle && (usageBundle["30d"] || usageBundle["7d"] || usageBundle["24h"])) || null;
@@ -386,17 +405,24 @@
       if (!Number.isFinite(n) || n <= 0) return "0";
       return Math.abs(n - Math.round(n)) < 0.05 ? String(Math.round(n)) : n.toFixed(1);
     };
-    const nowIso = new Date().toISOString();
+    const nowDate = new Date();
+    const nowIso = nowDate.toISOString();
 
     for (const b of budgets) {
       if (!b || typeof b !== "object") continue;
       const provFilter = String(b.budgetProvider || "all").toLowerCase();
-      const startDay = String(b.budgetStart || "").trim();
+      const startDay = effectiveBudgetStartDay(b, nowDate);
+      const calBal = (b.budgetCalibratedBalance !== null && b.budgetCalibratedBalance !== undefined && b.budgetCalibratedBalance !== "" && Number.isFinite(Number(b.budgetCalibratedBalance)))
+        ? Number(b.budgetCalibratedBalance)
+        : null;
+      const calAt = String(b.budgetCalibratedAt || "").trim();
+      const useCalibration = calBal !== null && calAt && (!startDay || calAt >= startDay);
+      const cutoffDay = useCalibration ? calAt : startDay;
       let spent = 0;
       for (const bk of buckets) {
         if (!bk || typeof bk !== "object") continue;
         const dayStr = String(bk.day || (bk.hourStart || "").slice(0, 10));
-        if (startDay && dayStr && dayStr < startDay) continue;
+        if (cutoffDay && dayStr && dayStr < cutoffDay) continue;
         if (provFilter && provFilter !== "all") {
           const bkProv = String(bk.provider || bk.driver || bk.providerInstanceId || bk.model || "").toLowerCase();
           if (!bkProv.includes(provFilter)) continue;
@@ -406,18 +432,20 @@
       spent = Math.max(0, Math.round(spent * 100) / 100);
       const total = Number(b.budgetTotal) || 0;
       const unit = String(b.unit || "$");
+      const rem = useCalibration ? Math.max(0, Math.round((calBal - spent) * 100) / 100) : Math.max(0, total - spent);
+      const effSpent = useCalibration && total > 0 ? Math.max(0, total - rem) : spent;
       const win = total > 0
         ? {
             id: "budget_" + b.id,
             kind: "other",
-            label: "额度 " + unit + fmt(Math.max(0, total - spent)) + "/" + unit + fmt(total),
-            usedPercent: Math.min(100, Math.max(0, Math.round((spent / total) * 1000) / 10)),
+            label: "额度 " + unit + fmt(rem) + "/" + unit + fmt(total),
+            usedPercent: Math.min(100, Math.max(0, Math.round((effSpent / total) * 1000) / 10)),
             resetsAt: null,
           }
         : {
             id: "spent_" + b.id,
             kind: "other",
-            label: "已花 " + unit + fmt(spent),
+            label: useCalibration ? ("余额 " + unit + fmt(rem)) : ("已花 " + unit + fmt(spent)),
             usedPercent: 0,
             resetsAt: null,
           };

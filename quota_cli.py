@@ -1,34 +1,46 @@
-"""T3 quota snapshot, health, relays and measured history. Only prints allowlisted fields."""
+"""T3 quota snapshot, health, relays, probe, diagnostics and measured history. Only prints allowlisted fields."""
 from __future__ import annotations
 
 import argparse
 import json
 import os
+import platform
+import re
 import subprocess
+import sys
 import time
-from datetime import datetime, timedelta, timezone
+import urllib.request
+from datetime import datetime
 from pathlib import Path
 
 from all_quota_source import (
     ROOT,
     T3_CMD,
+    _NoRedirectHandler,
     _discover_dsh_relays,
     _fetch_dsh_relays,
     _fetch_dsh_windows,
+    _fetch_relay_one_ex,
+    _infer_relay_protocol,
+    _is_safe_relay_url,
     _load_dsh_query,
+    _local_day_key,
     _norm_pct,
     _relay_host_summary,
+    _resolve_env_value,
     _resolve_t3_install,
     _safe_read_json,
 )
 from legacy import install
 
-BJ = timezone(timedelta(hours=8))
+CLI_VERSION = "2.0.0"
+SCHEMA_VERSION = 1
+LOCAL_TZ = datetime.now().astimezone().tzinfo
 
 
 def when(sec):
     if sec:
-        return datetime.fromtimestamp(sec, BJ).isoformat(timespec="seconds")
+        return datetime.fromtimestamp(sec, LOCAL_TZ).isoformat(timespec="seconds")
 
 
 def epoch(s):
@@ -42,11 +54,23 @@ def read(name, default):
     return _safe_read_json(ROOT / name, default)
 
 
+def _with_meta(data: dict) -> dict:
+    return {"schemaVersion": SCHEMA_VERSION, "version": CLI_VERSION, **data}
+
+
+def _scrub_log_line(line: str) -> str:
+    s = re.sub(r"Bearer\s+[A-Za-z0-9._-]+", "Bearer [REDACTED]", str(line or ""), flags=re.I)
+    s = re.sub(r"sk-[A-Za-z0-9_-]{8,}", "sk-[REDACTED]", s)
+    s = re.sub(r"/quota/[A-Za-z0-9_-]{8,}", "/quota/[REDACTED]", s)
+    s = re.sub(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", "[EMAIL]", s)
+    return s[:240]
+
+
 def _compute_relay_stats(relays_store: dict, now_sec: int) -> dict:
     out = {}
     if not isinstance(relays_store, dict):
         return out
-    bj_day = (now_sec + 28800) // 86400
+    today_key = _local_day_key(now_sec)
     cutoff = now_sec - 604800
     for slug, arr in relays_store.items():
         if not isinstance(arr, list) or not arr:
@@ -68,7 +92,7 @@ def _compute_relay_stats(relays_store: dict, now_sec: int) -> dict:
             if cur_b < prev_b:
                 drop = prev_b - cur_b
                 total_drop += drop
-                if (ts + 28800) // 86400 == bj_day:
+                if _local_day_key(ts) == today_key:
                     today_drop += drop
         span_days = (valid[-1][0] - valid[0][0]) / 86400.0
         avg_daily = round(total_drop / span_days, 2) if span_days >= 1.0 and total_drop > 0 else 0.0
@@ -142,21 +166,25 @@ def doctor():
         verified_backup = bak.exists() and install.sha(bak.read_bytes()) == install.stock_sha
 
     relay_summary = _compute_relay_stats(read("relay_balances.json", {}), int(time.time()))
-    return dict(
-        frontend=frontend,
-        stock_present=stock_present,
-        verified_backup=verified_backup,
-        service=status.get("result", "unknown"),
-        compatibility=status.get("compatibility", "unknown"),
-        last=when(status.get("at")),
-        next=when(status.get("nextAt")),
-        stale=time.time() > status.get("nextAt", 0) + 90,
-        sources=status.get("sources", []),
-        staleFallback=status.get("staleFallback", []),
-        detail=status.get("detail", ""),
-        dshAttempts=status.get("dshAttempts", 1),
-        samples=len(read("samples.json", [])),
-        relays=relay_summary,
+    return _with_meta(
+        dict(
+            frontend=frontend,
+            stock_present=stock_present,
+            verified_backup=verified_backup,
+            service=status.get("result", "unknown"),
+            compatibility=status.get("compatibility", "unknown"),
+            last=when(status.get("at")),
+            next=when(status.get("nextAt")),
+            stale=time.time() > status.get("nextAt", 0) + 90,
+            sources=status.get("sources", []),
+            staleFallback=status.get("staleFallback", []),
+            relayErrors=status.get("relayErrors", {}),
+            relayMetrics=status.get("relayMetrics", {}),
+            detail=status.get("detail", ""),
+            dshAttempts=status.get("dshAttempts", 1),
+            samples=len(read("samples.json", [])),
+            relays=relay_summary,
+        )
     )
 
 
@@ -242,7 +270,83 @@ def relays_report(lang: str = "zh"):
                 avgDailyBurn=st.get("avgDailyBurn", 0.0),
             )
         )
-    return dict(count=len(rows), status=status, relays=rows)
+    return _with_meta(dict(count=len(rows), status=status, relays=rows))
+
+
+def relay_probe(url: str, protocol: str = "auto", env_name: str = "", user_id: str = "", lang: str = "zh") -> dict:
+    clean_url = str(url or "").strip()
+    if not _is_safe_relay_url(clean_url):
+        return _with_meta(dict(ok=False, status=0, code="unsafe_url", host=_relay_host_summary(clean_url), protocol=protocol))
+    token = _resolve_env_value(env_name) if env_name else ""
+    if not token:
+        return _with_meta(dict(ok=False, status=0, code="missing_key", host=_relay_host_summary(clean_url), protocol=protocol))
+    root_url = clean_url.rstrip("/")
+    if root_url.endswith("/v1"):
+        root_url = root_url[:-3]
+    proto = _infer_relay_protocol(root_url, protocol)
+    cfg = {
+        "slug": "probe",
+        "label": "Probe",
+        "root_url": root_url,
+        "token": token,
+        "protocol": proto,
+        "carrier": "balances",
+        "userId": user_id,
+    }
+    opener = urllib.request.build_opener(_NoRedirectHandler())
+    t0 = time.monotonic()
+    res, st = _fetch_relay_one_ex(opener, cfg)
+    lat = max(0, int(round((time.monotonic() - t0) * 1000)))
+    if not res:
+        return _with_meta(dict(ok=False, status=int(st or 0), host=_relay_host_summary(root_url), protocol=proto, latencyMs=lat))
+    return _with_meta(
+        dict(
+            ok=True,
+            status=200,
+            host=_relay_host_summary(root_url),
+            protocol=proto,
+            latencyMs=res.get("latency_ms", lat),
+            balance=res.get("balance_num"),
+            unit=res.get("unit") or "",
+            windows=_tr_windows(res.get("windows") or [], lang),
+        )
+    )
+
+
+def export_diagnostics() -> dict:
+    doc = doctor()
+    raw_relays = read("relays.json", {})
+    raw_items = raw_relays.get("relays") if isinstance(raw_relays, dict) else (raw_relays if isinstance(raw_relays, list) else [])
+    items = raw_items if isinstance(raw_items, list) else []
+    sanitized_relays = []
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        proto = _infer_relay_protocol(it.get("baseURL") or "", it.get("protocol") or "")
+        sanitized_relays.append(
+            dict(
+                id=str(it.get("id") or it.get("slug") or "")[:48],
+                protocol=proto,
+                carrier=str(it.get("carrier") or "balances"),
+                host="local" if proto == "budget" else _relay_host_summary(it.get("baseURL") or ""),
+                hasEnv=bool(it.get("apiKeyEnv")),
+                hasSecretRef=bool(it.get("secretRef")),
+            )
+        )
+    fail_path = ROOT / "failures.log"
+    tail = []
+    if fail_path.is_file():
+        tail = [_scrub_log_line(x) for x in fail_path.read_text(encoding="utf-8", errors="replace").splitlines()[-10:]]
+    return _with_meta(
+        dict(
+            generatedAt=datetime.now(LOCAL_TZ).isoformat(timespec="seconds"),
+            os=platform.platform(),
+            python=sys.version.split()[0],
+            doctor=doc,
+            relays=sanitized_relays,
+            failuresTail=tail,
+        )
+    )
 
 
 def report(lang: str = "zh"):
@@ -309,13 +413,13 @@ def report(lang: str = "zh"):
     )
     if dual_pool_hint:
         out["dualPoolHint"] = dual_pool_hint
-    return out
+    return _with_meta(out)
 
 
 def summary(period):
     now = int(time.time())
     start = (
-        int(datetime.now(BJ).replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
+        int(datetime.now(LOCAL_TZ).replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
         if period == "today"
         else now - (86400 if period == "24h" else 604800)
     )
@@ -332,20 +436,28 @@ def summary(period):
                 if when(at) == r.get("last"):
                     continue
                 r.update(last=when(at), lastPercent=value, peak=max(r["peak"], value), samples=r["samples"] + 1)
-    return dict(period=period, coverage="observed_only", windows=result)
+    return _with_meta(dict(period=period, coverage="observed_only", windows=result))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=["now", "doctor", "relays", "today", "24h", "7d"])
+    parser.add_argument("command", choices=["now", "doctor", "relays", "relay-probe", "export-diagnostics", "today", "24h", "7d"])
     parser.add_argument("--strict", action="store_true", help="Exit non-zero if doctor reports unhealthy or stale state.")
     parser.add_argument("--lang", choices=["zh", "en"], default="zh", help="Output language for hints and source tags.")
+    parser.add_argument("--url", default="", help="Base URL for relay-probe.")
+    parser.add_argument("--protocol", default="auto", help="Protocol hint for relay-probe.")
+    parser.add_argument("--env", default="", help="Environment variable name holding the key for relay-probe.")
+    parser.add_argument("--user-id", default="", help="Optional New-Api-User ID for relay-probe.")
     args = parser.parse_args()
     cmd = args.command
     if cmd == "doctor":
         data = doctor()
     elif cmd == "relays":
         data = relays_report(lang=args.lang)
+    elif cmd == "relay-probe":
+        data = relay_probe(args.url, protocol=args.protocol, env_name=args.env, user_id=args.user_id, lang=args.lang)
+    elif cmd == "export-diagnostics":
+        data = export_diagnostics()
     elif cmd == "now":
         data = report(lang=args.lang)
     else:

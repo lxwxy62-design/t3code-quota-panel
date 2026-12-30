@@ -8,14 +8,17 @@ import threading
 import time
 from datetime import datetime
 
-from .fetchers import (
-    _annotate_relay_burn,
+from .fetch_native import (
     _build_payload,
     _fetch_copilot_windows,
-    _fetch_dsh_relays,
     _fetch_dsh_windows,
     _fetch_t3_limits,
+)
+from .fetch_relays import (
+    _annotate_relay_burn,
+    _fetch_dsh_relays,
     _relay_errors_snapshot,
+    _relay_metrics_snapshot,
 )
 from .http_server import Handler, LocalServer, _repair_corrupt_files_on_start
 from .storage import (
@@ -47,6 +50,7 @@ _last_good_agy: tuple[float, list[dict]] | None = None
 _last_good_codex: tuple[float, list[dict]] | None = None
 _last_good_relays: dict[str, tuple[float, dict]] = {}
 _relay_health: dict[str, dict] = {}
+_relay_metrics: dict[str, dict] = {}
 _cycle_stale_fallback: list[str] = []
 
 
@@ -64,6 +68,7 @@ def _reset_runtime_state() -> None:
     _copilot_last_plan = ""
     _last_good_relays.clear()
     _relay_health.clear()
+    _relay_metrics.clear()
     _cycle_stale_fallback.clear()
     _last_stat = None
     _compat = {}
@@ -140,6 +145,9 @@ def _write_status(result, sources, detail="", stale_fallback=None):
     relay_errs = _relay_errors_snapshot(float(now))
     if relay_errs:
         report["relayErrors"] = relay_errs
+    relay_metrics = _relay_metrics_snapshot()
+    if relay_metrics:
+        report["relayMetrics"] = relay_metrics
     if result == "ok" and _last_dsh_attempts > 1:
         report["dshAttempts"] = _last_dsh_attempts
     _atomic_write_json(ROOT / "status.json", report)

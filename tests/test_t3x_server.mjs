@@ -10,19 +10,25 @@ import {
   buildHealthSummary,
   clearSecretsCache,
   computeRelaySeries,
+  detectRelayLive,
   downsample,
   dpapiProtect,
   dpapiProtectBatchAsync,
   dpapiUnprotect,
   ensureCollectorAlive,
+  exportDiagnostics,
+  exportRelaysTemplate,
+  importRelaysTemplate,
   isAuxiliaryWindow,
   isSafeRelPath,
   isSafeRelayUrl,
   isValidRouteToken,
+  localDayKey,
   normalizeWindowKey,
   parseProbePayload,
   probeRelayLive,
   sanitizeHeaders,
+  vaultBackendInfo,
 } from "../t3x-server.mjs";
 
 test("isValidRouteToken validates strict route format", () => {
@@ -389,7 +395,7 @@ test("v1.3.0 bilingual probes, error priority, self-heal, budget ledger, GLM Cod
 test("v1.4.0 protocol contract fixtures, async batched DPAPI, cache, and relayErrors surfacing", async () => {
   const root = path.resolve(import.meta.dirname, "..");
   const cases = JSON.parse(await fs.readFile(path.join(root, "tests", "fixtures", "protocol_cases.json"), "utf8"));
-  assert.ok(cases.length >= 15);
+  assert.ok(cases.length >= 24);
   for (const c of cases) {
     const res = parseProbePayload(c.kind, c.payload, c.cfg || {});
     if (c.expect.ok) {
@@ -437,6 +443,92 @@ test("v1.4.0 protocol contract fixtures, async batched DPAPI, cache, and relayEr
     const health = await handlers.get("health")();
     assert.equal(health.relayErrors["bad-relay"].status, 401);
   } finally {
+    clearSecretsCache();
+    if (oldHome === undefined) delete process.env.HOME;
+    else process.env.HOME = oldHome;
+    if (oldUserProfile === undefined) delete process.env.USERPROFILE;
+    else process.env.USERPROFILE = oldUserProfile;
+    await fs.rm(tmpHome, { recursive: true, force: true });
+  }
+});
+
+test("v2.0.0 smart detect, export/import template scrubbing, diagnostics, localDayKey, and relayRetry", async () => {
+  assert.match(localDayKey(Date.now()), /^\d{4}-\d{2}-\d{2}$/);
+  assert.ok(["dpapi", "keychain", "libsecret", "file-0600"].includes(vaultBackendInfo()));
+
+  const tpl = exportRelaysTemplate([
+    { id: "r1", label: "My LiteLLM", protocol: "litellm", baseURL: "https://llm.example.com", secretRef: "relay:r1", userId: "99", headers: { "X-Secret": "top-secret" }, apiKeyEnv: "LITELLM_KEY" },
+    { id: "b1", label: "Monthly OpenAI", protocol: "budget", budgetTotal: 50, budgetCycle: "monthly", budgetResetDay: 5, unit: "$" },
+  ]);
+  const tplStr = JSON.stringify(tpl);
+  assert.equal(tpl.schemaVersion, 1);
+  assert.ok(!tplStr.includes("relay:r1") && !tplStr.includes("top-secret") && !tplStr.includes('"99"'));
+
+  const imp = importRelaysTemplate({
+    schemaVersion: 1,
+    relays: [
+      { id: "r1", label: "Dup", protocol: "litellm", baseURL: "https://llm.example.com" },
+      { id: "evil", label: "Evil", protocol: "oneapi", baseURL: "http://evil.example.com" },
+      { id: "ok2", label: "Valid DeepSeek", protocol: "deepseek", baseURL: "https://api.deepseek.com", apiKeyEnv: "DS_KEY" },
+    ],
+  }, tpl.relays);
+  assert.equal(imp.ok, true);
+  assert.equal(imp.added, 1);
+  assert.equal(imp.skipped, 1);
+  assert.equal(imp.rejected, 1);
+
+  const srv = http.createServer((req, res) => {
+    res.setHeader("Content-Type", "application/json");
+    if (req.url === "/key/info") {
+      return res.end(JSON.stringify({ info: { max_budget: 100, spend: 12.5 } }));
+    }
+    if (req.url.startsWith("/v1/organizations/cost_report")) {
+      if (req.headers["x-api-key"] !== "sk-ant-ok" || !req.headers["anthropic-version"]) {
+        res.statusCode = 401;
+        return res.end("{}");
+      }
+      return res.end(JSON.stringify({ data: [{ results: [{ amount: "8.25" }] }] }));
+    }
+    res.statusCode = 404;
+    res.end("{}");
+  });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const mockUrl = `http://127.0.0.1:${srv.address().port}`;
+  const tmpHome = await fs.mkdtemp(path.join(os.tmpdir(), "t3qp-v200-"));
+  const oldHome = process.env.HOME;
+  const oldUserProfile = process.env.USERPROFILE;
+  try {
+    process.env.HOME = tmpHome;
+    process.env.USERPROFILE = tmpHome;
+    const det = await detectRelayLive({ baseURL: mockUrl }, "sk-demo");
+    assert.equal(det.ok, true);
+    assert.equal(det.protocol, "litellm");
+    assert.equal(det.balance, 87.5);
+    assert.ok(det.latencyMs >= 0);
+
+    const ant = await probeRelayLive({ baseURL: mockUrl, protocol: "anthropic_org", budgetTotal: 40 }, "sk-ant-ok");
+    assert.equal(ant.ok, true);
+    assert.equal(ant.balance, 31.75);
+
+    const qDir = path.join(tmpHome, ".t3", "dsh-go-quota");
+    await fs.mkdir(qDir, { recursive: true });
+    await fs.writeFile(path.join(qDir, "failures.log"), "Bearer abc sk-9876543210 /quota/xyz123456789 me@example.com\n", "utf8");
+    await fs.writeFile(path.join(qDir, "relays.json"), JSON.stringify({ relays: [{ id: "lt", label: "LT", protocol: "litellm", baseURL: mockUrl, apiKeyEnv: "NO_ENV" }] }), "utf8");
+    const diag = await exportDiagnostics(qDir);
+    const diagStr = JSON.stringify(diag);
+    assert.equal(diag.schemaVersion, 1);
+    assert.ok(!diagStr.includes("sk-9876543210") && !diagStr.includes("xyz123456789") && !diagStr.includes("me@example.com"));
+
+    const handlers = new Map();
+    await activate({ handle: (name, fn) => handlers.set(name, fn) });
+    await handlers.get("relaySave")({ id: "lt-live", label: "LT Live", protocol: "litellm", baseURL: mockUrl, secretValue: "sk-lt-secret" });
+    const ret = await handlers.get("relayRetry")({ slug: "lt-live" });
+    assert.equal(ret.ok, true);
+    assert.equal(ret.balance, 87.5);
+    const exp = await handlers.get("relaysExport")();
+    assert.ok(!JSON.stringify(exp).includes("sk-lt-secret"));
+  } finally {
+    srv.close();
     clearSecretsCache();
     if (oldHome === undefined) delete process.env.HOME;
     else process.env.HOME = oldHome;

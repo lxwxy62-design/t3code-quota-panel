@@ -44,6 +44,8 @@ function jadeCreateState(win, opts, resetGraceMs) {
     langPref: normalizeLangPref(prefStore.get(keys.lang)),
     hidden,
     hiddenChannels,
+    relayOrder: [],
+    lowBalanceFirst: false,
     hideZero: prefStore.get(keys.hideZero) !== "0",
     showAux: prefStore.get(keys.showAux) !== "0",
     summaryStyle: prefStore.get(keys.summaryStyle) === "ring" ? "ring" : "bar",
@@ -183,6 +185,12 @@ function jadeCreateState(win, opts, resetGraceMs) {
     if (Array.isArray(st.extraData.hiddenChannels)) {
       st.hiddenChannels = st.extraData.hiddenChannels.map(x => String(x || "").trim()).filter(Boolean)
       prefStore.set(keys.hiddenChannels, JSON.stringify(st.hiddenChannels))
+    }
+    if (Array.isArray(st.extraData.relayOrder)) {
+      st.relayOrder = st.extraData.relayOrder.map(x => String(x || "").trim()).filter(Boolean)
+    }
+    if (typeof st.extraData.lowBalanceFirst === "boolean") {
+      st.lowBalanceFirst = st.extraData.lowBalanceFirst
     }
   }
   return { st, keys, store, prefStore, savePref, emitPrefs, chFilterKey, isRowHidden, isChHidden, visibleRows, groupStale, pastResetOverGrace, stale, peak, readSamples, rememberRows, restoreRows, sample, applyExtraData }

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Zero-dependency deterministic bundler for T3 Quota Panel v1.4.0.
+"""Zero-dependency deterministic bundler for T3 Quota Panel v2.0.0.
 
 Compiles:
-  - src/ui/{stock_adapter,normalize,icons,styles.css,i18n,state,trends,popover,renderer,panel} -> quota.js
-  - src/shared/protocol_specs.json + src/collector/{storage,protocols,naming,fetchers,http_server,service}.py -> all_quota_source.py
+  - src/ui/{stock_adapter,normalize,icons,styles.css,i18n,state,advice,trends,popover,renderer,panel} -> quota.js
+  - src/shared/protocol_specs.json + src/collector/{storage,protocols,naming,fetch_relays,fetch_native,http_server,service}.py -> all_quota_source.py
   - src/t3x/web/{identity,settings,host}.js -> t3x-web.js
-  - src/shared/protocol_specs.json + src/t3x/server/{secrets,probes,scanner,self_heal,index}.mjs -> t3x-server.mjs
+  - src/shared/protocol_specs.json + src/t3x/server/{secrets,probes,scanner,self_heal,store,index}.mjs -> t3x-server.mjs
 
 Pass --check to verify generated outputs match checked-in root bundles byte-for-byte.
 """
@@ -40,6 +40,7 @@ def build_quota_js() -> str:
         "__CSS__",
         "i18n.js",
         "state.js",
+        "advice.js",
         "trends.js",
         "popover.js",
         "renderer.js",
@@ -122,7 +123,7 @@ def _strip_collector_header(text: str) -> tuple[list[str], str]:
 
 def build_collector_py() -> str:
     col = ROOT / "src" / "collector"
-    order = ["storage.py", "protocols.py", "naming.py", "fetchers.py", "http_server.py", "service.py"]
+    order = ["storage.py", "protocols.py", "naming.py", "fetch_relays.py", "fetch_native.py", "http_server.py", "service.py"]
     seen_imports: set[str] = set()
     merged_imports: list[str] = []
     bodies: list[str] = []
@@ -172,7 +173,7 @@ def _check_or_write(path: Path, expected: str, check: bool) -> bool:
 def build_t3x_web_js() -> str:
     web = ROOT / "src" / "t3x" / "web"
     hdr = (
-        "// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v1.4.0.\n"
+        "// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v2.0.0.\n"
         "// Generated deterministically by scripts/build_bundle.py from src/t3x/web/{identity,settings,host}.js.\n"
         "return (function () {\n"
     )
@@ -247,7 +248,7 @@ def _merge_node_imports(raw_imports: list[str]) -> list[str]:
 
 def build_t3x_server_mjs() -> str:
     srv = ROOT / "src" / "t3x" / "server"
-    order = ["secrets.mjs", "probes.mjs", "scanner.mjs", "self_heal.mjs", "index.mjs"]
+    order = ["secrets.mjs", "probes.mjs", "scanner.mjs", "self_heal.mjs", "store.mjs", "index.mjs"]
     raw_imports: list[str] = []
     bodies: list[str] = []
     for fname in order:
@@ -257,8 +258,8 @@ def build_t3x_server_mjs() -> str:
     merged_imports = _merge_node_imports(raw_imports)
     specs_js = "const PROTOCOL_SPECS = " + json.dumps(_load_protocol_specs(), ensure_ascii=False, indent=2) + ";"
     hdr = [
-        "// Read-only + safe relay management T3X background bridge for T3 Quota Panel v1.4.0 (apiVersion 11, entries.server).",
-        "// Generated deterministically by scripts/build_bundle.py from src/shared/protocol_specs.json and src/t3x/server/{secrets,probes,scanner,self_heal,index}.mjs.",
+        "// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.0.0 (apiVersion 11, entries.server).",
+        "// Generated deterministically by scripts/build_bundle.py from src/shared/protocol_specs.json and src/t3x/server/{secrets,probes,scanner,self_heal,store,index}.mjs.",
         *merged_imports,
         "",
         specs_js,

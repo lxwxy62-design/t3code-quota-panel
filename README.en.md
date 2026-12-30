@@ -1,90 +1,59 @@
 # T3 Quota Panel
 
-English | [简体中文](README.md)
+[简体中文](README.md) | English | [Interactive Demo](docs/demo.html) | [Security Policy](SECURITY.md)
 
-An ultra-clean cross-platform **Agent-as-Carrier** quota card (**`v1.4.0`**) locked to the bottom of the right-side [T3 Code](https://t3.codes) thread details card: **full English edition auto-following T3 Code language**, **side-left zero-overlap popover** with compact preference pills (`Left/Used`, `Bars/Rings`, `Auto/ZH/EN`) and dotless rows, left-hugging `Antigravity` extra-pool chevron, no persistent selection stripe, **dedicated Balances group** with **Budget Ledger**, **GLM / Kimi / Qwen Coding Plan**, **async batched Windows DPAPI** (`0600` on POSIX), **per-relay circuit breaker**, **collector self-healing**, shared `src/shared/protocol_specs.json` contract tests, and modular bundles across `src/ui/`, `src/collector/`, and `src/t3x/`.
+An enterprise-grade, minimal cross-platform quota panel docked at the bottom of the [T3 Code](https://t3.codes) thread details card (**`v2.0.0`**). Defaults to **slim horizontal bar summary tiles** (switchable to vector rings), **auto-follows T3 Code language & host local timezone**, opens its `⋯` popover **to the left of the card with zero overlap**, hugs the `Antigravity ⌄` extra-pool chevron next to the title, and removes any permanent selection stripe. Built with a unified **official billing + enterprise gateway + relay ecosystem**, **smart protocol auto-detection**, **circuit-breaker Retry**, **sanitized template Export/Import**, **monthly calibrated Budget Ledgers**, **cross-platform native secret vaults**, **JSON Schemas**, and a **bilingual Agent Skill**.
 
 ![Collapsed and expanded card (light)](screenshots/card-light.png)
 ![Collapsed and expanded card (dark)](screenshots/card-dark.png)
 
-## Features
+## Highlights
 
-- **Agent-as-Carrier bar (switchable Rings / Bars)**: collapsed tiles default to crisp vector SVG brand progress rings (one-click toggle between Rings and Bars in the `⋯` menu or Settings; pairs cleanly with compact pill mode, while the expanded drawer stays minimal). Top tiles represent real carrier Agents only (`Codex | Antigravity | DSH` fit cleanly in **1 row of 3**). `DSH` groups `OpenCode Go` and `WorkBuddy` (single-row credit balance, no fake full bar) along a crisp `1px` guide rail.
-- **Carrier-unified matte `3.5px` bars + practical hover crossfade**: `Codex` graphite, `Antigravity` emerald-teal, and `DSH` unified cobalt blue across all sub-channels (keeping each channel's official icon). Hovering a primary row crossfades the reset stamp to an exact countdown (`<=30m` displays the countdown directly); credit rows stay static when zero-burn and quietly show `Today -XX` only on real spend.
-- **Borderless hairline `Claude / GPT` extra pool**: enabled and collapsed behind a quiet pure-chevron `⌄` on `Antigravity` by default (zero extra rows, zero loud red text). Expanding reveals a calm zero-box footnote separated only by a `1px` top hairline (`2.5px` muted bars, never alters primary ring or alerts).
-- **Rollover grace & clickable `Due` refresh**: windows within `5 min` past reset show a soft `Resetting` label without triggering a premature header dot and auto-refresh once silently; overdue windows show a clickable `Due` button (with brief `Synced` feedback), and the refresh error bar is also click-to-retry.
-- **Dot-free `40px` Trends with mouse & keyboard scrubbing**: smooth curves without permanent dots. Scrub with pointer or focus via `Tab` and press `ArrowLeft / ArrowRight / Home / End / Escape` (announced via `aria-live="polite"`). Inline clickable `Left / Used` toggle and comma-formatted DSH cobalt-blue balance curve.
-- **4-tier relay naming, streaming perf & reliability**: preserves custom labels verbatim, disambiguates duplicates, and collapses `> 4` relays. `t3x-web.js` short-circuits its `MutationObserver` during streaming chat output (zero wasted card scans). `failures.log` rotates atomically (max 100 lines), corrupt state files self-heal on startup, POSIX sensitive files use `0600`, and `quota_cli.py doctor --strict` returns monitor-friendly exit codes.
-- **Modular zero-dep architecture & cloud CI**: sources live under `src/ui/` (6 modules) and `src/collector/` (4 modules), deterministically bundled to `quota.js` and `all_quota_source.py` by stdlib-only `scripts/build_bundle.py`. GitHub Actions enforces bundle drift checks, module syntax, `shellcheck`, Python/Node unit tests, and **Chromium Playwright UI E2E** (`ubuntu-latest`).
+- **Calm, High-Signal Reading UX**: Default slim `3px` summary bars (toggle rings or compact pill mode anytime). Top-right `⋯ ^` stays anchored on the right; the floating `⋯` popover opens side-left with 3 compact segmented strips (`Left/Used`, `Bar/Ring`, `Auto/ZH/EN`). Zero `Avg - / d left` clutter, zero permanent selection border.
+- **Global Local Timezone & First-Run Onboarding**: Every timestamp, reset countdown, daily burn window, and CLI output uses the host's local timezone (no hardcoded UTC+8). Unconfigured installs show a gentle skeleton and a 2-button onboarding card (`Settings` / `Refresh`). Multi-source balance groups display an honest per-currency subtotal (e.g., `2 src · $24.5 / ¥68`) without fabricated FX rates, plus `lowBalanceFirst` and `↑/↓` reordering.
+- **Official Billing, Gateways & Relays (Settings 2.0)**: One-click **Detect** wizard, per-relay **Retry** (clears circuit-breaker backoff), latency readout (`ms`), sanitized **Export / Import** JSON templates (secrets & `userId` stripped), custom HTTP headers (up to 4 lines), and **Budget Ledger 2.0** (monthly reset day `1–28` + real balance calibration).
+- **Cross-Platform Secret Vault**: Async batched **DPAPI** on Windows, **Keychain** (`security`) on macOS, and **Secret Service** (`secret-tool`, falling back to `0600` file permissions) on Linux. See [SECURITY.md](SECURITY.md).
+- **Schemas, Static Contracts & Bilingual Skill**: Single-source [src/shared/protocol_specs.json](src/shared/protocol_specs.json), 4 `schemas/*.json` validators, `types/contracts.d.ts`, 24 cross-language contract fixtures, and [skills/t3-quota/SKILL.md](skills/t3-quota/SKILL.md) paired with versioned `quota_cli.py` (`schemaVersion: 1`, `relay-probe`, `export-diagnostics`).
 
-More screenshots: [English showcase](screenshots/showcase-en.png) · [popover (light)](screenshots/popover-light.png) · [popover (dark)](screenshots/popover-dark.png) · [analysis (light)](screenshots/analysis-light.png) · [analysis (dark)](screenshots/analysis-dark.png)
+More screenshots: [EN Showcase](screenshots/showcase-en.png) · [Popover (Light)](screenshots/popover-light.png) · [Popover (Dark)](screenshots/popover-dark.png) · [Analysis (Light)](screenshots/analysis-light.png) · [Analysis (Dark)](screenshots/analysis-dark.png)
 
-## Quick Install (Recommended: Cross-Platform T3X Plugin)
+## Supported Protocols & Official APIs
 
-Works on **Windows, macOS, and Linux** via [T3 Code Extensions](https://github.com/ZiHao256/t3code-extensions) (`apiVersion 11`, **no `server.asar` patch**):
+| Category | Protocol ID / Aliases | Endpoint(s) | Notes |
+|---|---|---|---|
+| **Official Org Billing** | `openai_org` / `anthropic_org` | `/v1/organization/costs` · `/v1/organizations/cost_report` | Admin key monthly spend (optional `budgetTotal`) |
+| **Enterprise Gateway** | `litellm` | `/key/info` | `max_budget`, `spend`, `budget_reset_at` |
+| **Token Relays** | `oneapi` / `newapi` / `onehub` / `donehub` / `workbuddy` | `/api/usage/token/` (+ billing fallback) | Pool balance, quota ratio, unlimited |
+| **New-API Account** | `newapi-user` | `/api/user/self` | `userId` + `New-Api-User` + `quotaPerUnit` |
+| **Credits Gateways** | `openrouter` / `credits` / `veloera` / `sub2api` | `/api/v1/credits` · `/v1/credits` | OpenRouter falls back to `/api/v1/auth/key` |
+| **Model Provider APIs** | `deepseek` / `siliconflow` / `kimi` / `glm` / `qwen` / `minimax` | Official balance or Coding Plan APIs | Coding Plan rolling windows supported |
+| **Custom / Local Ledger** | `custom` / `budget` | Relative `/path` or T3 `#/usage` | Dot-path JSON / monthly calibrated ledger |
 
-1. Open **Settings → Extensions → Browse**, search `T3 Quota Panel` (listed under the `t3code-extension` topic), or paste this repository URL and click **Install**.
-2. The card locks to the bottom of the right thread details card; use **`⋯ → Usage page`** to open `#/usage` and configure toggles under **Settings → Extensions → T3 Quota Panel**.
-3. **Optional local loopback collector** (aggregates OpenCode Go + multi-relay balances + 7-day trends on `127.0.0.1` behind a random route token):
-   - **Windows**:
-     ```powershell
-     powershell -ExecutionPolicy Bypass -File scripts\setup-quota-source.ps1
-     # Uninstall (preserves history & relays.json):
-     powershell -ExecutionPolicy Bypass -File scripts\setup-quota-source.ps1 -Uninstall
-     ```
-   - **macOS / Linux** (registers `LaunchAgent` or `systemd --user` with `chmod 600`):
-     ```bash
-     bash scripts/setup-quota-source.sh
-     # Uninstall (preserves history & relays.json):
-     bash scripts/setup-quota-source.sh --uninstall
-     ```
-   - Add the printed `http://127.0.0.1:48673/quota/<token>` URL in **Settings → Usage limit sources → Add an HTTP quota source** (label `DSH · OpenCode Go`, leave bearer token empty).
+## Platform Matrix
 
-### Optional multi-relay `relays.json`
+| OS | Install Mode | Secret Vault | Local Collector Script | CI Matrix |
+|---|---|---|---|---|
+| **Windows 10/11** | T3X (recommended) / `legacy/` | DPAPI (async batched) | `scripts/setup-quota-source.ps1` | `windows-latest` |
+| **macOS** | T3X | Keychain (`security`) | `scripts/setup-quota-source.sh` (LaunchAgent) | `macos-latest` |
+| **Linux** | T3X | Secret Service / `0600` | `scripts/setup-quota-source.sh` (`systemd --user`) | `ubuntu-latest` + Chromium E2E |
 
-Copy [relays.json.example](relays.json.example) to `~/.t3/dsh-go-quota/relays.json` (**`apiKeyEnv` env-var refs only; plaintext `apiKey` is ignored**) and run `python -B -X utf8 quota_cli.py relays` for a sanitized check.
+## Quick Install (T3X)
 
-Supported protocols: `oneapi`/`newapi`/`workbuddy` (`/api/usage/token/`), `openrouter` (`/api/v1/credits`), `credits` (`/v1/credits`), `deepseek` (`/user/balance`), `siliconflow` (`/v1/user/info`), `kimi`/`moonshot` (`/v1/users/me/balance`), `glm`/`zhipu`, `minimax`, and `openai_billing`.
+1. In [T3 Code Extensions](https://github.com/ZiHao256/t3code-extensions), open **Settings → Extensions → Browse**, search `T3 Quota Panel` or paste this repository URL.
+2. Manage sources, auto-detect protocols, import/export templates, or toggle low-balance sorting under **Settings → Extensions → T3 Quota Panel**.
+3. **Optional local collector** (loopback-only `127.0.0.1:48673` with secret random route):
+   - **Windows**: `powershell -ExecutionPolicy Bypass -File scripts\setup-quota-source.ps1` (`-Uninstall` to remove)
+   - **macOS / Linux**: `bash scripts/setup-quota-source.sh` (`--uninstall` to remove)
 
-<details>
-<summary>Legacy option: stock Windows T3 Code (Beta) 0.1.18 in-thread patch (hash-pinned)</summary>
+## CLI & Verification
 
-Tested only on **Windows + T3 Code (Beta) 0.1.18** and pinned to stock `server.asar` SHA-256:
-
-`3697f07bf1ca9a472b25a7cb06ad0aece6e52272be7f0273555dcb5a0b5fd3ef`
-
-1. Download `t3code-quota-panel-v*.zip` and `SHA256SUMS.txt` from [Releases](https://github.com/lxwxy62-design/t3code-quota-panel/releases/latest), verify and extract.
-2. **Close T3 Code completely.**
-3. Run `python -m legacy.install check`, then `python -m legacy.install install` (backs up to `%USERPROFILE%\.t3\jade-quota-backups`).
-4. Roll back anytime (with T3 closed) via `python -m legacy.install restore`.
-
-</details>
-
-## Architecture & Docs
-
-| Path | Role |
-|---|---|
-| `src/ui/` · `src/collector/` | Modular frontend and collector sources |
-| `scripts/build_bundle.py` | Zero-dependency deterministic bundler (`--check` drift gate) |
-| [docs/BRIDGE_API.md](docs/BRIDGE_API.md) | Read-only sanitized cross-plugin event bridge contract |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | Local dev, bundling, and testing guide |
-| [relays.json.example](relays.json.example) | Sanitized multi-protocol relay config template |
-| `quota_cli.py` | Read-only CLI (`now`, `relays`, `today`, `24h`, `7d`, `doctor --strict`) |
-| `skills/t3-quota` · `skills/dsh-go-quota` | Agent skills and standalone OpenCode Go reader |
-
-## Updates & Verification
-
-Use **Settings → Extensions** to update in T3X, or run `python update.py check` / `python update.py download`.
-
-Local & CI gates (see [CONTRIBUTING.md](CONTRIBUTING.md) and `.github/workflows/ci.yml`):
+- `python -B -X utf8 quota_cli.py now --lang en` (also `relays`, `relay-probe`, `today`, `24h`, `7d`, `doctor --strict`, `export-diagnostics`)
 - `python -B -X utf8 scripts/build_bundle.py --check`
+- `python -B -X utf8 scripts/validate_schemas.py`
 - `python -B -X utf8 -m unittest -v test_service.py`
 - `node --test tests/test_t3x_server.mjs`
-- `python -B -X utf8 tests/test_t3x_ui.py` (runs Chromium + `fonts-noto-cjk` in Cloud CI)
-- `python -B -X utf8 legacy/test.py` (16-layout Windows matrix)
+- `python -B -X utf8 tests/test_t3x_ui.py`
 
-## Privacy, Safety & License
+## Security & License
 
-- Zero telemetry; only contacts the official OpenCode usage endpoint and GitHub Releases when running `update.py`.
-- Binds strictly to `127.0.0.1` behind a random route token and rejects browser `Origin` / `Sec-Fetch-Site` headers; POSIX sensitive files are locked to `0600`.
-- Independent community project, unaffiliated with T3 Code, OpenAI, Google, Antigravity, or DeepSeek. License: [MIT](LICENSE).
+Zero telemetry, loopback-only collector, redirect blocking, and strict secret scrubbing. See [SECURITY.md](SECURITY.md). Independent open-source project under the [MIT License](LICENSE).

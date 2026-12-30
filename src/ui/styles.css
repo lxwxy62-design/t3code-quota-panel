@@ -35,7 +35,7 @@
 :host([data-flush-top]){border-top:none;margin-top:0;padding-top:4px;}
 :host([night]){
   color-scheme:dark;
-  --fg:#f4f3f8;--sub:#b4b1be;--muted:#9895a3;
+  --fg:#f4f3f8;--sub:#b8b5c2;--muted:#a3a0ae;
   --edge-soft:rgba(255,255,255,0.085);
   --pop-bg:#1e1e24;--pop-shadow:0 12px 32px rgba(0,0,0,0.48),0 2px 8px rgba(0,0,0,0.28);
   --bar-bg:rgba(255,255,255,0.045);
@@ -340,7 +340,7 @@ button:disabled{opacity:0.55;cursor:default}
 .bal-unit.hot{color:var(--hot-fg);font-weight:600}
 .aux-toggle-btn{
   margin-left:0;display:inline-flex;align-items:center;justify-content:center;
-  width:18px;height:18px;border-radius:5px;color:var(--muted);opacity:0.48;flex:none;
+  width:18px;height:18px;border-radius:5px;color:var(--muted);opacity:0.84;flex:none;
   transition:opacity 120ms ease,background 120ms ease,color 120ms ease;
 }
 .aux-toggle-btn:hover{opacity:1;background:var(--item-hover);color:var(--fg)}
@@ -399,6 +399,24 @@ section.group[data-jumped="true"]{
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;
 }
 .badge{font-size:10.5px;color:var(--muted);white-space:nowrap;flex:none;margin-left:auto}
+.bal-subtotal{font-size:10px;font-weight:500;color:var(--muted);white-space:nowrap;flex:none;margin-left:auto}
+.skel-wrap{display:flex;flex-direction:column;gap:7px;padding:8px 6px}
+.skel-row{height:12px;border-radius:6px;background:var(--track);opacity:0.65}
+.skel-row.short{width:68%}
+@media (prefers-reduced-motion: no-preference){
+  .skel-row{animation:jadeSkel 1.2s ease-in-out infinite alternate}
+}
+@keyframes jadeSkel{from{opacity:0.42}to{opacity:0.8}}
+.empty-onboard{
+  display:flex;flex-direction:column;align-items:center;gap:5px;
+  margin:4px 0;padding:12px 10px;border-radius:9px;text-align:center;
+  background:var(--bar-bg);border:1px solid var(--edge-soft);
+}
+.empty-onboard-title{font-size:11.5px;font-weight:600;color:var(--fg)}
+.empty-onboard-sub{font-size:10.5px;line-height:1.4;color:var(--muted)}
+.empty-onboard-acts{display:flex;align-items:center;gap:6px;margin-top:4px}
+.restore-btn.primary{background:var(--dsh-icon);border-color:var(--dsh-icon);color:#fff}
+.restore-btn.primary:hover{filter:brightness(1.06);background:var(--dsh-icon)}
 .stale-dot{
   width:5px;height:5px;border-radius:50%;
   background:var(--tone-warn-solid);opacity:0.82;flex:none;

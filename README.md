@@ -1,95 +1,68 @@
 # T3 额度面板（T3 Quota Panel）
 
-简体中文 | [English](README.en.md)
+简体中文 | [English](README.en.md) | [交互预览](docs/demo.html) | [安全策略](SECURITY.md)
 
-一个嵌在 [T3 Code](https://t3.codes) 会话详情卡最底部的极简跨平台额度面板（**`v1.4.0`**）：**默认跟随 T3 Code 语言实时中英热切**，`⋯` 弹窗贴卡左侧零遮挡展开并配三行快捷胶囊切换条（`剩余/已用` · `横条/圆环` · `自动/中/EN`），`Antigravity` 附带箭头左移紧贴名称且彻底移除永久选中竖条；**余额与百分比彻底分治**（独立 `余额` 分组、官方 API **预算账本**、`不限额` 与低余额预警）；内置 **GLM / Kimi / Qwen Coding Plan**、**异步批量 Windows DPAPI**、**单中转熔断退避**与**采集器三端自愈**；全仓 `src/shared/` + `src/ui/` + `src/collector/` + `src/t3x/` 零依赖模块化合包与跨语言契约测试。
+一个嵌在 [T3 Code](https://t3.codes) 会话详情卡最底部的企业级极简跨平台额度面板（**`v2.0.0`**）：**默认细横条摘要（可切圆环）**、**默认跟随 T3 Code 语言与本机时区**、`⋯` 菜单贴卡左侧零遮挡展开、`Antigravity ⌄` 附带箭头紧贴名称左侧、彻底移除常驻选中竖条；**打通官方组织账单、主流中转与企业网关生态**（OpenAI / Anthropic Org、LiteLLM、New-API、Veloera、Sub2API、One-Hub 等），配**智能协议探测、一键清熔断重试、脱敏模板导入导出、预算账本按月重置与实余校准、三端原生加密凭据库、JSON Schema 与静态类型门禁、以及跨 Agent 双语 Skill**。
 
 ![收起与展开卡片（浅色）](screenshots/card-light.png)
 ![收起与展开卡片（深色）](screenshots/card-dark.png)
 
-## 核心亮点
+## 核心特性
 
-- **以 Agent 为载体的克制卡片（圆环 / 横条可切换）**：收起态默认采用纯 SVG 圆头品牌进度环（`⋯` 菜单与设置页随时切换「圆环 / 横条」，可搭配紧凑胶囊模式，展开态不重复占高）；顶栏只显示真实接入的 Agent 载体（本机 `Codex | Antigravity | DSH` 恰好 **3 列单排**齐平），`DSH` 下以 `1px` 引导轨聚合 `OpenCode Go` 与 `WorkBuddy`（单行积分余额无假满条）；两键顶栏（`⋯ + ⌃`）无多余页脚与工具栏。
-- **按载体统一哑光 `3.5px` 精密条 + 实用悬停淡切**：`Codex` 石墨灰 / `Antigravity` 翡翠青绿 / `DSH` 全系钴蓝（保留子渠道图标），`100%` 满额不发虚；悬停进度行就地淡切精确倒计时（`≤30m` 直接显示倒计时），当日有消耗的积分行轻显 `今日 -XX`（无消耗完全静止）。
-- **无框极简 `Claude / GPT` 附带池**：默认启用且收起于 `Antigravity` 标题栏右侧纯箭头 `⌄`（零占行、不显红字）；点击展开为无底色无边框的 `1px` 发丝线脚注（`2.5px` 弱灰细条，永不劫持主池告警或脉冲）。
-- **重置缓冲与可点击 `待刷新`**：过重置时间 `≤ 5 分钟` 显示柔和 `重置中` 且不误亮顶栏橙点，并在 `15s–30m` 内静默自动刷新一次；超时显示可点击 `待刷新`（成功后短暂反馈 `已同步`）；刷新报错条同样支持点击重试。
-- **扁平 `40px` 鼠标/键盘双模滑读趋势页**：去掉常驻小圆点（仅滑读或 `Tab` 聚焦按 `← / → / Home / End / Esc` 时显示跟踪圆点与虚线，配 `aria-live="polite"` 读数）；右上角 `剩余 / 已用` 可直接点击就地切换；`DSH · WorkBuddy` 曲线对齐 DSH 钴蓝并保留千分位逗号。
-- **多中转四级命名、流式监听短路与高可靠性**：自定义标签原样保留、重名自动消歧、`> 4` 渠道自动折叠；`t3x-web.js` `MutationObserver` 对聊天流式变动直接短路（零无效卡片扫描）；`failures.log` 自动原子轮转（上限 100 条）、损坏样本启动自愈、POSIX 凭据文件 `0600` 权限保护、`quota_cli.py doctor --strict` 支持监控退出码。
-- **模块化零依赖架构 & 云端 CI**：源码拆分为 `src/ui/`（6 个前端模块）与 `src/collector/`（4 个采集模块），由纯 Python 标准库 `scripts/build_bundle.py` 确定性生成单文件 `quota.js` 与 `all_quota_source.py`；GitHub Actions 自动跑合包防漂移、逐模块语法、`shellcheck`、Python/Node 单元测试及 `ubuntu-latest` Playwright Chromium E2E。
+- **克制极简视觉与阅读体验**：收起态默认 `3px` 细横条摘要（`⋯` 与设置页可切换 SVG 圆环及紧凑胶囊）；顶栏 `⋯ ^` 靠右保留，`⋯` 菜单向卡片**左侧零遮挡展开**并集成三行胶囊切换条（`剩余/已用` · `横条/圆环` · `自动/中/EN`）；`Antigravity` 附带箭头紧贴名称左侧，展开为无框发丝线脚注；无 `日均 / 约可用` 干扰文案，无永久选中竖条。
+- **全球本地时区与引导空态**：全栈（UI、设置页、CLI、燃烧统计）统一采用宿主机本地时区，告别固定 UTC+8；首次未配置时提供轻柔骨架占位与双按钮引导卡片（`设置` / `刷新`）；余额分组 `≥ 2` 源时在标题栏右侧自动显示无汇率臆测的多币种小计（如 `2 源 · $24.5 / ¥68`），支持低余额优先与手动 `↑/↓` 排序。
+- **中转与官方余额生态（设置页 2.0）**：内置 **`探测`**（自动识别协议/单位/除数）、**`重试`**（单源清熔断并实时探活）、响应耗时（`ms`）、**`导出` / `导入`**（强制剥离密钥与 `userId` 的脱敏模板 JSON）、自定义请求头（最多 4 行）与 **预算账本 2.0**（每月 `1-28` 日自动重置 + 实余校准）。
+- **三端跨平台原生凭据库**：Windows 异步批量 **DPAPI**、macOS **Keychain**（`security`）、Linux **Secret Service**（`secret-tool`，无头环境自动回退 `0600` 权限文件）；详见 [SECURITY.md](SECURITY.md)。
+- **工程契约与企业级 Agent Skill**：单源协议定义 [src/shared/protocol_specs.json](src/shared/protocol_specs.json) + 4 份 `schemas/*.json` 校验 + `types/contracts.d.ts` + 跨语言 24 例契约测试；[skills/t3-quota/SKILL.md](skills/t3-quota/SKILL.md) 提供渐进式双语 Skill，`quota_cli.py` 输出带 `schemaVersion: 1` 的版本化 JSON 并支持 `relay-probe` 与 `export-diagnostics`。
 
 更多截图：[英文双模总览](screenshots/showcase-en.png) · [菜单（浅色）](screenshots/popover-light.png) · [菜单（深色）](screenshots/popover-dark.png) · [分析（浅色）](screenshots/analysis-light.png) · [分析（深色）](screenshots/analysis-dark.png)
 
+## 协议与官方 API 支持矩阵
+
+| 类别 | 协议 ID / 兼容别名 | 端点 | 说明 |
+|---|---|---|---|
+| **官方组织账单** | `openai_org` / `anthropic_org` | `/v1/organization/costs` · `/v1/organizations/cost_report` | 使用 Admin Key 读取当月实耗，可叠加 `budgetTotal` |
+| **企业网关** | `litellm` | `/key/info` | 支持 `max_budget` / `spend` / `budget_reset_at` |
+| **聚合中转站** | `oneapi` / `newapi` / `onehub` / `donehub` / `workbuddy` | `/api/usage/token/`（含 billing 回退） | 令牌级池余额、额度比例与不限额 |
+| **账户级 New-API** | `newapi-user` | `/api/user/self` | 配合 `userId` + `New-Api-User` 头与 `quotaPerUnit` |
+| **Credits 网关** | `openrouter` / `credits` / `veloera` / `sub2api` | `/api/v1/credits` · `/v1/credits` | OpenRouter 自动回退 `/api/v1/auth/key` |
+| **国内模型官方** | `deepseek` / `siliconflow` / `kimi` / `glm` / `qwen` / `minimax` | 各家官方余额或 Coding Plan 接口 | 支持 Coding Plan 滚动窗口与余额自动区分 |
+| **通用自定义 / 本地账本** | `custom` / `budget` | 自定义 `/path` 或 T3 `#/usage` | JSON 点路径解析 / 按月自动重置 + 实余校准 |
+
+## 平台兼容性
+
+| 平台 | 插件安装 | 加密凭据库 | 本地后台采集脚本 | CI 矩阵 |
+|---|---|---|---|---|
+| **Windows 10/11** | T3X（推荐） / `legacy/` | DPAPI（异步批量） | `scripts/setup-quota-source.ps1` | `windows-latest` |
+| **macOS** | T3X | Keychain（`security`） | `scripts/setup-quota-source.sh`（LaunchAgent） | `macos-latest` |
+| **Linux** | T3X | Secret Service / `0600` | `scripts/setup-quota-source.sh`（`systemd --user`） | `ubuntu-latest` + Chromium E2E |
+
 ## 快速安装（推荐：T3X 跨平台插件）
 
-适用于 [T3 Code Extensions](https://github.com/ZiHao256/t3code-extensions)（**Windows / macOS / Linux**，无需改包、不锁 `server.asar` 哈希，`apiVersion 11`）：
+1. 在 [T3 Code Extensions](https://github.com/ZiHao256/t3code-extensions) 中打开 **Settings → Extensions → Browse**，搜索 `T3 Quota Panel` 或粘贴本仓库地址安装。
+2. 面板固定在右侧会话详情卡最底部；在 **Settings → Extensions → T3 额度面板** 管理来源、探测协议、导入导出模板或开启低余额优先排序。
+3. **可选：安装本地汇总采集服务**（仅监听 `127.0.0.1:48673` 随机路由）：
+   - **Windows**：`powershell -ExecutionPolicy Bypass -File scripts\setup-quota-source.ps1`（卸载加 `-Uninstall`）
+   - **macOS / Linux**：`bash scripts/setup-quota-source.sh`（卸载加 `--uninstall`）
+   - 将输出地址填入 **Settings → Usage limit sources → Add an HTTP quota source**（标签填 `DSH · OpenCode Go`）。
 
-1. 打开 **Settings → Extensions → Browse**，搜索 `T3 Quota Panel`（本仓库带 `t3code-extension` 话题），或直接粘贴仓库地址点击 **Install**。
-2. 面板永久锁定在右侧会话详情卡最底部；点 **`⋯ → 打开用量页`** 直跳 T3 原生 `#/usage` 页面；开关统一在 **Settings → Extensions → T3 额度面板** 中调整。
-3. **可选：安装本地汇总后台采集服务**（汇总 OpenCode Go 与多中转余额/7 天趋势，仅监听 `127.0.0.1` 随机路由）：
-   - **Windows**：
-     ```powershell
-     powershell -ExecutionPolicy Bypass -File scripts\setup-quota-source.ps1
-     # 卸载（保留历史与 relays.json）：
-     powershell -ExecutionPolicy Bypass -File scripts\setup-quota-source.ps1 -Uninstall
-     ```
-   - **macOS / Linux**（自动注册 `LaunchAgent` 或 `systemd --user` 并设置 `chmod 600`）：
-     ```bash
-     bash scripts/setup-quota-source.sh
-     # 卸载（保留历史与 relays.json）：
-     bash scripts/setup-quota-source.sh --uninstall
-     ```
-   - 将脚本打印的 `http://127.0.0.1:48673/quota/<token>` 填入 **Settings → Usage limit sources → Add an HTTP quota source**（标签填 `DSH · OpenCode Go`，Bearer token 留空）。
+## 开发者、CLI 与验证
 
-### 可选：多中转 `relays.json` 配置
-
-复制仓库根目录的 [relays.json.example](relays.json.example) 到 `~/.t3/dsh-go-quota/relays.json`（**仅允许 `apiKeyEnv` 环境变量引用，自动忽略明文 `apiKey`**），可用 `python -B -X utf8 quota_cli.py relays` 脱敏体检。
-
-支持协议：`oneapi` / `newapi` / `workbuddy`（`/api/usage/token/`）、`openrouter`（`/api/v1/credits`）、`credits`（`/v1/credits`）、`deepseek`（`/user/balance`）、`siliconflow`（`/v1/user/info`）、`kimi` / `moonshot`（`/v1/users/me/balance`）、`glm` / `zhipu`、`minimax` 与 `openai_billing`。
-
-<details>
-<summary>归档安装方式：原版 Windows T3 Code (Beta) 0.1.18 线程内卡片（版本锁定）</summary>
-
-仅在 **Windows + T3 Code (Beta) 0.1.18** 实测，安装器固定校验原版 `server.asar` 哈希：
-
-`3697f07bf1ca9a472b25a7cb06ad0aece6e52272be7f0273555dcb5a0b5fd3ef`
-
-1. 到 [Releases](https://github.com/lxwxy62-design/t3code-quota-panel/releases/latest) 下载 `t3code-quota-panel-v*.zip` 与 `SHA256SUMS.txt` 并校验解压。
-2. **完全关闭 T3 Code**。
-3. 运行 `python -m legacy.install check` 校验，再运行 `python -m legacy.install install`（自动备份至 `%USERPROFILE%\.t3\jade-quota-backups` 并原子替换）。
-4. 恢复原版：关闭 T3 后运行 `python -m legacy.install restore`。
-
-</details>
-
-## 开发者与架构文档
-
-| 文档 / 目录 | 说明 |
+| 目录 / 工具 | 说明 |
 |---|---|
-| `src/ui/` · `src/collector/` | 模块化前端与采集器源码 |
-| `scripts/build_bundle.py` | 零外部依赖确定性合包脚本（支持 `--check` 防漂移校验） |
-| [docs/BRIDGE_API.md](docs/BRIDGE_API.md) | 只读脱敏跨插件事件桥契约（`t3x:carrier-pulse` / `t3x:focus-carrier-panel`） |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | 本地开发、构建与测试说明 |
-| [relays.json.example](relays.json.example) | 多协议中转配置脱敏模板 |
-| `quota_cli.py` | 只读 CLI（`now` / `relays` / `today` / `24h` / `7d` / `doctor --strict`） |
-| `skills/t3-quota` · `skills/dsh-go-quota` | Agent 技能说明与独立 OpenCode Go 读取器 |
+| `src/shared/` · `schemas/` · `types/` | 单源协议规范、JSON Schema 与 TS 静态类型契约 |
+| `src/ui/`（11 文件）· `src/collector/`（8 文件）· `src/t3x/`（9 文件） | 零依赖模块化源码，由 `scripts/build_bundle.py` 确定性合包 |
+| `quota_cli.py` | `now` / `relays` / `relay-probe` / `today` / `24h` / `7d` / `doctor --strict` / `export-diagnostics` |
+| `skills/t3-quota/` | 双语企业级 Agent Skill（含 `references/` 渐进参考文档） |
 
-## 远程更新与验证
-
-T3X 用户可在 **Settings → Extensions** 一键检查并更新；命令行用户可运行：
-
-```bash
-python update.py check
-python update.py download
-```
-
-全部测试与静态门禁（参见 [CONTRIBUTING.md](CONTRIBUTING.md) 与 `.github/workflows/ci.yml`）：
+本地门禁校验：
 - `python -B -X utf8 scripts/build_bundle.py --check`
+- `python -B -X utf8 scripts/validate_schemas.py`
 - `python -B -X utf8 -m unittest -v test_service.py`
 - `node --test tests/test_t3x_server.mjs`
-- `python -B -X utf8 tests/test_t3x_ui.py`（Cloud CI 同步运行 Chromium + `fonts-noto-cjk`）
-- `python -B -X utf8 legacy/test.py`（Windows 16 组多宽度布局门禁）
+- `python -B -X utf8 tests/test_t3x_ui.py`
+- `python -B -X utf8 legacy/test.py`（Windows 16 组布局门禁）
 
-## 隐私、安全与协议
+## 协议与隐私
 
-- 无遥测、无埋点；除 OpenCode 官方额度接口和运行 `update.py` 时的 GitHub Releases 外不发起外部请求。
-- 本地服务严格绑定 `127.0.0.1`、随机路由令牌、拒绝浏览器 `Origin` / `Sec-Fetch-Site`；凭据仅读环境变量引用，POSIX 文件强制 `0600`。
-- 社区独立开源项目，与 T3 Code、OpenAI、Google、Antigravity 或 DeepSeek 无关。协议：[MIT](LICENSE)。
+无遥测、无埋点，严格拦截重定向与非本机明文 HTTP；详见 [SECURITY.md](SECURITY.md)。社区独立开源项目，协议：[MIT](LICENSE)。

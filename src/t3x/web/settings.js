@@ -1,6 +1,9 @@
   const RELAY_PRESETS = [
     { id: "newapi", label: "New-API 令牌", en: "New-API Token", baseURL: "", unit: "$", carrier: "balances" },
     { id: "newapi-user", label: "New-API 账户", en: "New-API Account", baseURL: "", unit: "$", quotaPerUnit: 500000, carrier: "balances" },
+    { id: "litellm", label: "LiteLLM 网关", en: "LiteLLM Proxy", baseURL: "", unit: "$", carrier: "balances" },
+    { id: "openai_org", label: "OpenAI 组织账单", en: "OpenAI Org Costs", baseURL: "https://api.openai.com", apiKeyEnv: "OPENAI_ADMIN_KEY", unit: "$", carrier: "balances" },
+    { id: "anthropic_org", label: "Anthropic 组织账单", en: "Anthropic Org Cost", baseURL: "https://api.anthropic.com", apiKeyEnv: "ANTHROPIC_ADMIN_KEY", unit: "$", carrier: "balances" },
     { id: "budget", label: "预算账本", en: "Budget Ledger", baseURL: "", unit: "$", carrier: "balances", budgetTotal: "50" },
     { id: "openrouter", label: "OpenRouter", en: "OpenRouter", baseURL: "https://openrouter.ai/api/v1", apiKeyEnv: "OPENROUTER_API_KEY", unit: "$", carrier: "balances" },
     { id: "deepseek", label: "DeepSeek", en: "DeepSeek", baseURL: "https://api.deepseek.com", apiKeyEnv: "DEEPSEEK_API_KEY", unit: "¥", carrier: "balances" },
@@ -11,6 +14,29 @@
     { id: "minimax", label: "MiniMax", en: "MiniMax", baseURL: "https://api.minimax.chat", apiKeyEnv: "MINIMAX_API_KEY", unit: "¥", carrier: "balances" },
     { id: "custom", label: "自定义 JSON", en: "Custom JSON", baseURL: "", unit: "$", carrier: "balances", endpoint: "/api/balance", balancePath: "data.balance", divisor: 1 },
   ];
+
+  function parseHeadersText(text) {
+    const out = {};
+    const lines = String(text || "").split(/\r?\n/).slice(0, 4);
+    for (const line of lines) {
+      const idx = line.indexOf(":");
+      if (idx <= 0) continue;
+      const k = line.slice(0, idx).trim();
+      const v = line.slice(idx + 1).trim();
+      if (k && v && /^[A-Za-z0-9-]+$/.test(k)) out[k] = v;
+    }
+    return out;
+  }
+
+  function formatHeadersText(obj) {
+    if (!obj || typeof obj !== "object") return "";
+    return Object.entries(obj).map(([k, v]) => `${k}: ${v}`).join("\n");
+  }
+
+  function localHhMm(ms) {
+    const d = new Date(ms);
+    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  }
 
   function emptyRelayDraft() {
     return {
@@ -36,6 +62,11 @@
       budgetTotal: "50",
       budgetStart: "",
       budgetProvider: "all",
+      budgetCycle: "none",
+      budgetResetDay: "1",
+      budgetCalibratedBalance: "",
+      budgetCalibratedAt: "",
+      headersText: "",
     };
   }
 
@@ -43,16 +74,17 @@
     if (!health || typeof health !== "object") {
       return { text: t("暂未连接本地采集服务", "Local collector unavailable"), color: "var(--muted-foreground, #8a8792)" };
     }
-    const timeStr = health.statusAt ? new Date(health.statusAt + 8 * 3600000).toISOString().slice(11, 16) : "";
+    const timeStr = health.statusAt ? localHhMm(health.statusAt) : "";
     const srcCount = Array.isArray(health.sources) ? health.sources.length : 0;
     const relayCount = Number.isFinite(health.relayCount) ? health.relayCount : 0;
+    const vaultTag = health.vaultBackend ? ` · ${health.vaultBackend.toUpperCase()}` : "";
     if (health.staleFallback && health.staleFallback.length) {
-      return { text: t(`降级缓存 · ${health.staleFallback.length} 源瞬断` + (timeStr ? ` · ${timeStr}` : ""), `Fallback · ${health.staleFallback.length} transient` + (timeStr ? ` · ${timeStr}` : "")), color: "#d8890e" };
+      return { text: t(`降级缓存 · ${health.staleFallback.length} 源瞬断` + (timeStr ? ` · ${timeStr}` : "") + vaultTag, `Fallback · ${health.staleFallback.length} transient` + (timeStr ? ` · ${timeStr}` : "") + vaultTag), color: "#d8890e" };
     }
     if (health.stale || !health.ok) {
-      return { text: t(`数据偏旧` + (timeStr ? ` · 上次 ${timeStr}` : ""), `Stale` + (timeStr ? ` · last ${timeStr}` : "")), color: "#d8890e" };
+      return { text: t(`数据偏旧` + (timeStr ? ` · 上次 ${timeStr}` : "") + vaultTag, `Stale` + (timeStr ? ` · last ${timeStr}` : "") + vaultTag), color: "#d8890e" };
     }
-    return { text: t(`在线 · ${srcCount} 源` + (relayCount ? ` · ${relayCount} 中转` : "") + (timeStr ? ` · ${timeStr}` : ""), `Online · ${srcCount} src` + (relayCount ? ` · ${relayCount} relay` : "") + (timeStr ? ` · ${timeStr}` : "")), color: "#22a06b" };
+    return { text: t(`在线 · ${srcCount} 源` + (relayCount ? ` · ${relayCount} 中转` : "") + (timeStr ? ` · ${timeStr}` : "") + vaultTag, `Online · ${srcCount} src` + (relayCount ? ` · ${relayCount} relay` : "") + (timeStr ? ` · ${timeStr}` : "") + vaultTag), color: "#22a06b" };
   }
 
   function QuotaSettings(props) {
@@ -67,6 +99,8 @@
     const summaryStyle = useSummaryStylePref();
     const hiddenNames = useHiddenNamesPref();
     const hiddenChannels = useHiddenChannelsPref();
+    const relayOrder = useRelayOrderPref();
+    const lowBalanceFirst = useBoolPref("lowBalanceFirst", false);
     const catalog = useKnownCatalog();
     const sharedHist = useSharedHistory();
     const [directHealth, setDirectHealth] = React.useState(null);
@@ -76,6 +110,7 @@
     const [scanResults, setScanResults] = React.useState(null);
     const [relayMsg, setRelayMsg] = React.useState(null);
     const [relayBusy, setRelayBusy] = React.useState(false);
+    const [templateText, setTemplateText] = React.useState(null);
 
     const loadRelays = React.useCallback(() => {
       if (!canServerCall()) return;
@@ -140,6 +175,93 @@
       }
     };
 
+    const runDetect = async (target) => {
+      if (!canServerCall()) return;
+      setRelayBusy(true);
+      setRelayMsg({ ok: null, text: t("探测中…", "Detecting…"), textEn: "Detecting…" });
+      try {
+        const res = await host.server.call("relayDetect", target);
+        if (res && res.ok) {
+          patchDraft({
+            protocol: res.protocol || draft.protocol,
+            ...(res.unit ? { unit: res.unit } : {}),
+            ...(res.quotaPerUnit ? { quotaPerUnit: String(res.quotaPerUnit) } : {}),
+          });
+          setRelayMsg({ ok: true, text: res.message || "已识别", textEn: res.messageEn || res.message || "Detected" });
+        } else {
+          setRelayMsg({ ok: false, text: (res && res.message) || "探测失败", textEn: (res && (res.messageEn || res.message)) || "Detect failed" });
+        }
+      } catch {
+        setRelayMsg({ ok: false, text: "探测失败", textEn: "Detect failed" });
+      } finally {
+        setRelayBusy(false);
+      }
+    };
+
+    const runRetry = async (item) => {
+      if (!canServerCall()) return;
+      setRelayBusy(true);
+      setRelayMsg({ ok: null, text: t("重试中…", "Retrying…"), textEn: "Retrying…" });
+      try {
+        const res = await host.server.call("relayRetry", { slug: item.slug });
+        const ok = !!(res && res.ok);
+        setRelayMsg({ ok, text: item.label + " · " + ((res && res.message) || "重试完成"), textEn: item.label + " · " + ((res && (res.messageEn || res.message)) || "Retried") });
+        loadRelays();
+        fetchSharedHistory();
+      } catch {
+        setRelayMsg({ ok: false, text: "重试失败", textEn: "Retry failed" });
+      } finally {
+        setRelayBusy(false);
+      }
+    };
+
+    const runExport = async () => {
+      if (!canServerCall()) return;
+      setRelayBusy(true);
+      try {
+        const tpl = await host.server.call("relaysExport");
+        const jsonStr = JSON.stringify(tpl || { schemaVersion: 1, relays: [] }, null, 2);
+        setTemplateText(jsonStr);
+        setRelayMsg({ ok: true, text: "已生成脱敏模板（零密钥）", textEn: "Sanitized template ready (no secrets)" });
+      } catch {
+        setRelayMsg({ ok: false, text: "导出失败", textEn: "Export failed" });
+      } finally {
+        setRelayBusy(false);
+      }
+    };
+
+    const runImport = async () => {
+      if (!canServerCall() || !templateText) return;
+      setRelayBusy(true);
+      try {
+        const res = await host.server.call("relaysImport", { template: templateText });
+        if (res && res.ok) {
+          if (Array.isArray(res.relays)) setRelayItems(res.relays);
+          setTemplateText(null);
+          setRelayMsg({ ok: true, text: `已导入 ${res.added || 0} 条（跳过 ${res.skipped || 0}）`, textEn: `Imported ${res.added || 0} (skipped ${res.skipped || 0})` });
+          fetchSharedHistory();
+        } else {
+          setRelayMsg({ ok: false, text: (res && res.error) || "导入失败", textEn: (res && (res.errorEn || res.error)) || "Import failed" });
+        }
+      } catch {
+        setRelayMsg({ ok: false, text: "导入失败", textEn: "Import failed" });
+      } finally {
+        setRelayBusy(false);
+      }
+    };
+
+    const moveRelayOrder = (slug, delta) => {
+      const base = relayItems.map((x) => x.slug);
+      const cur = relayOrder.length ? [...relayOrder.filter((s) => base.includes(s)), ...base.filter((s) => !relayOrder.includes(s))] : base;
+      const idx = cur.indexOf(slug);
+      const tgt = idx + delta;
+      if (idx < 0 || tgt < 0 || tgt >= cur.length) return;
+      const next = [...cur];
+      const [mv] = next.splice(idx, 1);
+      next.splice(tgt, 0, mv);
+      writeRawPref("relayOrder", next);
+    };
+
     const runSave = async () => {
       if (!canServerCall() || !draft) return;
       setRelayBusy(true);
@@ -159,6 +281,11 @@
           budgetTotal: draft.budgetTotal !== "" ? Number(draft.budgetTotal) : undefined,
           budgetStart: draft.budgetStart || "",
           budgetProvider: draft.budgetProvider || "all",
+          budgetCycle: draft.budgetCycle === "monthly" ? "monthly" : "none",
+          budgetResetDay: draft.budgetResetDay !== "" ? Number(draft.budgetResetDay) : 1,
+          budgetCalibratedBalance: draft.budgetCalibratedBalance !== "" ? Number(draft.budgetCalibratedBalance) : undefined,
+          budgetCalibratedAt: draft.budgetCalibratedBalance !== "" ? (draft.budgetCalibratedAt || "") : "",
+          headers: parseHeadersText(draft.headersText),
         };
         const res = await host.server.call("relaySave", payload);
         if (res && res.ok) {
@@ -259,6 +386,12 @@
           control: makeSwitch(showAux, (v) => writeRawPref("showAuxEnabled", v)),
         }),
         h(ui.Row, {
+          key: "lowBalanceFirst",
+          title: t("低余额优先排序", "Sort Low Balance First"),
+          description: t("开启后余额分组自动将告急或最低余额来源排在最前。", "Automatically float empty or lowest-balance sources to the top of Balances."),
+          control: makeSwitch(lowBalanceFirst, (v) => writeRawPref("lowBalanceFirst", v)),
+        }),
+        h(ui.Row, {
           key: "copilotProbe",
           title: t("探测 GitHub Copilot", "GitHub Copilot Probe"),
           description: t("自动只读检测 gh CLI 登录的 Copilot 月度 Premium Requests 额度；无配额时静默跳过。", "Read-only check via gh CLI for Copilot monthly Premium Requests; silently skipped when absent or unquoted."),
@@ -308,13 +441,26 @@
         h(ui.Row, {
           key: "relayActions",
           title: t("管理余额与中转来源", "Manage Balances & Relays"),
-          description: t("Windows 下密钥由系统 DPAPI 加密存入 secrets.json，macOS/Linux 使用 0600 权限，绝不进 relays.json。", "Encrypted with Windows DPAPI (or chmod 0600 on macOS/Linux) inside secrets.json; never written to relays.json."),
+          description: t("Windows 用 DPAPI、macOS 用 Keychain、Linux 用 Secret Service（回退 0600），密钥绝不写入 relays.json。", "Uses DPAPI (Windows), Keychain (macOS), or Secret Service / 0600 (Linux); secrets never enter relays.json."),
           control: h("div", { style: { display: "flex", gap: "6px", flexWrap: "wrap" } },
             h("button", { type: "button", style: primaryBtnStyle, disabled: relayBusy, onClick: () => { setRelayMsg(null); setDraft(emptyRelayDraft()); } }, t("添加", "Add")),
-            h("button", { type: "button", style: btnStyle, disabled: relayBusy, onClick: runScan }, t("扫描", "Scan"))
+            h("button", { type: "button", style: btnStyle, disabled: relayBusy, onClick: runScan }, t("扫描", "Scan")),
+            h("button", { type: "button", style: btnStyle, disabled: relayBusy, onClick: runExport }, t("导出", "Export")),
+            h("button", { type: "button", style: btnStyle, disabled: relayBusy, onClick: () => { setRelayMsg(null); setTemplateText(templateText === null ? '{\n  "schemaVersion": 1,\n  "relays": []\n}' : null); } }, t("导入", "Import"))
           ),
         }),
       ];
+      if (templateText !== null) {
+        relayRows.push(
+          h("div", { key: "templatePanel", style: { display: "flex", flexDirection: "column", gap: "6px", padding: "10px", borderRadius: "9px", border: "1px solid var(--border, rgba(128,128,128,0.26))", background: "rgba(128,128,128,0.04)" } },
+            h("textarea", { "aria-label": t("脱敏配置模板", "Sanitized relay template"), rows: 6, style: { ...inputStyle, height: "auto", padding: "8px", fontFamily: "monospace", fontSize: "11px" }, value: templateText, onChange: (ev) => setTemplateText(ev.target.value) }),
+            h("div", { style: { display: "flex", gap: "6px", justifyContent: "flex-end" } },
+              h("button", { type: "button", style: primaryBtnStyle, disabled: relayBusy, onClick: runImport }, t("应用", "Apply")),
+              h("button", { type: "button", style: btnStyle, onClick: () => setTemplateText(null) }, t("取消", "Cancel"))
+            )
+          )
+        );
+      }
       if (relayMsg && (relayMsg.text || relayMsg.textEn)) {
         const bg = relayMsg.ok === true ? "rgba(34,160,107,0.12)" : (relayMsg.ok === false ? "rgba(207,75,88,0.12)" : "rgba(128,128,128,0.10)");
         const fg = relayMsg.ok === true ? "#22a06b" : (relayMsg.ok === false ? "#cf4b58" : "inherit");
@@ -330,8 +476,15 @@
         if (st === 404 || code === "not_found") return { text: t("404 接口不存在 · 退避中", "404 Not found · paused"), hot: false };
         return { text: t("暂不可达 · 退避中", "Unreachable · paused"), hot: false };
       };
-      for (const item of relayItems) {
+      const sortedRelayItems = relayOrder.length
+        ? [...relayItems].sort((a, b) => {
+            const ia = relayOrder.indexOf(a.slug), ib = relayOrder.indexOf(b.slug);
+            return (ia >= 0 ? ia : 999) - (ib >= 0 ? ib : 999);
+          })
+        : relayItems;
+      for (const item of sortedRelayItems) {
         const carrierTxt = item.carrier === "balances" ? t("余额分组", "Balances") : (item.carrier === "standalone" ? t("独立卡片", "Standalone") : item.carrier);
+        const latTxt = item.lastMetric && item.lastMetric.latencyMs > 0 ? `${item.lastMetric.latencyMs}ms` : "";
         const errInfo = formatRelayError(item.lastError);
         const errBadge = errInfo
           ? h("span", {
@@ -347,8 +500,11 @@
           h(ui.Row, {
             key: "relay:" + item.slug,
             title: h("span", { style: { display: "inline-flex", alignItems: "center", flexWrap: "wrap" } }, h("span", { style: badgeStyle }, item.protocol), item.label, errBadge),
-            description: [item.host === "local" ? t("本地预算账本", "Local budget ledger") : item.host, carrierTxt].filter(Boolean).join(" · "),
-            control: h("div", { style: { display: "flex", gap: "5px", flexWrap: "wrap" } },
+            description: [item.host === "local" ? t("本地预算账本", "Local budget ledger") : item.host, carrierTxt, latTxt].filter(Boolean).join(" · "),
+            control: h("div", { style: { display: "flex", gap: "4px", flexWrap: "wrap" } },
+              h("button", { type: "button", style: { ...btnStyle, padding: "0 6px" }, title: t("上移", "Move up"), onClick: () => moveRelayOrder(item.slug, -1) }, "↑"),
+              h("button", { type: "button", style: { ...btnStyle, padding: "0 6px" }, title: t("下移", "Move down"), onClick: () => moveRelayOrder(item.slug, 1) }, "↓"),
+              errInfo ? h("button", { type: "button", style: btnStyle, disabled: relayBusy, onClick: () => runRetry(item) }, t("重试", "Retry")) : null,
               h("button", { type: "button", style: btnStyle, disabled: relayBusy, onClick: () => runTest(item, item.label) }, t("测试", "Test")),
               h("button", { type: "button", style: btnStyle, disabled: relayBusy, onClick: () => {
                 setRelayMsg(null);
@@ -365,6 +521,11 @@
                   budgetTotal: item.budgetTotal != null ? String(item.budgetTotal) : "50",
                   budgetStart: item.budgetStart || "",
                   budgetProvider: item.budgetProvider || "all",
+                  budgetCycle: item.budgetCycle === "monthly" ? "monthly" : "none",
+                  budgetResetDay: String(item.budgetResetDay || 1),
+                  budgetCalibratedBalance: item.budgetCalibratedBalance != null ? String(item.budgetCalibratedBalance) : "",
+                  budgetCalibratedAt: item.budgetCalibratedAt || "",
+                  headersText: formatHeadersText(item.headers),
                 });
               } }, t("编辑", "Edit")),
               h("button", { type: "button", style: dangerBtnStyle, disabled: relayBusy, onClick: () => runDelete(item.slug) }, t("删除", "Delete"))
@@ -435,9 +596,22 @@
           isBudget
             ? h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" } },
                 field(t("统计来源（all/codex/claude）", "Provider filter"), h("input", { style: inputStyle, placeholder: "all", value: draft.budgetProvider, onChange: (ev) => patchDraft({ budgetProvider: ev.target.value }) })),
-                field(t("起始日期（可选 YYYY-MM-DD）", "Start date (optional)"), h("input", { style: inputStyle, placeholder: "2026-12-01", value: draft.budgetStart, onChange: (ev) => patchDraft({ budgetStart: ev.target.value }) }))
+                field(t("账期模式", "Cycle"), h("select", { style: inputStyle, value: draft.budgetCycle, onChange: (ev) => patchDraft({ budgetCycle: ev.target.value }) },
+                  h("option", { value: "none" }, t("累计 / 自定义起始", "Cumulative / start date")),
+                  h("option", { value: "monthly" }, t("每月自动重置", "Monthly auto-reset"))
+                )),
+                draft.budgetCycle === "monthly"
+                  ? field(t("每月重置日（1-28）", "Reset day (1-28)"), h("input", { style: inputStyle, type: "number", min: 1, max: 28, value: draft.budgetResetDay, onChange: (ev) => patchDraft({ budgetResetDay: ev.target.value }) }))
+                  : field(t("起始日期（可选 YYYY-MM-DD）", "Start date (optional)"), h("input", { style: inputStyle, placeholder: "2026-12-01", value: draft.budgetStart, onChange: (ev) => patchDraft({ budgetStart: ev.target.value }) })),
+                field(t("实余校准（可选）", "Calibrate balance (opt)"), h("input", { style: inputStyle, placeholder: t("如 38.5", "e.g. 38.5"), value: draft.budgetCalibratedBalance, onChange: (ev) => patchDraft({ budgetCalibratedBalance: ev.target.value, budgetCalibratedAt: "" }) }))
               )
             : field(t("接口地址", "Base URL"), h("input", { style: inputStyle, placeholder: "https://api.example.com/v1", value: draft.baseURL, onChange: (ev) => patchDraft({ baseURL: ev.target.value }) })),
+          !isBudget
+            ? h("details", { style: { fontSize: "11px" } },
+                h("summary", { style: { cursor: "pointer", opacity: 0.78 } }, t("自定义请求头（可选，最多 4 行 Key: Value）", "Custom headers (optional, up to 4 Key: Value lines)")),
+                h("textarea", { rows: 3, placeholder: "X-API-Key: your-token", style: { ...inputStyle, height: "auto", padding: "6px 8px", marginTop: "4px", fontFamily: "monospace", fontSize: "11px" }, value: draft.headersText, onChange: (ev) => patchDraft({ headersText: ev.target.value }) })
+              )
+            : null,
           !isBudget
             ? h("div", { style: { display: "grid", gridTemplateColumns: "136px 1fr", gap: "8px" } },
                 field(t("认证方式", "Auth mode"), h("select", { style: inputStyle, value: draft.authMode, onChange: (ev) => patchDraft({ authMode: ev.target.value }) },
@@ -469,7 +643,8 @@
             field(t("币种", "Unit"), h("input", { style: inputStyle, placeholder: "$", value: draft.unit, onChange: (ev) => patchDraft({ unit: ev.target.value }) }))
           ),
           h("div", { style: { display: "flex", gap: "6px", justifyContent: "flex-end", marginTop: "4px" } },
-            h("button", { type: "button", style: btnStyle, disabled: relayBusy, onClick: () => runTest({ ...draft, apiKeyEnv: draft.authMode === "env" ? draft.apiKeyEnv : "", secretRef: draft.authMode === "secret" ? draft.secretRef : "", secretValue: draft.authMode === "secret" ? draft.secretValue : "" }) }, t("测试", "Test")),
+            !isBudget ? h("button", { type: "button", style: btnStyle, disabled: relayBusy, onClick: () => runDetect({ ...draft, apiKeyEnv: draft.authMode === "env" ? draft.apiKeyEnv : "", secretRef: draft.authMode === "secret" ? draft.secretRef : "", secretValue: draft.authMode === "secret" ? draft.secretValue : "", headers: parseHeadersText(draft.headersText) }) }, t("探测", "Detect")) : null,
+            h("button", { type: "button", style: btnStyle, disabled: relayBusy, onClick: () => runTest({ ...draft, apiKeyEnv: draft.authMode === "env" ? draft.apiKeyEnv : "", secretRef: draft.authMode === "secret" ? draft.secretRef : "", secretValue: draft.authMode === "secret" ? draft.secretValue : "", headers: parseHeadersText(draft.headersText) }) }, t("测试", "Test")),
             h("button", { type: "button", style: primaryBtnStyle, disabled: relayBusy, onClick: runSave }, t("保存", "Save")),
             h("button", { type: "button", style: btnStyle, onClick: () => setDraft(null) }, t("取消", "Cancel"))
           )

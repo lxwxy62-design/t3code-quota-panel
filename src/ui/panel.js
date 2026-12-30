@@ -76,6 +76,7 @@ function jadeMount(host, refresh, usage, opts = {}) {
 
   let popover = null
   let renderer = null
+  let adviceMod = null
   let trendsMod = null
 
   function syncHead() {
@@ -195,23 +196,20 @@ function jadeMount(host, refresh, usage, opts = {}) {
     node, svgEl, svgPaths, jadeIcon,
     shell, bar, itemsWrap, body, reduced,
     i18n, state,
+    adviceMod: () => adviceMod,
     trendsMod: () => trendsMod,
+    openSettings: typeof opts.openSettings === "function" ? opts.openSettings : null,
     isRefreshing: () => refreshingNow,
     getSyncedFlashUntil: () => syncedFlashUntil,
     runRefresh, flip, setOpen, syncHead, syncOpen,
     restoreAllVisible: () => popover.restoreAllVisible(),
     resetGraceMs: RESET_GRACE_MS,
   })
-  trendsMod = jadeCreateTrendsModule({
+  adviceMod = jadeCreateAdviceModule({
     tr, trPlan: i18n.trPlan, trPeriod: i18n.trPeriod, stripOfficial: i18n.stripOfficial,
-    node, svgEl, svgPaths, jadeIcon, nextId,
-    body, agUid,
-    getHours: () => st.hours,
-    setHours: n => { st.hours = n },
+    node, svgPaths, body,
     getRemaining: () => st.remaining,
-    getUsageData: () => st.usageData,
     getExtraData: () => st.extraData,
-    getRows: () => st.rows,
     selectTargetKey: key => {
       st.extra = ""
       st.jumpedKey = key
@@ -222,6 +220,20 @@ function jadeMount(host, refresh, usage, opts = {}) {
     isPoolRow: r => renderer.isPoolRow(r),
     balanceAmount: w => renderer.balanceAmount(w),
     peak, countdown: i18n.countdown, pct: i18n.pct,
+  })
+  trendsMod = jadeCreateTrendsModule({
+    tr,
+    node, svgEl, svgPaths, jadeIcon, nextId,
+    body, agUid,
+    getHours: () => st.hours,
+    setHours: n => { st.hours = n },
+    getRemaining: () => st.remaining,
+    getUsageData: () => st.usageData,
+    getExtraData: () => st.extraData,
+    getRows: () => st.rows,
+    visibleRows,
+    isPoolRow: r => renderer.isPoolRow(r),
+    pct: i18n.pct,
     lineColor: r => renderer.lineColor(r),
     bjDate: i18n.bjDate, flip,
     details: () => renderer.details(),

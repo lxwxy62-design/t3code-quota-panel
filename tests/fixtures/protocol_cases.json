@@ -108,5 +108,43 @@
     "kind": "glm",
     "payload": { "code": 200, "data": { "limits": [{ "type": "TOKENS_LIMIT", "has_quota": false, "percentage": 100 }] } },
     "expect": { "ok": false }
+  },
+  {
+    "name": "litellm_capped",
+    "kind": "litellm",
+    "payload": { "info": { "max_budget": 100, "spend": 25.5, "budget_reset_at": "2027-01-01T00:00:00Z" } },
+    "expect": { "ok": true, "balance": 74.5, "unlimited": false, "unit": "$" }
+  },
+  {
+    "name": "litellm_spend_only",
+    "kind": "litellm",
+    "payload": { "info": { "max_budget": null, "spend": 14.2 } },
+    "expect": { "ok": true, "balance": null, "unlimited": false, "unit": "$" }
+  },
+  {
+    "name": "openai_org_spent",
+    "kind": "openai_org",
+    "payload": { "data": [{ "results": [{ "amount": { "value": 12.5, "currency": "usd" } }] }, { "results": [{ "amount": { "value": 7.5, "currency": "usd" } }] }] },
+    "expect": { "ok": true, "balance": null, "unlimited": false, "unit": "$" }
+  },
+  {
+    "name": "openai_org_with_budget",
+    "kind": "openai_org",
+    "cfg": { "budgetTotal": 50 },
+    "payload": { "data": [{ "results": [{ "amount": { "value": 18.0, "currency": "usd" } }] }] },
+    "expect": { "ok": true, "balance": 32, "unlimited": false, "unit": "$" }
+  },
+  {
+    "name": "anthropic_org_spent",
+    "kind": "anthropic_org",
+    "payload": { "data": [{ "results": [{ "amount": "11.25", "currency": "USD" }, { "amount_cents": 375 }] }] },
+    "expect": { "ok": true, "balance": null, "unlimited": false, "unit": "$" }
+  },
+  {
+    "name": "anthropic_org_with_budget",
+    "kind": "anthropic_org",
+    "cfg": { "budgetTotal": 40 },
+    "payload": { "data": [{ "results": [{ "amount": "10.00", "currency": "USD" }] }] },
+    "expect": { "ok": true, "balance": 30, "unlimited": false, "unit": "$" }
   }
 ]

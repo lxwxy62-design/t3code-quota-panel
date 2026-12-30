@@ -169,6 +169,43 @@ def run_balances_and_settings_tests(page, t3x_web_js: str) -> None:
           const sEnNoCjk = !cjkRe.test((sRoot.textContent || '').replace(/简体中文/g, ''));
           sDisp(); sRoot.remove();
 
+          // V200: onboarding empty state, multi-currency balances subtotal, lowBalanceFirst sorting, Budget Ledger 2.0 monthly calibration, zero UTC+8 hardcode
+          const obBox = document.createElement('div'); obBox.style.width = '292px'; document.body.appendChild(obBox);
+          let openedSettings = false;
+          const obv = jadeMount(obBox, async () => {}, () => {}, { persist: false, open: true, openSettings: () => { openedSettings = true; } });
+          obv.update([], [], null, { hydrated: true }); await wait(30);
+          const obBtns = Array.from(obBox.shadowRoot.querySelectorAll('.empty-onboard-acts button')).map((b) => b.textContent.trim());
+          obBox.shadowRoot.querySelector('.empty-onboard-acts button.primary')?.click();
+          const hasSkelAfterHydrateFalse = (() => {
+            obv.update([], [], null, { hydrated: false });
+            return obv.update && obBox.shadowRoot.querySelectorAll('.skel-row').length === 2;
+          })();
+          obv.dispose(); obBox.remove();
+
+          const b2Box = document.createElement('div'); b2Box.style.width = '292px'; document.body.appendChild(b2Box);
+          const b2v = jadeMount(b2Box, async () => {}, () => {}, { persist: false, open: true });
+          const balProviders = [{
+            instanceId: "balances", driver: "balances", enabled: true, displayName: "余额",
+            channels: [
+              { id: "bal:or", brand: "openrouter", name: "OpenRouter", tag: "官方", windows: [{ id: "or", kind: "other", label: "余额 $24.5", usedPercent: 0, resetsAt: null }] },
+              { id: "bal:ds", brand: "deepseek", name: "DeepSeek", tag: "官方", windows: [{ id: "ds", kind: "other", label: "余额 ¥68", usedPercent: 0, resetsAt: null }] },
+              { id: "bal:low", brand: "relay", name: "LowRelay", tag: "中转", windows: [{ id: "lw", kind: "other", label: "余额 $0.5", usedPercent: 0, resetsAt: null }] },
+            ],
+            usageLimits: { checkedAt: now, windows: [] },
+          }];
+          b2v.update(balProviders, [], null, { lowBalanceFirst: true, history: { relayMeta: { low: { warnBelow: 5, hotBelow: 1, protocol: "litellm" } }, health: { relayMetrics: { low: { latencyMs: 120, lastOkAt: Math.floor(Date.now() / 1000) } } }, budgets: [{ id: "b1", label: "Monthly API", budgetTotal: 50, budgetCycle: "monthly", budgetResetDay: 1, unit: "$" }] } });
+          await wait(30);
+          const balSubtotal = b2Box.shadowRoot.querySelector('.bal-subtotal')?.textContent || '';
+          const firstBalName = b2Box.shadowRoot.querySelector('.bal-row .sub-name')?.textContent || '';
+          b2v.dispose(); b2Box.remove();
+
+          const tzBox = document.createElement('div'); tzBox.style.width = '292px'; document.body.appendChild(tzBox);
+          const tzv = jadeMount(tzBox, async () => {}, () => {}, { persist: false, open: true });
+          tzv.update([{ instanceId: "codex", driver: "codex", enabled: true, displayName: "Codex", usageLimits: { checkedAt: now, windows: [{ id: "primary", kind: "weekly", label: "Weekly", usedPercent: 12, resetsAt: h(90) }] } }], [], null, { langPref: "en" });
+          await wait(30);
+          const tipEn = tzBox.shadowRoot.querySelector('.line')?.title || '';
+          tzv.dispose(); tzBox.remove();
+
           return {
             v120: { quadCols, balTileWarn, hasUnlim, hasBalWarn, hasAvg, jumpedOk },
             l1: {
@@ -177,13 +214,17 @@ def run_balances_and_settings_tests(page, t3x_web_js: str) -> None:
               cjkAria: cjkRe.test(ariaEn), cjkErr: cjkRe.test(errEnTxt), cjkTrends: cjkRe.test(trendsEnTxt), cjkTrendsAria: cjkRe.test(trendsAriaEn),
             },
             q1: { errPillText, savedVisible, sEnNoCjk },
+            v200: { obBtns, openedSettings, hasSkelAfterHydrateFalse, balSubtotal, firstBalName, hasUtc8Hardcode: /UTC\+8|北京时间/.test(tipEn) },
           };
         }""",
         [t3x_web_js],
     )
-    v120, l1, q1 = out["v120"], out["l1"], out["q1"]
+    v120, l1, q1, v200 = out["v120"], out["l1"], out["q1"], out["v200"]
     assert v120 == {"quadCols": "2", "balTileWarn": True, "hasUnlim": True, "hasBalWarn": True, "hasAvg": False, "jumpedOk": True}, v120
     assert l1["autoEnTitle"] == "Quota" and l1["autoZhTitle"] == "额度", l1
     assert not any((l1["cjkCard"], l1["cjkMenu"], l1["cjkTitles"], l1["cjkAria"], l1["cjkErr"], l1["cjkTrends"], l1["cjkTrendsAria"])), l1
     assert "401" in q1["errPillText"] and "退避" in q1["errPillText"] and q1["savedVisible"] is True and q1["sEnNoCjk"] is True, q1
-    print("V140_BALANCES_LANG_SETTINGS_OK:", json.dumps(out, ensure_ascii=False))
+    assert v200["obBtns"] == ["设置", "刷新"] and v200["openedSettings"] is True and v200["hasSkelAfterHydrateFalse"] is True, v200
+    assert "3 源" in v200["balSubtotal"] and "$25" in v200["balSubtotal"] and "¥68" in v200["balSubtotal"], v200
+    assert v200["firstBalName"] == "LowRelay" and v200["hasUtc8Hardcode"] is False, v200
+    print("V200_BALANCES_LANG_SETTINGS_OK:", json.dumps(out, ensure_ascii=False))

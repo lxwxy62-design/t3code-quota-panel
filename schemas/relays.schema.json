@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/lxwxy62-design/t3code-quota-panel/schemas/relays.schema.json",
+  "title": "T3 Quota Panel Relays Config",
+  "type": "object",
+  "required": ["relays"],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "exportedAt": { "type": "string" },
+    "relays": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "label", "protocol"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1, "maxLength": 48 },
+          "label": { "type": "string", "minLength": 1, "maxLength": 36 },
+          "protocol": { "type": "string", "minLength": 1 },
+          "carrier": { "type": "string" },
+          "baseURL": { "type": "string" },
+          "apiKeyEnv": { "type": "string" },
+          "secretRef": { "type": "string" },
+          "headers": { "type": "object", "additionalProperties": { "type": "string" } },
+          "userId": { "type": ["string", "number"] },
+          "userIdHeader": { "type": "string" },
+          "quotaPerUnit": { "type": "number", "exclusiveMinimum": 0 },
+          "unit": { "type": "string", "maxLength": 8 },
+          "endpoint": { "type": "string", "pattern": "^/" },
+          "balancePath": { "type": "string" },
+          "totalPath": { "type": "string" },
+          "usedPath": { "type": "string" },
+          "divisor": { "type": "number", "exclusiveMinimum": 0 },
+          "warnBelow": { "type": "number", "minimum": 0 },
+          "hotBelow": { "type": "number", "minimum": 0 },
+          "budgetTotal": { "type": "number", "minimum": 0 },
+          "budgetStart": { "type": "string" },
+          "budgetProvider": { "type": "string" },
+          "budgetCycle": { "enum": ["none", "monthly"] },
+          "budgetResetDay": { "type": "integer", "minimum": 1, "maximum": 28 },
+          "budgetCalibratedBalance": { "type": "number", "minimum": 0 },
+          "budgetCalibratedAt": { "type": "string" }
+        },
+        "not": { "required": ["apiKey"] }
+      }
+    }
+  }
+}

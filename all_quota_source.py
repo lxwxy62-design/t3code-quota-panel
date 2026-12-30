@@ -22,6 +22,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import urllib.error
+from datetime import datetime, timezone
 
 PROTOCOL_SPECS = {'knownProtocols': ['auto',
                     'oneapi',
@@ -38,12 +39,27 @@ PROTOCOL_SPECS = {'knownProtocols': ['auto',
                     'minimax',
                     'qwen',
                     'dashscope',
+                    'litellm',
+                    'openai_org',
+                    'anthropic_org',
                     'openai_billing',
+                    'veloera',
+                    'sub2api',
+                    'onehub',
+                    'donehub',
                     'credits',
                     'custom',
                     'budget'],
- 'aliases': {'moonshot': 'kimi', 'zhipu': 'glm', 'dashscope': 'qwen'},
+ 'aliases': {'moonshot': 'kimi',
+             'zhipu': 'glm',
+             'dashscope': 'qwen',
+             'veloera': 'credits',
+             'sub2api': 'credits',
+             'onehub': 'oneapi',
+             'donehub': 'oneapi'},
  'hostRules': [['openrouter.ai', 'openrouter'],
+               ['api.openai.com', 'openai_org'],
+               ['api.anthropic.com', 'anthropic_org'],
                ['api.deepseek.com', 'deepseek'],
                ['siliconflow.', 'siliconflow'],
                ['moonshot.', 'kimi'],
@@ -64,6 +80,9 @@ PROTOCOL_SPECS = {'knownProtocols': ['auto',
                'qwen': [['/v1/credits', 'qwen'], ['/api/v1/credits', 'qwen']],
                'minimax': [['/v1/api/openplatform/coding_plan/remains', 'minimax'],
                            ['/v1/credits', 'credits']],
+               'litellm': [['/key/info', 'litellm']],
+               'openai_org': [['/v1/organization/costs', 'openai_org']],
+               'anthropic_org': [['/v1/organizations/cost_report', 'anthropic_org']],
                'openai_billing': [['/dashboard/billing/credit_grants', 'openai_billing']],
                'credits': [['/v1/credits', 'credits'], ['/api/v1/credits', 'credits']],
                'oneapi': [['/api/usage/token/', 'oneapi']],
@@ -72,6 +91,7 @@ PROTOCOL_SPECS = {'knownProtocols': ['auto',
                'auto': [['/api/usage/token/', 'oneapi'],
                         ['/v1/credits', 'credits'],
                         ['/api/v1/credits', 'credits'],
+                        ['/key/info', 'litellm'],
                         ['/dashboard/billing/credit_grants', 'openai_billing']]}}
 
 ROOT = Path.home() / ".t3" / "dsh-go-quota"
@@ -374,6 +394,47 @@ def _dpapi_unprotect(val: str) -> str:
     return dec.decode("utf-8", "replace").strip()
 
 
+def _local_day_key(ts: float | int) -> str:
+    """Return YYYY-MM-DD in the host's local timezone."""
+    return datetime.fromtimestamp(ts).astimezone().strftime("%Y-%m-%d")
+
+
+def _unprotect_keychain(ref: str) -> str:
+    """Read a secret from macOS Keychain; silent empty string when unavailable."""
+    if sys.platform != "darwin" or not ref:
+        return ""
+    try:
+        proc = subprocess.run(
+            ["security", "find-generic-password", "-s", "t3-quota-panel", "-a", ref, "-w"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=4,
+        )
+        return proc.stdout.strip() if proc.returncode == 0 else ""
+    except Exception:
+        return ""
+
+
+def _unprotect_libsecret(ref: str) -> str:
+    """Read a secret from Linux Secret Service (secret-tool); silent empty string when unavailable."""
+    if not sys.platform.startswith("linux") or not ref:
+        return ""
+    try:
+        proc = subprocess.run(
+            ["secret-tool", "lookup", "service", "t3-quota-panel", "key", ref],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=4,
+        )
+        return proc.stdout.strip() if proc.returncode == 0 else ""
+    except Exception:
+        return ""
+
+
 def _resolve_secret(env_name: str = "", secret_ref: str = "") -> str:
     env_val = _resolve_env_value(env_name) if env_name else ""
     if env_val:
@@ -392,6 +453,10 @@ def _resolve_secret(env_name: str = "", secret_ref: str = "") -> str:
                     return _dpapi_unprotect(raw)
                 except Exception:
                     return ""
+            if raw.startswith("keychain:"):
+                return _unprotect_keychain(raw[9:].strip() or ref)
+            if raw.startswith("libsecret:"):
+                return _unprotect_libsecret(raw[10:].strip() or ref)
             return raw
     return ""
 
@@ -650,7 +715,14 @@ def _parse_deepseek_balance(slug: str, label: str, payload) -> dict | None:
         return None
     unit = _currency_unit(chosen.get("currency") or "CNY") or "¥"
     used_pct = 0.0 if bal > 0 else 100.0
-    return {"windows": [_make_window(f"relay_{slug}_bal", "other", f"余额 {unit}{_fmt_num(bal)}", used_pct)], "balance_num": bal, "unit": unit}
+    out: dict = {"windows": [_make_window(f"relay_{slug}_bal", "other", f"余额 {unit}{_fmt_num(bal)}", used_pct)], "balance_num": bal, "unit": unit}
+    granted_b = _parse_num(chosen.get("granted_balance"))
+    topped_b = _parse_num(chosen.get("topped_up_balance"))
+    if granted_b is not None:
+        out["granted_balance"] = granted_b
+    if topped_b is not None:
+        out["topped_up_balance"] = topped_b
+    return out
 
 
 def _parse_siliconflow_balance(slug: str, label: str, payload) -> dict | None:
@@ -863,6 +935,89 @@ def _parse_minimax_balance(slug: str, label: str, payload) -> dict | None:
                 used_pct = 0.0 if bal > 0 else 100.0
                 return {"windows": [_make_window(f"relay_{slug}_bal", "other", f"余额 {unit}{_fmt_num(bal)}", used_pct)], "balance_num": bal, "unit": unit}
     return None
+
+
+def _parse_litellm_key_info(slug: str, label: str, payload) -> dict | None:
+    """Parse LiteLLM /key/info payload (info.max_budget / info.spend / budget_reset_at)."""
+    if not isinstance(payload, dict) or payload.get("error"):
+        return None
+    info = payload.get("info") if isinstance(payload.get("info"), dict) else payload
+    if not isinstance(info, dict):
+        return None
+    max_budget = _parse_num(info.get("max_budget"))
+    spend = _parse_num(info.get("spend"))
+    resets_at = info.get("budget_reset_at") if isinstance(info.get("budget_reset_at"), str) and info.get("budget_reset_at").strip() else None
+    if max_budget is not None and max_budget > 0:
+        used = spend if spend is not None else 0.0
+        rem = max(0.0, max_budget - used)
+        used_pct = round(min(100.0, max(0.0, used / max_budget * 100.0)), 1)
+        lbl = f"额度 ${_fmt_num(rem)}/${_fmt_num(max_budget)}"
+        return {"windows": [_make_window(f"relay_{slug}_litellm", "other", lbl, used_pct, resets_at)], "balance_num": rem, "unit": "$"}
+    if spend is not None and max_budget is None:
+        return {"windows": [_make_window(f"relay_{slug}_litellm_spend", "other", f"已花 ${_fmt_num(spend)}", 0.0, resets_at)], "balance_num": None, "unit": "$"}
+    return None
+
+
+def _format_org_cost_result(slug: str, spent: float, cfg: dict | None = None) -> dict:
+    budget_total = _parse_num((cfg or {}).get("budgetTotal"))
+    if budget_total is not None and budget_total > 0:
+        rem = max(0.0, budget_total - spent)
+        used_pct = round(min(100.0, max(0.0, spent / budget_total * 100.0)), 1)
+        lbl = f"额度 ${_fmt_num(rem)}/${_fmt_num(budget_total)}"
+        return {"windows": [_make_window(f"relay_{slug}_org", "other", lbl, used_pct)], "balance_num": rem, "unit": "$"}
+    return {"windows": [_make_window(f"relay_{slug}_org_spend", "other", f"已花 ${_fmt_num(spent)}", 0.0)], "balance_num": None, "unit": "$"}
+
+
+def _parse_openai_org_costs(slug: str, label: str, payload, cfg: dict | None = None) -> dict | None:
+    """Parse OpenAI /v1/organization/costs response."""
+    if not isinstance(payload, dict) or payload.get("error"):
+        return None
+    buckets = payload.get("data")
+    if not isinstance(buckets, list):
+        return None
+    spent = 0.0
+    for bucket in buckets:
+        if not isinstance(bucket, dict):
+            continue
+        results = bucket.get("results")
+        if not isinstance(results, list):
+            continue
+        for res in results:
+            if not isinstance(res, dict):
+                continue
+            amt = res.get("amount")
+            val = _parse_num(amt.get("value")) if isinstance(amt, dict) else _parse_num(amt)
+            if val is not None:
+                spent += val
+    return _format_org_cost_result(slug, round(spent, 4), cfg)
+
+
+def _parse_anthropic_org_costs(slug: str, label: str, payload, cfg: dict | None = None) -> dict | None:
+    """Parse Anthropic /v1/organizations/cost_report response."""
+    if not isinstance(payload, dict) or payload.get("error"):
+        return None
+    buckets = payload.get("data")
+    if not isinstance(buckets, list):
+        return None
+    spent = 0.0
+    for bucket in buckets:
+        if not isinstance(bucket, dict):
+            continue
+        results = bucket.get("results")
+        if not isinstance(results, list):
+            continue
+        for res in results:
+            if not isinstance(res, dict):
+                continue
+            cents = _parse_num(res.get("amount_cents"))
+            if cents is not None:
+                spent += cents / 100.0
+                continue
+            amt = res.get("amount")
+            val = _parse_num(amt.get("value")) if isinstance(amt, dict) else _parse_num(amt)
+            if val is not None:
+                spent += val
+    return _format_org_cost_result(slug, round(spent, 4), cfg)
 
 
 def _relay_host_summary(root_url: str) -> str:
@@ -1227,8 +1382,17 @@ def _backoff_for_failure(status: int, streak: int) -> int:
     return _RELAY_BACKOFF_STEPS[idx]
 
 
-def _fetch_json_get_status(opener, url: str, token: str, extra_headers: dict[str, str] | None = None) -> tuple[object | None, int]:
-    headers = {"Authorization": "Bearer " + token, "Accept": "application/json"}
+def _fetch_json_get_status(
+    opener,
+    url: str,
+    token: str,
+    extra_headers: dict[str, str] | None = None,
+    *,
+    use_auth_bearer: bool = True,
+) -> tuple[object | None, int]:
+    headers = {"Accept": "application/json"}
+    if use_auth_bearer:
+        headers["Authorization"] = "Bearer " + token
     if extra_headers:
         for k, v in _sanitize_custom_headers(extra_headers).items():
             headers[k] = v
@@ -1274,6 +1438,12 @@ def _dispatch_parser(kind: str, slug: str, label: str, payload, cfg: dict | None
         return _parse_qwen_balance(slug, label, payload)
     if kind == "minimax":
         return _parse_minimax_balance(slug, label, payload)
+    if kind == "litellm":
+        return _parse_litellm_key_info(slug, label, payload)
+    if kind == "openai_org":
+        return _parse_openai_org_costs(slug, label, payload, cfg)
+    if kind == "anthropic_org":
+        return _parse_anthropic_org_costs(slug, label, payload, cfg)
     if kind == "openai_billing":
         return _parse_openai_billing_grants(slug, label, payload)
     if kind == "credits":
@@ -1315,8 +1485,8 @@ def _fetch_openai_compat_billing(opener, root_url: str, token: str, slug: str, l
     return None
 
 
-def _wrap_relay_result(slug: str, label: str, carrier: str, tag: str, parsed: dict) -> dict:
-    return {
+def _wrap_relay_result(slug: str, label: str, carrier: str, tag: str, parsed: dict, latency_ms: int | None = None) -> dict:
+    out = {
         "slug": slug,
         "label": label,
         "carrier": carrier,
@@ -1325,9 +1495,19 @@ def _wrap_relay_result(slug: str, label: str, carrier: str, tag: str, parsed: di
         "balance_num": parsed.get("balance_num"),
         "unit": parsed.get("unit") or "",
     }
+    if latency_ms is not None:
+        out["latency_ms"] = max(0, int(latency_ms))
+    return out
+
+
+def _month_start_bounds() -> tuple[int, str]:
+    now_dt = datetime.now().astimezone()
+    start_dt = now_dt.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    return int(start_dt.timestamp()), start_dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _fetch_relay_one_ex(opener, r: dict) -> tuple[dict | None, int]:
+    t0 = time.monotonic()
     root_url = r["root_url"]
     token = r["token"]
     slug = r["slug"]
@@ -1347,7 +1527,7 @@ def _fetch_relay_one_ex(opener, r: dict) -> tuple[dict | None, int]:
         if payload is not None:
             parsed = _dispatch_parser("newapi-user", slug, label, payload, r)
             if parsed and parsed.get("windows"):
-                return _wrap_relay_result(slug, label, carrier, tag, parsed), 200
+                return _wrap_relay_result(slug, label, carrier, tag, parsed, round((time.monotonic() - t0) * 1000)), 200
         return None, st
     if proto == "custom":
         ep = str(r.get("endpoint") or "").strip()
@@ -1357,16 +1537,32 @@ def _fetch_relay_one_ex(opener, r: dict) -> tuple[dict | None, int]:
         if payload is not None:
             parsed = _dispatch_parser("custom", slug, label, payload, r)
             if parsed and parsed.get("windows"):
-                return _wrap_relay_result(slug, label, carrier, tag, parsed), 200
+                return _wrap_relay_result(slug, label, carrier, tag, parsed, round((time.monotonic() - t0) * 1000)), 200
         return None, st
 
     aliases = PROTOCOL_SPECS.get("aliases") or {}
     canon = aliases.get(proto, proto)
     ep_map = PROTOCOL_SPECS.get("endpoints") or {}
     steps = ep_map.get(canon) or ep_map.get("auto") or ()
+    start_epoch, start_iso_z = _month_start_bounds()
     last_status = 0
     for ep, kind in steps:
-        payload, st = _fetch_json_get_status(opener, root_url + ep, token, extra_hdrs)
+        url = root_url + ep
+        req_hdrs = dict(extra_hdrs)
+        use_bearer = True
+        if kind == "openai_org":
+            url = f"{url}?start_time={start_epoch}&bucket_width=1d&limit=31"
+        elif kind == "anthropic_org":
+            url = f"{url}?starting_at={urllib.parse.quote(start_iso_z, safe='')}&bucket_width=1d"
+            use_bearer = False
+            if not any(k.lower() == "x-api-key" for k in req_hdrs):
+                req_hdrs["x-api-key"] = token
+            if not any(k.lower() == "anthropic-version" for k in req_hdrs):
+                req_hdrs["anthropic-version"] = "2023-06-01"
+        if use_bearer:
+            payload, st = _fetch_json_get_status(opener, url, token, req_hdrs)
+        else:
+            payload, st = _fetch_json_get_status(opener, url, token, req_hdrs, use_auth_bearer=False)
         if st != 200:
             last_status = _pick_higher_status(last_status, st)
             continue
@@ -1374,11 +1570,11 @@ def _fetch_relay_one_ex(opener, r: dict) -> tuple[dict | None, int]:
             continue
         parsed = _dispatch_parser(kind, slug, label, payload, r)
         if parsed and parsed.get("windows"):
-            return _wrap_relay_result(slug, label, carrier, tag, parsed), 200
+            return _wrap_relay_result(slug, label, carrier, tag, parsed, round((time.monotonic() - t0) * 1000)), 200
     if canon in ("oneapi", "newapi", "auto"):
         compat = _fetch_openai_compat_billing(opener, root_url, token, slug, label)
         if compat and compat.get("windows"):
-            return _wrap_relay_result(slug, label, carrier, tag, compat), 200
+            return _wrap_relay_result(slug, label, carrier, tag, compat, round((time.monotonic() - t0) * 1000)), 200
     return None, last_status
 
 
@@ -1388,7 +1584,7 @@ def _fetch_relay_one(opener, r: dict) -> dict | None:
 
 
 def _annotate_relay_burn(now: int, relays: list[dict]) -> None:
-    """Persist relay balances in relay_balances.json and append real Beijing-day burn when spent > 0."""
+    """Persist relay balances in relay_balances.json and append real local-day burn when spent > 0."""
     tracked = [r for r in relays if _parse_num(r.get("balance_num")) is not None]
     if not tracked:
         return
@@ -1396,7 +1592,7 @@ def _annotate_relay_burn(now: int, relays: list[dict]) -> None:
     store = _safe_read_json(path, {})
     if not isinstance(store, dict):
         store = {}
-    bj_day = (now + 28800) // 86400
+    today_key = _local_day_key(now)
     changed = False
     for r in tracked:
         slug = r["slug"]
@@ -1414,7 +1610,7 @@ def _annotate_relay_burn(now: int, relays: list[dict]) -> None:
             hist.append([now, cur])
             store[slug] = hist[-2000:]
             changed = True
-        today_pts = [b for t, b in hist if (t + 28800) // 86400 == bj_day]
+        today_pts = [b for t, b in hist if _local_day_key(t) == today_key]
         if len(today_pts) >= 2:
             spent = round(today_pts[0] - cur, 2)
             if spent > 0:
@@ -1435,14 +1631,13 @@ def _fetch_dsh_relays(force: bool = False) -> tuple[list[dict], str]:
     if not relays_cfg:
         _last_good_relays.clear()
         _relay_health.clear()
+        _relay_metrics.clear()
         return [], "none"
     configured_slugs = {r["slug"] for r in relays_cfg}
-    for old_slug in list(_last_good_relays.keys()):
-        if old_slug not in configured_slugs:
-            _last_good_relays.pop(old_slug, None)
-    for old_slug in list(_relay_health.keys()):
-        if old_slug not in configured_slugs:
-            _relay_health.pop(old_slug, None)
+    for old_map in (_last_good_relays, _relay_health, _relay_metrics):
+        for old_slug in list(old_map.keys()):
+            if old_slug not in configured_slugs:
+                old_map.pop(old_slug, None)
     now_ts = time.time()
     to_fetch: list[dict] = []
     results: list[dict] = []
@@ -1460,15 +1655,9 @@ def _fetch_dsh_relays(force: bool = False) -> tuple[list[dict], str]:
             continue
         to_fetch.append(cfg)
 
-    def run_one(cfg):
-        local_opener = urllib.request.build_opener(_NoRedirectHandler())
-        out = _fetch_relay_one(local_opener, cfg)
-        return cfg["slug"], out, 0
-
     if to_fetch:
         workers = min(8, len(to_fetch))
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            # Prefer _fetch_relay_one_ex when _fetch_relay_one is not mocked by unit tests.
             def run_adaptive(cfg):
                 local_opener = urllib.request.build_opener(_NoRedirectHandler())
                 if _fetch_relay_one is _DEFAULT_FETCH_RELAY_ONE:
@@ -1480,6 +1669,9 @@ def _fetch_dsh_relays(force: bool = False) -> tuple[list[dict], str]:
             if parsed:
                 _last_good_relays[slug] = (now_ts, parsed)
                 _relay_health.pop(slug, None)
+                lat = parsed.get("latency_ms")
+                if isinstance(lat, (int, float)):
+                    _relay_metrics[slug] = {"latencyMs": max(0, int(lat)), "lastOkAt": int(now_ts)}
                 results.append(parsed)
             else:
                 errors += 1
@@ -1514,6 +1706,14 @@ def _relay_errors_snapshot(now_ts: float | None = None) -> dict[str, dict]:
             "retryAfterSec": retry_after,
         }
     return out
+
+
+def _relay_metrics_snapshot() -> dict[str, dict]:
+    return {
+        slug: {"latencyMs": int(info.get("latencyMs") or 0), "lastOkAt": int(info.get("lastOkAt") or 0)}
+        for slug, info in _relay_metrics.items()
+        if isinstance(info, dict)
+    }
 
 
 def _fetch_dsh_windows(dsh_query) -> tuple[list[dict] | None, str]:
@@ -1691,7 +1891,7 @@ def _fetch_copilot_windows() -> tuple[list[dict] | None, str, str]:
         headers={
             "Authorization": f"token {token}",
             "Accept": "application/json",
-            "User-Agent": "t3code-quota-panel/1.4.0",
+            "User-Agent": "t3code-quota-panel/2.0.0",
         },
     )
     try:
@@ -1882,6 +2082,7 @@ _last_good_agy: tuple[float, list[dict]] | None = None
 _last_good_codex: tuple[float, list[dict]] | None = None
 _last_good_relays: dict[str, tuple[float, dict]] = {}
 _relay_health: dict[str, dict] = {}
+_relay_metrics: dict[str, dict] = {}
 _cycle_stale_fallback: list[str] = []
 
 
@@ -1899,6 +2100,7 @@ def _reset_runtime_state() -> None:
     _copilot_last_plan = ""
     _last_good_relays.clear()
     _relay_health.clear()
+    _relay_metrics.clear()
     _cycle_stale_fallback.clear()
     _last_stat = None
     _compat = {}
@@ -1975,6 +2177,9 @@ def _write_status(result, sources, detail="", stale_fallback=None):
     relay_errs = _relay_errors_snapshot(float(now))
     if relay_errs:
         report["relayErrors"] = relay_errs
+    relay_metrics = _relay_metrics_snapshot()
+    if relay_metrics:
+        report["relayMetrics"] = relay_metrics
     if result == "ok" and _last_dsh_attempts > 1:
         report["dshAttempts"] = _last_dsh_attempts
     _atomic_write_json(ROOT / "status.json", report)

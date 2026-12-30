@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.0.0 - 2026-12-30
+
+商业企业级插件与双语 Skill 大版本（`E1 + E2 + E3 + E4`）。
+
+- **官方账单、企业网关与中转生态（`E1`）**：单源协议规范新增 `litellm`（`/key/info`）、`openai_org`（`/v1/organization/costs`）、`anthropic_org`（`/v1/organizations/cost_report`）及 `veloera` / `sub2api` / `onehub` / `donehub` 别名（24 例跨语言契约样本）；设置页 2.0 新增 **`探测`** 自动识别协议、**`重试`** 清熔断探活、响应耗时（`ms`）、脱敏模板 **`导出` / `导入`**、自定义请求头与 **预算账本 2.0**（每月 `1-28` 日自动重置 + 实余校准）；接入三端原生凭据库（Windows DPAPI / macOS Keychain / Linux Secret Service 回退 `0600`）。
+- **视觉阅读、首次引导与全球本地时区（`E2`）**：全栈（UI / 设置页 / 采集器 / 服务端 / CLI）移除固定 UTC+8，统一使用宿主机本地时区；首次未配置提供骨架占位与 `设置 / 刷新` 双按钮引导卡；余额分组 `≥ 2` 源显示多币种小计（零臆测汇率），支持 `lowBalanceFirst` 与 `↑/↓` 排序、余额行全息悬停提示、更清晰趋势重置虚线、余额曲线货币单位与预算摘要；优化 `.aux-toggle-btn` 与暗色 `--muted` WCAG 对比度。
+- **企业架构、Schema、类型契约与三端 CI（`E3`）**：拆分 `fetch_relays.py` + `fetch_native.py`、`store.mjs` + `index.mjs`、`advice.js` + `trends.js`；新增 `schemas/*.json` + `scripts/validate_schemas.py` 与 `types/contracts.d.ts` + `jsconfig.json`；CI 升级 `@v7` 三端矩阵（`ubuntu-latest` / `windows-latest` / `macos-latest`），Release 新增 `actions/attest-build-provenance@v4` 构建溯源签名。
+- **商业化门面与双语 Agent Skill（`E4`）**：`quota_cli.py` 输出版本化 `schemaVersion: 1`，新增 `relay-probe` 与脱敏 `export-diagnostics`；重写双语渐进式 `skills/t3-quota/SKILL.md` 及 `references/`；新增 `SECURITY.md`、零安装交互演示 `docs/demo.html`，并全面刷新 `README.md` / `README.en.md` 协议与三端矩阵。
+
 ## 1.4.0 - 2026-12-30
 
 全维度打磨与架构重构版（`U1 + A1 + A2 + P1 + T1`）。

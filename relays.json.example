@@ -1,104 +1,66 @@
 {
-  "_comment": "Copy to ~/.t3/dsh-go-quota/relays.json (POSIX: chmod 600). Only apiKeyEnv or secretRef (pointing to 0600 secrets.json) are allowed; plaintext apiKey values are ignored.",
   "relays": [
     {
       "id": "openrouter-main",
       "label": "OpenRouter",
-      "baseURL": "https://openrouter.ai/api/v1",
       "protocol": "openrouter",
-      "apiKeyEnv": "OPENROUTER_API_KEY",
       "carrier": "balances",
+      "baseURL": "https://openrouter.ai/api/v1",
+      "apiKeyEnv": "OPENROUTER_API_KEY",
+      "unit": "$",
       "warnBelow": 5,
       "hotBelow": 1
     },
     {
+      "id": "litellm-corp",
+      "label": "LiteLLM Gateway",
+      "protocol": "litellm",
+      "carrier": "balances",
+      "baseURL": "https://llm.example.com",
+      "apiKeyEnv": "LITELLM_API_KEY",
+      "unit": "$"
+    },
+    {
+      "id": "openai-org-cost",
+      "label": "OpenAI Org",
+      "protocol": "openai_org",
+      "carrier": "balances",
+      "baseURL": "https://api.openai.com",
+      "apiKeyEnv": "OPENAI_ADMIN_KEY",
+      "budgetTotal": 100,
+      "unit": "$"
+    },
+    {
+      "id": "anthropic-org-cost",
+      "label": "Anthropic Org",
+      "protocol": "anthropic_org",
+      "carrier": "balances",
+      "baseURL": "https://api.anthropic.com",
+      "apiKeyEnv": "ANTHROPIC_ADMIN_KEY",
+      "budgetTotal": 80,
+      "unit": "$"
+    },
+    {
       "id": "deepseek-official",
       "label": "DeepSeek",
-      "baseURL": "https://api.deepseek.com",
       "protocol": "deepseek",
-      "apiKeyEnv": "DEEPSEEK_API_KEY",
       "carrier": "balances",
+      "baseURL": "https://api.deepseek.com",
+      "apiKeyEnv": "DEEPSEEK_API_KEY",
+      "unit": "¥",
       "warnBelow": 20,
       "hotBelow": 5
     },
     {
-      "id": "siliconflow",
-      "label": "SiliconFlow",
-      "baseURL": "https://api.siliconflow.cn",
-      "protocol": "siliconflow",
-      "apiKeyEnv": "SILICONFLOW_API_KEY",
-      "carrier": "balances"
-    },
-    {
-      "id": "kimi-moonshot",
-      "label": "Kimi",
-      "baseURL": "https://api.moonshot.cn",
-      "protocol": "moonshot",
-      "apiKeyEnv": "MOONSHOT_API_KEY",
-      "carrier": "balances"
-    },
-    {
-      "id": "glm-plan",
-      "label": "GLM Plan",
-      "baseURL": "https://open.bigmodel.cn/api/paas/v4",
-      "protocol": "glm",
-      "apiKeyEnv": "GLM_API_KEY",
-      "kind": "subscription",
-      "carrier": "balances"
-    },
-    {
-      "id": "minimax-coding",
-      "label": "MiniMax",
-      "baseURL": "https://api.minimax.chat",
-      "protocol": "minimax",
-      "apiKeyEnv": "MINIMAX_API_KEY",
-      "kind": "subscription",
-      "carrier": "balances"
-    },
-    {
-      "id": "my-newapi-account",
-      "label": "NewAPI Account",
-      "baseURL": "https://example.invalid",
-      "protocol": "newapi-user",
-      "apiKeyEnv": "NEWAPI_ACCESS_TOKEN",
-      "userId": "1",
-      "userIdHeader": "New-Api-User",
-      "quotaPerUnit": 500000,
-      "unit": "$",
-      "carrier": "balances"
-    },
-    {
-      "id": "my-custom-json",
-      "label": "Custom Relay",
-      "baseURL": "https://example.invalid",
-      "protocol": "custom",
-      "apiKeyEnv": "CUSTOM_RELAY_KEY",
-      "endpoint": "/api/balance",
-      "balancePath": "data.remain",
-      "totalPath": "data.total",
-      "divisor": 1,
-      "unit": "$",
-      "carrier": "balances"
-    },
-    {
-      "id": "qwen-bailian",
-      "label": "Qwen",
-      "baseURL": "https://dashscope.aliyuncs.com/compatible-mode/v1",
-      "protocol": "qwen",
-      "apiKeyEnv": "DASHSCOPE_API_KEY",
-      "carrier": "balances"
-    },
-    {
-      "id": "openai-budget",
-      "label": "OpenAI Budget",
+      "id": "monthly-budget-demo",
+      "label": "API Monthly Budget",
       "protocol": "budget",
-      "budgetTotal": 50,
-      "budgetStart": "2026-12-01",
-      "budgetProvider": "all",
-      "unit": "$",
       "carrier": "balances",
-      "warnBelow": 10,
-      "hotBelow": 2
+      "budgetTotal": 50,
+      "budgetProvider": "all",
+      "budgetCycle": "monthly",
+      "budgetResetDay": 1,
+      "unit": "$"
     }
   ]
 }

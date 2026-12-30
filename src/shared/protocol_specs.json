@@ -15,7 +15,14 @@
     "minimax",
     "qwen",
     "dashscope",
+    "litellm",
+    "openai_org",
+    "anthropic_org",
     "openai_billing",
+    "veloera",
+    "sub2api",
+    "onehub",
+    "donehub",
     "credits",
     "custom",
     "budget"
@@ -23,10 +30,16 @@
   "aliases": {
     "moonshot": "kimi",
     "zhipu": "glm",
-    "dashscope": "qwen"
+    "dashscope": "qwen",
+    "veloera": "credits",
+    "sub2api": "credits",
+    "onehub": "oneapi",
+    "donehub": "oneapi"
   },
   "hostRules": [
     ["openrouter.ai", "openrouter"],
+    ["api.openai.com", "openai_org"],
+    ["api.anthropic.com", "anthropic_org"],
     ["api.deepseek.com", "deepseek"],
     ["siliconflow.", "siliconflow"],
     ["moonshot.", "kimi"],
@@ -50,6 +63,9 @@
     "glm": [["/api/monitor/usage/quota/limit", "glm"], ["/api/paas/v4/account/balance", "glm"], ["/v1/credits", "credits"]],
     "qwen": [["/v1/credits", "qwen"], ["/api/v1/credits", "qwen"]],
     "minimax": [["/v1/api/openplatform/coding_plan/remains", "minimax"], ["/v1/credits", "credits"]],
+    "litellm": [["/key/info", "litellm"]],
+    "openai_org": [["/v1/organization/costs", "openai_org"]],
+    "anthropic_org": [["/v1/organizations/cost_report", "anthropic_org"]],
     "openai_billing": [["/dashboard/billing/credit_grants", "openai_billing"]],
     "credits": [["/v1/credits", "credits"], ["/api/v1/credits", "credits"]],
     "oneapi": [["/api/usage/token/", "oneapi"]],
@@ -59,6 +75,7 @@
       ["/api/usage/token/", "oneapi"],
       ["/v1/credits", "credits"],
       ["/api/v1/credits", "credits"],
+      ["/key/info", "litellm"],
       ["/dashboard/billing/credit_grants", "openai_billing"]
     ]
   }

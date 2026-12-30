@@ -258,7 +258,14 @@ def _parse_deepseek_balance(slug: str, label: str, payload) -> dict | None:
         return None
     unit = _currency_unit(chosen.get("currency") or "CNY") or "¥"
     used_pct = 0.0 if bal > 0 else 100.0
-    return {"windows": [_make_window(f"relay_{slug}_bal", "other", f"余额 {unit}{_fmt_num(bal)}", used_pct)], "balance_num": bal, "unit": unit}
+    out: dict = {"windows": [_make_window(f"relay_{slug}_bal", "other", f"余额 {unit}{_fmt_num(bal)}", used_pct)], "balance_num": bal, "unit": unit}
+    granted_b = _parse_num(chosen.get("granted_balance"))
+    topped_b = _parse_num(chosen.get("topped_up_balance"))
+    if granted_b is not None:
+        out["granted_balance"] = granted_b
+    if topped_b is not None:
+        out["topped_up_balance"] = topped_b
+    return out
 
 
 def _parse_siliconflow_balance(slug: str, label: str, payload) -> dict | None:
@@ -471,6 +478,89 @@ def _parse_minimax_balance(slug: str, label: str, payload) -> dict | None:
                 used_pct = 0.0 if bal > 0 else 100.0
                 return {"windows": [_make_window(f"relay_{slug}_bal", "other", f"余额 {unit}{_fmt_num(bal)}", used_pct)], "balance_num": bal, "unit": unit}
     return None
+
+
+def _parse_litellm_key_info(slug: str, label: str, payload) -> dict | None:
+    """Parse LiteLLM /key/info payload (info.max_budget / info.spend / budget_reset_at)."""
+    if not isinstance(payload, dict) or payload.get("error"):
+        return None
+    info = payload.get("info") if isinstance(payload.get("info"), dict) else payload
+    if not isinstance(info, dict):
+        return None
+    max_budget = _parse_num(info.get("max_budget"))
+    spend = _parse_num(info.get("spend"))
+    resets_at = info.get("budget_reset_at") if isinstance(info.get("budget_reset_at"), str) and info.get("budget_reset_at").strip() else None
+    if max_budget is not None and max_budget > 0:
+        used = spend if spend is not None else 0.0
+        rem = max(0.0, max_budget - used)
+        used_pct = round(min(100.0, max(0.0, used / max_budget * 100.0)), 1)
+        lbl = f"额度 ${_fmt_num(rem)}/${_fmt_num(max_budget)}"
+        return {"windows": [_make_window(f"relay_{slug}_litellm", "other", lbl, used_pct, resets_at)], "balance_num": rem, "unit": "$"}
+    if spend is not None and max_budget is None:
+        return {"windows": [_make_window(f"relay_{slug}_litellm_spend", "other", f"已花 ${_fmt_num(spend)}", 0.0, resets_at)], "balance_num": None, "unit": "$"}
+    return None
+
+
+def _format_org_cost_result(slug: str, spent: float, cfg: dict | None = None) -> dict:
+    budget_total = _parse_num((cfg or {}).get("budgetTotal"))
+    if budget_total is not None and budget_total > 0:
+        rem = max(0.0, budget_total - spent)
+        used_pct = round(min(100.0, max(0.0, spent / budget_total * 100.0)), 1)
+        lbl = f"额度 ${_fmt_num(rem)}/${_fmt_num(budget_total)}"
+        return {"windows": [_make_window(f"relay_{slug}_org", "other", lbl, used_pct)], "balance_num": rem, "unit": "$"}
+    return {"windows": [_make_window(f"relay_{slug}_org_spend", "other", f"已花 ${_fmt_num(spent)}", 0.0)], "balance_num": None, "unit": "$"}
+
+
+def _parse_openai_org_costs(slug: str, label: str, payload, cfg: dict | None = None) -> dict | None:
+    """Parse OpenAI /v1/organization/costs response."""
+    if not isinstance(payload, dict) or payload.get("error"):
+        return None
+    buckets = payload.get("data")
+    if not isinstance(buckets, list):
+        return None
+    spent = 0.0
+    for bucket in buckets:
+        if not isinstance(bucket, dict):
+            continue
+        results = bucket.get("results")
+        if not isinstance(results, list):
+            continue
+        for res in results:
+            if not isinstance(res, dict):
+                continue
+            amt = res.get("amount")
+            val = _parse_num(amt.get("value")) if isinstance(amt, dict) else _parse_num(amt)
+            if val is not None:
+                spent += val
+    return _format_org_cost_result(slug, round(spent, 4), cfg)
+
+
+def _parse_anthropic_org_costs(slug: str, label: str, payload, cfg: dict | None = None) -> dict | None:
+    """Parse Anthropic /v1/organizations/cost_report response."""
+    if not isinstance(payload, dict) or payload.get("error"):
+        return None
+    buckets = payload.get("data")
+    if not isinstance(buckets, list):
+        return None
+    spent = 0.0
+    for bucket in buckets:
+        if not isinstance(bucket, dict):
+            continue
+        results = bucket.get("results")
+        if not isinstance(results, list):
+            continue
+        for res in results:
+            if not isinstance(res, dict):
+                continue
+            cents = _parse_num(res.get("amount_cents"))
+            if cents is not None:
+                spent += cents / 100.0
+                continue
+            amt = res.get("amount")
+            val = _parse_num(amt.get("value")) if isinstance(amt, dict) else _parse_num(amt)
+            if val is not None:
+                spent += val
+    return _format_org_cost_result(slug, round(spent, 4), cfg)
 
 
 def _relay_host_summary(root_url: str) -> str:

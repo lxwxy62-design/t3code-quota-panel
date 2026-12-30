@@ -2,7 +2,7 @@ function jadeCreateRenderer(ctx) {
   const {
     node, svgEl, svgPaths, jadeIcon,
     shell, bar, itemsWrap, body, reduced,
-    i18n, state, trendsMod,
+    i18n, state, adviceMod, trendsMod, openSettings,
     isRefreshing, getSyncedFlashUntil, runRefresh, flip, setOpen, syncHead, syncOpen, restoreAllVisible,
     resetGraceMs,
   } = ctx
@@ -122,12 +122,30 @@ function jadeCreateRenderer(ctx) {
   }
 
   function details() {
-    const { fmtSimpleNum, matchRelaySlug, advice, trends } = trendsMod()
+    const { fmtSimpleNum, matchRelaySlug, trends } = trendsMod()
+    const { advice } = adviceMod()
     body.replaceChildren()
     syncHead()
 
     if (!st.rows.length) {
-      node(body, "p", "empty-msg", tr("额度暂不可用", "Quota unavailable"))
+      if (st.extraData && st.extraData.hydrated === false) {
+        const sk = node(body, "div", "skel-wrap")
+        node(sk, "div", "skel-row")
+        node(sk, "div", "skel-row short")
+        return
+      }
+      const ob = node(body, "div", "empty-onboard")
+      node(ob, "div", "empty-onboard-title", tr("暂无额度来源", "No quota sources yet"))
+      node(ob, "div", "empty-onboard-sub", tr("在设置中添加 API / 中转，或启用本地采集脚本。", "Add an API / relay in Settings, or start the local collector."))
+      const acts = node(ob, "div", "empty-onboard-acts")
+      if (typeof openSettings === "function") {
+        const sb = node(acts, "button", "restore-btn primary", tr("设置", "Settings"))
+        sb.type = "button"
+        sb.onclick = () => openSettings()
+      }
+      const rb = node(acts, "button", "restore-btn", tr("刷新", "Refresh"))
+      rb.type = "button"
+      rb.onclick = () => runRefresh(false)
       return
     }
     const vRows = visibleRows()
@@ -163,6 +181,28 @@ function jadeCreateRenderer(ctx) {
       if (cleanPl) {
         const pl = node(head, "span", "plan", cleanPl)
         pl.title = r.name + " · " + cleanPl
+      }
+      if (r.key === "balances" && Array.isArray(r.channels) && r.channels.length >= 2) {
+        const sums = new Map()
+        let counted = 0
+        for (const ch of r.channels) {
+          const bw = (ch.items || []).find(it => !!balanceAmount(it))
+          const rawB = bw ? balanceAmount(bw) : null
+          const sp = rawB ? parseBalanceSpec(rawB) : null
+          if (!sp) continue
+          counted++
+          if (sp.unit === "$" || sp.unit === "¥") {
+            sums.set(sp.unit, (sums.get(sp.unit) || 0) + sp.num)
+          }
+        }
+        if (counted >= 2) {
+          const parts = []
+          for (const [u, v] of sums.entries()) {
+            parts.push(u + (Math.abs(v - Math.round(v)) < 0.05 ? String(Math.round(v)) : v.toFixed(1)))
+          }
+          const subTxt = tr(counted + " 源", counted + " src") + (parts.length ? " · " + parts.join(" / ") : "")
+          node(head, "span", "bal-subtotal", subTxt)
+        }
       }
       const multiAccWin = r.items.find(w => Array.isArray(w.accounts) && w.accounts.length > 1)
       if (multiAccWin) {
@@ -235,7 +275,12 @@ function jadeCreateRenderer(ctx) {
           node(balRight, "span", "bal-val" + valCls, disp.num)
           if (unitLabel) node(balRight, "span", "bal-unit" + valCls, unitLabel)
         }
-        row.title = [rowLabel(r) + (chName !== r.name ? " · " + chName : ""), tr("可用余额 ", "Balance ") + disp.num + (unitLabel ? " " + unitLabel : ""), burnDisplay].filter(Boolean).join(" · ")
+        const metric = relaySlugHint ? st.extraData?.history?.health?.relayMetrics?.[relaySlugHint] : null
+        const metaInfo = relaySlugHint ? st.extraData?.history?.relayMeta?.[relaySlugHint] : null
+        const protoTxt = metaInfo?.protocol ? String(metaInfo.protocol) : ""
+        const syncTxt = metric?.lastOkAt ? tr("同步 ", "Synced ") + bjTime(metric.lastOkAt * 1000) : ""
+        const latTxt = Number.isFinite(metric?.latencyMs) && metric.latencyMs > 0 ? metric.latencyMs + "ms" : ""
+        row.title = [rowLabel(r) + (chName !== r.name ? " · " + chName : ""), protoTxt, tr("可用余额 ", "Balance ") + disp.num + (unitLabel ? " " + unitLabel : ""), burnDisplay, syncTxt, latTxt].filter(Boolean).join(" · ")
         return true
       }
 
@@ -292,7 +337,7 @@ function jadeCreateRenderer(ctx) {
           }
         }
         if (Number.isFinite(w.reset)) {
-          const full = new Date(w.reset).toLocaleString(isEnNow() ? "en-US" : "zh-CN", { timeZone: "Asia/Shanghai" }) + tr(" 北京时间重置", " UTC+8 reset")
+          const full = new Date(w.reset).toLocaleString(isEnNow() ? "en-US" : "zh-CN") + tr(" 重置", " reset")
           stamp.title = isPastDue
             ? full + " · " + countdown(w.reset) + tr("（点击刷新本地源；原生源可在 ⋯ → 打开用量页 同步）", " (click to refresh local feed; sync native limits via ⋯ → Usage page)")
             : full + " · " + countdown(w.reset)
@@ -347,7 +392,34 @@ function jadeCreateRenderer(ctx) {
         } else {
           const MAX_CH_VISIBLE = 4
           const isExp = st.expandedCarriers.has(r.key)
-          const shownChannels = (!isExp && r.channels.length > MAX_CH_VISIBLE) ? r.channels.slice(0, MAX_CH_VISIBLE) : r.channels
+          let orderedChannels = [...r.channels]
+          if (r.key === "balances") {
+            const sevOrder = { empty: 0, hot: 1, warn: 2, ok: 3 }
+            const orderList = Array.isArray(st.relayOrder) ? st.relayOrder : []
+            const chKeyOf = ch => matchRelaySlug({ key: ch.id, plan: ch.name, name: ch.name }) || String(ch.id || "").replace(/^bal[-:]relay[-:]/i, "").replace(/^budget:/i, "")
+            if (st.lowBalanceFirst) {
+              orderedChannels.sort((a, b) => {
+                const aW = (a.items || [])[0]
+                const bW = (b.items || [])[0]
+                const aB = aW ? balanceAmount(aW) : null
+                const bB = bW ? balanceAmount(bW) : null
+                const aS = aB ? sevOrder[balanceSeverity(aB, chKeyOf(a), aW.value)] : 4
+                const bS = bB ? sevOrder[balanceSeverity(bB, chKeyOf(b), bW.value)] : 4
+                if (aS !== bS) return aS - bS
+                const aN = aB ? (parseBalanceSpec(aB)?.num ?? Infinity) : Infinity
+                const bN = bB ? (parseBalanceSpec(bB)?.num ?? Infinity) : Infinity
+                return aN - bN
+              })
+            } else if (orderList.length) {
+              const rankOf = ch => {
+                const k = chKeyOf(ch)
+                const idx = orderList.findIndex(x => x === k || x === ch.id || x === ch.name)
+                return idx >= 0 ? idx : 999
+              }
+              orderedChannels.sort((a, b) => rankOf(a) - rankOf(b))
+            }
+          }
+          const shownChannels = (!isExp && orderedChannels.length > MAX_CH_VISIBLE) ? orderedChannels.slice(0, MAX_CH_VISIBLE) : orderedChannels
           const carrierBrand = jadeBrandKind(r.key, r.driver, r.name)
           const subTree = node(group, "div", "sub-tree")
           for (const ch of shownChannels) {

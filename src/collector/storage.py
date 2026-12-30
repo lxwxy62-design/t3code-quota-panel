@@ -322,6 +322,47 @@ def _dpapi_unprotect(val: str) -> str:
     return dec.decode("utf-8", "replace").strip()
 
 
+def _local_day_key(ts: float | int) -> str:
+    """Return YYYY-MM-DD in the host's local timezone."""
+    return datetime.fromtimestamp(ts).astimezone().strftime("%Y-%m-%d")
+
+
+def _unprotect_keychain(ref: str) -> str:
+    """Read a secret from macOS Keychain; silent empty string when unavailable."""
+    if sys.platform != "darwin" or not ref:
+        return ""
+    try:
+        proc = subprocess.run(
+            ["security", "find-generic-password", "-s", "t3-quota-panel", "-a", ref, "-w"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=4,
+        )
+        return proc.stdout.strip() if proc.returncode == 0 else ""
+    except Exception:
+        return ""
+
+
+def _unprotect_libsecret(ref: str) -> str:
+    """Read a secret from Linux Secret Service (secret-tool); silent empty string when unavailable."""
+    if not sys.platform.startswith("linux") or not ref:
+        return ""
+    try:
+        proc = subprocess.run(
+            ["secret-tool", "lookup", "service", "t3-quota-panel", "key", ref],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=4,
+        )
+        return proc.stdout.strip() if proc.returncode == 0 else ""
+    except Exception:
+        return ""
+
+
 def _resolve_secret(env_name: str = "", secret_ref: str = "") -> str:
     env_val = _resolve_env_value(env_name) if env_name else ""
     if env_val:
@@ -340,6 +381,10 @@ def _resolve_secret(env_name: str = "", secret_ref: str = "") -> str:
                     return _dpapi_unprotect(raw)
                 except Exception:
                     return ""
+            if raw.startswith("keychain:"):
+                return _unprotect_keychain(raw[9:].strip() or ref)
+            if raw.startswith("libsecret:"):
+                return _unprotect_libsecret(raw[10:].strip() or ref)
             return raw
     return ""
 

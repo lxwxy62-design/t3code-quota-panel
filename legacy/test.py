@@ -393,7 +393,7 @@ if __name__=="__main__":
         assert "上次成功读数" in page.locator(".stale-dot").get_attribute("title")
         assert "8%" in page.locator(".drawer").inner_text()
         page.evaluate("view.update([],[])")
-        assert "暂不可用" in page.locator(".drawer").inner_text()
+        assert "暂无额度来源" in page.locator(".drawer").inner_text()
         page.evaluate("view.dispose()")
         browser.close()
         assert not errors, errors

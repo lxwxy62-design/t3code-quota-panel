@@ -10,12 +10,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 INCLUDE_FILES = [
     "README.md", "README.en.md", "LICENSE", "CHANGELOG.md", "VERSION",
-    "CONTRIBUTING.md", "relays.json.example",
+    "CONTRIBUTING.md", "SECURITY.md", "jsconfig.json", "relays.json.example",
     "plugin.json", "t3x-web.js", "t3x-server.mjs",
     "update.py", "all_quota_source.py",
     "quota_cli.py", "quota.js", "test_service.py",
 ]
-INCLUDE_DIRS = ["src", "scripts", "skills", "tests", "docs", "screenshots", "legacy"]
+INCLUDE_DIRS = ["src", "scripts", "skills", "tests", "docs", "screenshots", "schemas", "types", "legacy"]
 
 
 def collect():

@@ -182,9 +182,25 @@
     }, []);
     return val;
   }
+  function useRelayOrderPref() {
+    const [val, setVal] = React.useState(() => normalizeHiddenNames(readRawPref("relayOrder", [])));
+    React.useEffect(() => {
+      setVal(normalizeHiddenNames(readRawPref("relayOrder", [])));
+      if (host.storage && typeof host.storage.subscribe === "function") {
+        try { return host.storage.subscribe("relayOrder", () => setVal(normalizeHiddenNames(readRawPref("relayOrder", [])))); } catch {}
+      }
+      return undefined;
+    }, []);
+    return val;
+  }
   function openNativeUsagePage() {
     try {
       if (typeof location !== "undefined" && location.hash !== "#/usage") location.hash = "#/usage";
+    } catch {}
+  }
+  function openNativeSettingsPage() {
+    try {
+      if (typeof location !== "undefined" && location.hash !== "#/settings") location.hash = "#/settings";
     } catch {}
   }
   function removeAllDetailsSlots() {
@@ -213,6 +229,8 @@
     const langPref = useLangPref();
     const hiddenNames = useHiddenNamesPref();
     const hiddenChannels = useHiddenChannelsPref();
+    const relayOrder = useRelayOrderPref();
+    const lowBalanceFirst = useBoolPref("lowBalanceFirst", false);
     const [refreshTick, bumpRefresh] = React.useReducer((n) => n + 1, 0);
     const usageBundle = React.useMemo(() => (u24 || u7d || u30d ? { "24h": u24, "7d": u7d, "30d": u30d } : null), [u24, u7d, u30d]);
     const rawData = quotaDataFromHost(state);
@@ -232,9 +250,10 @@
       lastSyncAtRef.current = Date.now();
     }
     const lastSyncAt = Math.max(lastSyncAtRef.current || 0, lastManualRefreshAt);
+    const hydrated = Boolean(state && (Array.isArray(state.groups) || state.loaded));
     const extraBundle = React.useMemo(
-      () => ({ history, health: (history && history.health) || null, lastSyncAt, notices: nextData.notices || [], hideZero, showAux, hidden: hiddenNames, hiddenChannels, compactBar, summaryStyle, langPref }),
-      [history, lastSyncAt, hideZero, showAux, hiddenNames, hiddenChannels, compactBar, summaryStyle, langPref, JSON.stringify(nextData.notices || [])]
+      () => ({ history, health: (history && history.health) || null, lastSyncAt, hydrated, notices: nextData.notices || [], hideZero, showAux, hidden: hiddenNames, hiddenChannels, relayOrder, lowBalanceFirst, compactBar, summaryStyle, langPref }),
+      [history, lastSyncAt, hydrated, hideZero, showAux, hiddenNames, hiddenChannels, relayOrder, lowBalanceFirst, compactBar, summaryStyle, langPref, JSON.stringify(nextData.notices || [])]
     );
     const mountsRef = React.useRef(null);
     if (!mountsRef.current) mountsRef.current = new Map();
@@ -294,6 +313,7 @@
                 persist: true,
                 scope: "t3x-details",
                 hideSettingsBtn: true,
+                openSettings: openNativeSettingsPage,
                 t: typeof host.t === "function" ? host.t : null,
                 onPrefsChange: (patch) => {
                   if (!patch || typeof patch !== "object") return;
