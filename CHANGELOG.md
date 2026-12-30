@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.1 - 2026-12-30
+
+稳定性与细节精修补丁（F1 + F2 + F3 + F4）。
+
+- **修复悬空橙点与重复提醒（F1）**：移除 `.stale-dot` 的 `margin-left: auto`，紧贴分组名右侧 `6px`（绝不再被右侧 `⌄` 箭头挤到半空）；窗口刚过重置点不再画重复分组小圆点，仅在整组真正断联/回退缓存或超 1 小时无读数时提示。
+- **重置缓冲期与可点击「待刷新」（F2）**：过重置点 `≤ 5 分钟` 显示柔和 `重置中`（`Resetting`）且不误亮顶栏橙点，并在过点 `15s–30m` 内静默防抖触发一次自动刷新；超过 `5 分钟` 显示可点击 `待刷新`（`Due`）按钮，点一下即可手动刷新（悬浮提示可通过 `⋯ → 打开用量页` 同步原生额度）。
+- **修正「更新于 HH:MM」为真实采集/变更时间（F3）**：菜单底部优先读取后台真实采样时间 `health.statusAt`，无后台服务时仅在额度窗口实际变化或手动刷新时更新 `lastSyncAt`，不再每分钟空跳。
+- **刷新失败可点重试与稳定性清理（F4）**：刷新报错条升级为可点击重试按钮；`t3x-web.js` 增加并发刷新去重（`refreshInFlight`）；清理 `quota.js` 无用变量/死 CSS（`alertedKeys`、`okTimer`、`resetCheck`、`jadeSpin`、`.stamp.burn`）与非 Popover 回退模式下 `pointerdown` 监听泄漏，补齐 60s 定时器中的 `syncHead()` 与 `scheduleRolloverRefresh()`。
+
 ## 1.0.0 - 2026-12-30
 
 正式封版（General Availability）。

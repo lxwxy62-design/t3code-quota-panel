@@ -918,8 +918,8 @@ function jadeMount(host, refresh, usage, opts={}) {
     }
     .badge{font-size:10.5px;color:var(--muted);white-space:nowrap;flex:none;margin-left:auto}
     .stale-dot{
-      margin-left:auto;width:6px;height:6px;border-radius:50%;
-      background:var(--tone-warn-solid);opacity:0.85;flex:none;
+      width:5px;height:5px;border-radius:50%;
+      background:var(--tone-warn-solid);opacity:0.82;flex:none;
     }
     .group-empty{font-size:11px;color:var(--muted);height:22px;display:flex;align-items:center;padding-left:20px}
 
@@ -995,10 +995,6 @@ function jadeMount(host, refresh, usage, opts={}) {
       transition:background 120ms cubic-bezier(0.22,1,0.36,1),color 120ms cubic-bezier(0.22,1,0.36,1);
     }
     .icon-act:hover{background:var(--btn-hover);color:var(--fg)}
-    .icon-act.active{background:var(--btn-active);color:var(--fg)}
-    .icon-act.error{color:var(--tone-hot-solid)}
-    .icon-act.spin svg{animation:jadeSpin 700ms linear infinite}
-    @keyframes jadeSpin{to{transform:rotate(360deg)}}
     .seg{display:inline-flex;align-items:center;gap:1px;padding:2px;border-radius:7px;background:var(--seg-bg);flex:none}
     .seg button{
       height:18px;padding:0 7px;border-radius:5px;font-size:10.5px;font-weight:600;line-height:1;
@@ -1008,6 +1004,12 @@ function jadeMount(host, refresh, usage, opts={}) {
     .seg button:hover{color:var(--fg)}
     .seg button[aria-pressed=true]{background:var(--seg-on);color:var(--fg);box-shadow:0 0 0 1px var(--seg-edge)}
     .note{font-size:11px;color:var(--sub);line-height:1.5;padding:5px 6px;overflow-wrap:anywhere}
+    .note.health-err{
+      display:block;width:100%;text-align:left;border-radius:6px;
+      color:var(--warn-fg);transition:background 120ms ease;
+    }
+    .note.health-err:hover{background:var(--item-hover)}
+    .note.health-err[hidden]{display:none}
     .note.urgent{
       display:flex;align-items:center;gap:6px;margin:2px 6px 6px;padding:5px 8px;border-radius:7px;
       font-size:10.5px;font-weight:500;line-height:1.35;color:var(--hot-fg);
@@ -1051,7 +1053,16 @@ function jadeMount(host, refresh, usage, opts={}) {
     .advice-text{font-size:11px;line-height:1.5;color:var(--sub);margin-top:2px;overflow-wrap:anywhere}
     .advice .note{padding:0;margin-top:3px;font-size:10px;color:var(--muted);line-height:1.45}
     .stamp.near-reset{color:var(--dsh-icon);font-weight:600;opacity:1}
-    .stamp.burn{color:var(--sub);font-weight:500;opacity:0.95}
+    .stamp.resetting{color:var(--muted);opacity:0.78}
+    .stamp.stamp-btn{
+      display:inline-flex;align-items:center;justify-content:flex-end;
+      padding:1px 4px;margin-right:-4px;border-radius:4px;
+      font-size:inherit;line-height:1.2;color:var(--sub);opacity:0.92;
+      transition:background 120ms ease,color 120ms ease;
+    }
+    .stamp.stamp-btn:hover{background:var(--btn-hover);color:var(--fg)}
+    .stamp.stamp-btn:disabled{opacity:0.55;cursor:default}
+    .stamp.stamp-btn:disabled:hover{background:transparent;color:var(--sub)}
     .val{cursor:pointer;border-radius:4px}
     .val:disabled{opacity:1;cursor:default}
     .val:hover{background:var(--btn-hover)}
@@ -1150,15 +1161,20 @@ function jadeMount(host, refresh, usage, opts={}) {
   let lastRefreshErr = ""
   const remainingKey = "jade.remaining.v2"
   let extra = "", hours = 24, usageData = null, extraData = null, remaining = store.get(remainingKey) !== "0"
-  const alertedKeys = new Set()
+  const RESET_GRACE_MS = 300000
+  const ROLLOVER_AUTO_MIN_MS = 15000
+  const ROLLOVER_AUTO_MAX_MS = 1800000
+  const autoRefreshedResets = new Set()
+  let autoRefreshTimer = null
   const expandedAux = new Set()
   const expandedCarriers = new Set()
   const histKey = "jade.history.v1."+(opts.scope||"local")
   const lastGoodKey = "jade.lastGood.v1."+(opts.scope||"local")
-  const health = node(drawer,"div","note")
+  const health = node(drawer,"button","note health-err")
+  health.type="button"
   health.setAttribute("role","status")
   health.hidden=true
-  let okTimer
+  health.onclick=()=>runRefresh(false)
   const chFilterKey = (r, ch) => r.key + "::" + ch.id
   const isChHidden = (r, ch) => ch.primary ? false : (hiddenChannels.includes(chFilterKey(r, ch)) || (ch.auxiliary === true && !showAux))
   const emitPrefs = (patch) => {
@@ -1186,7 +1202,9 @@ function jadeMount(host, refresh, usage, opts={}) {
     return out
   }
   const stripOfficial = s => String(s || "").replace(/^官方(\s*·\s*)?/, "").replace(/^Official(\s*·\s*)?/i, "").trim()
-  const stale = r => r.cached||!Number.isFinite(r.stamp)||Date.now()-r.stamp>3600000||jadePrimaryItems(r).some(w=>w.reset<=Date.now())||r.incomplete
+  const groupStale = r => !!(r.cached || !Number.isFinite(r.stamp) || Date.now() - r.stamp > 3600000 || r.incomplete)
+  const pastResetOverGrace = r => jadePrimaryItems(r).some(w => Number.isFinite(w.reset) && Date.now() - w.reset > RESET_GRACE_MS)
+  const stale = r => groupStale(r) || pastResetOverGrace(r)
   const peak = r => {
     const prim = jadePrimaryItems(r)
     const nonBal = prim.filter(it => !jadeIsBalanceItem(it))
@@ -1195,8 +1213,9 @@ function jadeMount(host, refresh, usage, opts={}) {
   }
   function countdown(reset){
     if(!Number.isFinite(reset))return tr("未提供重置时间","No reset time")
-    const min=Math.ceil((reset-Date.now())/60000)
-    if(min<=0)return tr("待刷新","Due")
+    const diffMs = reset - Date.now()
+    if(diffMs <= 0)return -diffMs <= RESET_GRACE_MS ? tr("周期刚重置，同步中","Just reset, syncing") : tr("已过重置时间，待刷新","Past reset — due")
+    const min=Math.ceil(diffMs/60000)
     const d=Math.floor(min/1440), hr=Math.floor(min%1440/60), m=min%60
     if(d>0)return tr("距重置 "+d+"天"+(hr?" "+hr+"小时":""), "Resets in "+d+"d"+(hr?" "+hr+"h":""))
     if(hr>0)return tr("距重置 "+hr+"小时"+(m?" "+m+"分":""), "Resets in "+hr+"h"+(m?" "+m+"m":""))
@@ -1888,7 +1907,7 @@ function jadeMount(host, refresh, usage, opts={}) {
   function compactReset(reset) {
     if (!Number.isFinite(reset)) return "—"
     const now = Date.now()
-    if (reset <= now) return tr("待刷新", "Due")
+    if (reset <= now) return now - reset <= RESET_GRACE_MS ? tr("重置中", "Resetting") : tr("待刷新", "Due")
     if (reset - now <= 1800000) {
       const m = Math.max(1, Math.ceil((reset - now) / 60000))
       return tr("剩 " + m + " 分", m + "m left")
@@ -1909,6 +1928,10 @@ function jadeMount(host, refresh, usage, opts={}) {
   }
 
   function latestStamp() {
+    const healthTs = Number(extraData?.health?.statusAt)
+    if (Number.isFinite(healthTs) && healthTs > 0) return healthTs
+    const syncTs = Number(extraData?.lastSyncAt)
+    if (Number.isFinite(syncTs) && syncTs > 0) return syncTs
     const stamps = rows.map(r => r.stamp).filter(Number.isFinite)
     return stamps.length ? Math.max(...stamps) : NaN
   }
@@ -2118,6 +2141,7 @@ function jadeMount(host, refresh, usage, opts={}) {
       clampPopoverFallback()
     }
   })
+  let onDocPointerDown = null
   if (!hasPopoverApi) {
     menuBtn.addEventListener("click", () => {
       const next = !morePop.classList.contains(":popover-open")
@@ -2128,14 +2152,15 @@ function jadeMount(host, refresh, usage, opts={}) {
         clampPopoverFallback()
       }
     })
-    doc.addEventListener("pointerdown", ev => {
+    onDocPointerDown = ev => {
       if (!morePop.classList.contains(":popover-open")) return
       const path = ev.composedPath ? ev.composedPath() : []
       if (!path.includes(morePop) && !path.includes(menuBtn)) {
         morePop.classList.remove(":popover-open")
         menuBtn.setAttribute("aria-expanded", "false")
       }
-    })
+    }
+    doc.addEventListener("pointerdown", onDocPointerDown)
   }
 
   function syncOpen() {
@@ -2166,7 +2191,6 @@ function jadeMount(host, refresh, usage, opts={}) {
     }
   }
 
-  function resetCheck(){win.clearTimeout(okTimer);okTimer=null;syncHead()}
   barToggle.onclick = () => {
     if (open && extra === "分析") {
       extra = ""
@@ -2178,23 +2202,47 @@ function jadeMount(host, refresh, usage, opts={}) {
     setOpen(!open)
   }
   chevBtn.onclick = () => { selected = -1; setOpen(!open) }
-  async function runRefresh() {
+  function scheduleRolloverRefresh() {
+    if (refreshingNow || autoRefreshTimer || typeof refresh !== "function") return
+    const now = Date.now()
+    for (const r of visibleRows()) {
+      for (const w of jadePrimaryItems(r)) {
+        if (!Number.isFinite(w.reset)) continue
+        const elapsed = now - w.reset
+        if (elapsed >= ROLLOVER_AUTO_MIN_MS && elapsed <= ROLLOVER_AUTO_MAX_MS) {
+          const k = r.key + ":" + w.reset
+          if (autoRefreshedResets.has(k)) continue
+          if (autoRefreshedResets.size > 64) autoRefreshedResets.clear()
+          autoRefreshedResets.add(k)
+          autoRefreshTimer = win.setTimeout(() => {
+            autoRefreshTimer = null
+            runRefresh(true)
+          }, 0)
+          return
+        }
+      }
+    }
+  }
+  async function runRefresh(silent = false) {
     if (refreshingNow) return
-    resetCheck()
     refreshingNow = true
-    lastRefreshErr = ""
+    if (!silent) lastRefreshErr = ""
     syncHead()
+    if (open) details()
     try {
       await refresh()
       health.hidden = true
       lastRefreshErr = ""
     } catch {
-      lastRefreshErr = tr("刷新失败，点击重试","Refresh failed, click to retry")
-      health.hidden = false
-      health.textContent = lastRefreshErr
+      if (!silent) {
+        lastRefreshErr = tr("刷新失败，点击重试","Refresh failed, click to retry")
+        health.hidden = false
+        health.textContent = lastRefreshErr
+      }
     } finally {
       refreshingNow = false
       syncHead()
+      if (open) details()
       if (isMenuOpen()) renderMenu()
     }
   }
@@ -2222,8 +2270,6 @@ function jadeMount(host, refresh, usage, opts={}) {
     for(const r of vRows.filter(r=>r.value>=90&&!stale(r)&&!isPoolRow(r))){
       const pk=peak(r)
       if(!pk)continue
-      const alertKey=r.key+":"+(pk?.reset||"")+":90"
-      alertedKeys.add(alertKey)
       const alertBox=node(body,"div","note urgent")
       svgPaths(alertBox,"urgent-icon",["M12 9v4","M12 17h.01","M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"],12,1.9)
       node(alertBox,"span","urgent-text",r.name+" "+trPeriod(pk.label)+tr(" 剩 "," ")+pct(100-r.value)+tr(" · "," left · ")+countdown(pk.reset))
@@ -2251,9 +2297,9 @@ function jadeMount(host, refresh, usage, opts={}) {
       }
       if (!r.items.length) {
         node(head, "span", "badge", tr("暂不可用","Unavailable"))
-      } else if (stale(r)) {
+      } else if (groupStale(r)) {
         const dot = node(head, "span", "stale-dot")
-        dot.title = r.cached ? tr("额度接口暂不可用，显示 " + bjTime(r.stamp) + " 的上次成功读数", "Source unavailable; showing last reading from " + bjTime(r.stamp)) : tr("数据缺失、过期或已跨重置时间，请刷新", "Data missing, stale, or past reset — refresh")
+        dot.title = r.cached ? tr("额度接口暂不可用，显示 " + bjTime(r.stamp) + " 的上次成功读数", "Source unavailable; showing last reading from " + bjTime(r.stamp)) : tr("数据偏旧或采集异常，请刷新", "Data stale or missing — refresh")
         dot.setAttribute("aria-label", dot.title)
       }
 
@@ -2336,19 +2382,32 @@ function jadeMount(host, refresh, usage, opts={}) {
         value.title=tr("切换已用和剩余","Toggle used and remaining")
 
         const isUnusedPool = !Number.isFinite(w.reset) && w.value === 0 && jadeIsDistinctPoolWindow(w)
+        const resetElapsed = Number.isFinite(w.reset) ? Date.now() - w.reset : NaN
+        const isResetting = !isUnusedPool && !(cap && !Number.isFinite(w.reset)) && Number.isFinite(resetElapsed) && resetElapsed >= 0 && resetElapsed <= RESET_GRACE_MS
+        const isPastDue = !isUnusedPool && !(cap && !Number.isFinite(w.reset)) && Number.isFinite(resetElapsed) && resetElapsed > RESET_GRACE_MS
         const stampText = cap && !Number.isFinite(w.reset) ? cap : (isUnusedPool ? tr("未消耗", "Unused") : compactReset(w.reset))
-        const hoverCd = (!isAux && !isUnusedPool && !(cap && !Number.isFinite(w.reset))) ? compactCountdown(w.reset) : ""
-        const stamp = node(line, "span", "stamp" + (isNearReset(w.reset) ? " near-reset" : ""))
-        if (hoverCd) {
-          stamp.dataset.alt = hoverCd
-          node(stamp, "span", "stamp-main", stampText)
+        const hoverCd = (!isAux && !isUnusedPool && !isResetting && !isPastDue && !(cap && !Number.isFinite(w.reset))) ? compactCountdown(w.reset) : ""
+        let stamp
+        if (isPastDue) {
+          stamp = node(line, "button", "stamp stamp-btn due", stampText)
+          stamp.type = "button"
+          stamp.disabled = refreshingNow
+          stamp.onclick = () => runRefresh(false)
         } else {
-          stamp.textContent = stampText
+          stamp = node(line, "span", "stamp" + (isResetting ? " resetting" : (isNearReset(w.reset) ? " near-reset" : "")))
+          if (hoverCd) {
+            stamp.dataset.alt = hoverCd
+            node(stamp, "span", "stamp-main", stampText)
+          } else {
+            stamp.textContent = stampText
+          }
         }
         if (Number.isFinite(w.reset)) {
           const full = new Date(w.reset).toLocaleString("zh-CN", {timeZone:"Asia/Shanghai"}) + tr(" 北京时间重置", " UTC+8 reset")
-          stamp.title = full+" · "+countdown(w.reset)
-          line.title = w.fullLabel + tr(" · 已用 ", " · Used ") + pct(w.value) + " · " + stamp.title
+          stamp.title = isPastDue
+            ? full + " · " + countdown(w.reset) + tr("（点击刷新本地源；原生源可在 ⋯ → 打开用量页 同步）", " (click to refresh local feed; sync native limits via ⋯ → Usage page)")
+            : full + " · " + countdown(w.reset)
+          line.title = w.fullLabel + tr(" · 已用 ", " · Used ") + pct(w.value) + " · " + full + " · " + countdown(w.reset)
         } else if (isUnusedPool) {
           stamp.title = w.fullLabel + tr(" · 已用 0% · 尚未触发周期计时（100% 可用）", " · 0% used · cycle timer inactive (100% left)")
           line.title = stamp.title
@@ -2512,7 +2571,9 @@ function jadeMount(host, refresh, usage, opts={}) {
   const mode = new win.MutationObserver(syncTheme)
   mode.observe(doc.documentElement, {attributes:true, attributeFilter:["class"]})
   const timer = win.setInterval(() => {
+    syncHead()
     if (open) details()
+    scheduleRolloverRefresh()
     bar.querySelectorAll(".item").forEach(el=>{const r=rows[Number(el.dataset.index)];if(r)el.title=accessible(r)})
   }, 60000)
 
@@ -2551,13 +2612,16 @@ function jadeMount(host, refresh, usage, opts={}) {
         renderBar()
         if (open) details()
         if (isMenuOpen()) renderMenu()
+        scheduleRolloverRefresh()
         syncTheme()
       } catch {}
     },
     setOpen,
     dispose() {
       mode.disconnect()
-      win.clearTimeout(okTimer)
+      if (onDocPointerDown) doc.removeEventListener("pointerdown", onDocPointerDown)
+      win.clearTimeout(autoRefreshTimer)
+      autoRefreshTimer = null
       win.clearInterval(timer)
       root.replaceChildren()
     },

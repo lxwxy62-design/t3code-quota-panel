@@ -896,6 +896,143 @@ def run_tests(save_shots: bool) -> int:
             )
             assert zero_bal == {"zh": "", "en": ""}, zero_bal
             print("ZERO_BURN_STATIC_OK:", json.dumps(zero_bal, ensure_ascii=False))
+            # v1.0.1 E2E: F1 geometry, F2 rollover grace & clickable Due, F3 real timestamp, F4 clickable error retry
+            v101 = page.evaluate(
+                r"""async () => {
+                  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+                  const now = Date.now();
+                  const mkBox = () => {
+                    const box = document.createElement('div');
+                    box.style.width = '292px';
+                    document.body.appendChild(box);
+                    return box;
+                  };
+                  const agyWith = (checkedAt, reset5h) => ([
+                    { instanceId: "antigravity", driver: "antigravity", enabled: true, displayName: "Antigravity", official: true, usageLimits: { checkedAt, windows: [
+                      { id: "gemini-5h", kind: "session", label: "Session", usedPercent: 46, windowDurationMins: 300, resetsAt: reset5h },
+                      { id: "gemini-weekly", kind: "weekly", label: "Weekly", usedPercent: 20, windowDurationMins: 10080, resetsAt: new Date(now + 120 * 3600000).toISOString() },
+                      { id: "3p-5h", kind: "session", label: "Claude and GPT session", usedPercent: 10, windowDurationMins: 300, resetsAt: new Date(now + 180 * 60000).toISOString() },
+                    ] } },
+                  ]);
+
+                  // 1) F1 geometry: >1h old checkedAt WITH .aux-toggle-btn -> .stale-dot hugs .group-name, NOT mid-air
+                  const b1 = mkBox();
+                  const v1 = jadeMount(b1, async () => {}, () => {}, { persist: false, open: true });
+                  v1.update(agyWith(new Date(now - 2 * 3600000).toISOString(), new Date(now + 120 * 60000).toISOString()), [], null, {});
+                  const gHead1 = b1.shadowRoot.querySelector('.group-head');
+                  const nm1 = gHead1.querySelector('.group-name').getBoundingClientRect();
+                  const dotEl1 = gHead1.querySelector('.stale-dot');
+                  const dot1 = dotEl1.getBoundingClientRect();
+                  const aux1 = gHead1.querySelector('.aux-toggle-btn').getBoundingClientRect();
+                  const f1 = {
+                    marginLeft: getComputedStyle(dotEl1).marginLeft,
+                    gapFromName: Math.round((dot1.left - nm1.right) * 10) / 10,
+                    gapToAux: Math.round((aux1.left - dot1.right) * 10) / 10,
+                  };
+                  v1.dispose(); b1.remove();
+
+                  // 2) F1 + F2 grace period (2m past reset): Resetting, zero stale-dot, hidden health-dot, single silent auto-refresh
+                  let autoHits = 0;
+                  const b2 = mkBox();
+                  const resetGrace = new Date(now - 120000).toISOString();
+                  const v2 = jadeMount(b2, async () => { autoHits++; }, () => {}, { persist: false, open: true });
+                  const payload2 = agyWith(new Date(now).toISOString(), resetGrace);
+                  v2.update(payload2, [], null, {});
+                  await wait(40);
+                  v2.update(payload2, [], null, {});
+                  await wait(40);
+                  const sr2 = b2.shadowRoot;
+                  const f2GraceZh = {
+                    stampText: sr2.querySelector('.stamp.resetting')?.textContent || '',
+                    staleDots: sr2.querySelectorAll('.stale-dot').length,
+                    healthDotHidden: sr2.querySelector('.health-dot').hidden,
+                    autoHits,
+                    dueBtnCount: sr2.querySelectorAll('button.stamp-btn.due').length,
+                  };
+                  v2.dispose(); b2.remove();
+
+                  const b2e = mkBox();
+                  const v2e = jadeMount(b2e, async () => {}, () => {}, { persist: false, open: true, t: (_z, e) => e });
+                  v2e.update(agyWith(new Date(now).toISOString(), resetGrace), [], null, {});
+                  const f2GraceEn = b2e.shadowRoot.querySelector('.stamp.resetting')?.textContent || '';
+                  v2e.dispose(); b2e.remove();
+
+                  // 3) F2 overdue (8m past reset): clickable button.stamp.stamp-btn.due, zero group stale-dot, top health-dot.warn visible
+                  let manualHits = 0;
+                  const b3 = mkBox();
+                  const resetOver = new Date(now - 480000).toISOString();
+                  const v3 = jadeMount(b3, async () => { manualHits++; }, () => {}, { persist: false, open: true });
+                  v3.update(agyWith(new Date(now).toISOString(), resetOver), [], null, {});
+                  await wait(30);
+                  const sr3 = b3.shadowRoot;
+                  const hitsBeforeClick = manualHits;
+                  const dueBtn = sr3.querySelector('button.stamp.stamp-btn.due');
+                  const dueTextZh = dueBtn?.textContent || '';
+                  const f2Over = {
+                    dueTextZh,
+                    staleDots: sr3.querySelectorAll('.stale-dot').length,
+                    healthWarn: !sr3.querySelector('.health-dot').hidden && sr3.querySelector('.health-dot').classList.contains('warn'),
+                    overflow: dueBtn ? dueBtn.scrollWidth > dueBtn.clientWidth + 0.5 : true,
+                  };
+                  dueBtn.click();
+                  await wait(40);
+                  f2Over.clickedDelta = manualHits - hitsBeforeClick;
+                  v3.dispose(); b3.remove();
+
+                  const b3e = mkBox();
+                  const v3e = jadeMount(b3e, async () => {}, () => {}, { persist: false, open: true, t: (_z, e) => e });
+                  v3e.update(agyWith(new Date(now).toISOString(), resetOver), [], null, {});
+                  const f2OverEn = b3e.shadowRoot.querySelector('button.stamp.stamp-btn.due')?.textContent || '';
+                  v3e.dispose(); b3e.remove();
+
+                  // 4) F3 real timestamp: health.statusAt wins over Date.now(), falls back to lastSyncAt
+                  const bjHHMM = (ms) => new Date(ms + 28800000).toISOString().slice(11, 16);
+                  const tsHealth = now - 25 * 60000;
+                  const tsSync = now - 11 * 60000;
+                  const b4 = mkBox();
+                  const v4 = jadeMount(b4, async () => {}, () => {}, { persist: false, open: true });
+                  v4.update(agyWith(new Date(now).toISOString(), new Date(now + 120 * 60000).toISOString()), [], null, { health: { statusAt: tsHealth }, lastSyncAt: tsSync });
+                  b4.shadowRoot.querySelector('.menu-btn').click(); await wait(20);
+                  const footHealth = b4.shadowRoot.querySelector('.pop-foot')?.textContent?.trim() || '';
+                  b4.shadowRoot.querySelector('.menu-btn').click(); await wait(20);
+                  v4.update(agyWith(new Date(now).toISOString(), new Date(now + 120 * 60000).toISOString()), [], null, { health: null, lastSyncAt: tsSync });
+                  b4.shadowRoot.querySelector('.menu-btn').click(); await wait(20);
+                  const footSync = b4.shadowRoot.querySelector('.pop-foot')?.textContent?.trim() || '';
+                  v4.dispose(); b4.remove();
+                  const f3 = {
+                    footHealth, expectHealth: '更新于 ' + bjHHMM(tsHealth),
+                    footSync, expectSync: '更新于 ' + bjHHMM(tsSync),
+                  };
+
+                  // 5) F4 clickable error retry bar
+                  let errTry = 0;
+                  const b5 = mkBox();
+                  const v5 = jadeMount(b5, async () => {
+                    errTry++;
+                    if (errTry === 1) throw new Error('boom');
+                  }, () => {}, { persist: false, open: true });
+                  v5.update(agyWith(new Date(now).toISOString(), new Date(now + 120 * 60000).toISOString()), [], null, {});
+                  b5.shadowRoot.querySelector('.menu-btn').click(); await wait(20);
+                  Array.from(b5.shadowRoot.querySelectorAll('.pop-item'))[2].click();
+                  await wait(40);
+                  const errBar = b5.shadowRoot.querySelector('button.note.health-err');
+                  const errShown = !!errBar && !errBar.hidden && errBar.textContent.includes('刷新失败');
+                  errBar.click();
+                  await wait(40);
+                  const f4 = { errShown, errHiddenAfterRetry: errBar.hidden, errTry };
+                  v5.dispose(); b5.remove();
+
+                  return { f1, f2GraceZh, f2GraceEn, f2Over, f2OverEn, f3, f4 };
+                }"""
+            )
+            assert v101["f1"]["marginLeft"] == "0px" and 0 <= v101["f1"]["gapFromName"] <= 14 and v101["f1"]["gapToAux"] > 20, v101["f1"]
+            assert v101["f2GraceZh"] == {"stampText": "重置中", "staleDots": 0, "healthDotHidden": True, "autoHits": 1, "dueBtnCount": 0}, v101["f2GraceZh"]
+            assert v101["f2GraceEn"] == "Resetting", v101["f2GraceEn"]
+            assert v101["f2Over"] == {"dueTextZh": "待刷新", "staleDots": 0, "healthWarn": True, "overflow": False, "clickedDelta": 1}, v101["f2Over"]
+            assert v101["f2OverEn"] == "Due", v101["f2OverEn"]
+            assert v101["f3"]["footHealth"] == v101["f3"]["expectHealth"] and v101["f3"]["footSync"] == v101["f3"]["expectSync"], v101["f3"]
+            assert v101["f4"] == {"errShown": True, "errHiddenAfterRetry": True, "errTry": 2}, v101["f4"]
+            print("V101_E2E_OK:", json.dumps(v101, ensure_ascii=False))
             assert not console_errors, console_errors
             ctx.close()
 

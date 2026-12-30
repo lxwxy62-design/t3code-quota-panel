@@ -2,14 +2,14 @@
   "id": "t3-quota-panel",
   "apiVersion": 11,
   "name": "T3 额度面板",
-  "version": "1.0.0",
-  "description": "正式封版 v1.0.0 · 极简 Agent 载体额度面板：顶栏两键（⋯ + ⌃）、附带池纯箭头发丝线展开、按载体统一哑光 3.5px 精密条与悬停倒计时、40px 无噪点趋势页（就地切剩余/已用）、暗底柔化圆角勾选框与全双语。",
+  "version": "1.0.1",
+  "description": "v1.0.1 · 修复过期圆点悬空与重复提醒、新增 5 分钟重置缓冲与可点击「待刷新」及静默自动刷新、修正菜单「更新于」真实时间、刷新失败可点击重试与生命周期清理。",
   "author": "lxwxy62-design",
   "repository": "https://github.com/lxwxy62-design/t3code-quota-panel",
   "locales": {
     "en": {
       "name": "T3 Quota Panel",
-      "description": "GA v1.0.0 ultra-clean Agent-as-carrier quota card: two-button header, borderless hairline extra pool, carrier-unified matte 3.5px bars, hover reset countdown, dot-free 40px trends with inline Left/Used toggle, custom checkboxes & bilingual i18n."
+      "description": "v1.0.1 · Fixes floating stale dot and duplicate alerts, adds 5m reset grace with clickable Due refresh and silent rollover sync, real Updated timestamp, clickable retry bar, and lifecycle cleanup."
     }
   },
   "permissions": ["ui", "agent", "server"],

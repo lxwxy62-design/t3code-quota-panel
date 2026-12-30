@@ -1,4 +1,4 @@
-// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v1.0.0.
+// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v1.0.1.
 // Agent-as-Carrier architecture, single-row header with native popover menu, 2-level carrier/relay visibility filter,
 // bilingual i18n, quiet auxiliary pool folding & permanent bottom lock inside the right thread details card.
 return (function () {
@@ -474,13 +474,24 @@ return (function () {
       return null;
     }
   }
+  let refreshInFlight = null;
+  let lastManualRefreshAt = 0;
   async function performSharedRefresh() {
     if (!canServerCall()) return;
-    const res = await host.server.call("refresh");
-    if (res && res.history && typeof res.history === "object") {
-      setSharedHistory(res.history);
-    } else {
-      await fetchSharedHistory();
+    if (refreshInFlight) return refreshInFlight;
+    refreshInFlight = (async () => {
+      const res = await host.server.call("refresh");
+      lastManualRefreshAt = Date.now();
+      if (res && res.history && typeof res.history === "object") {
+        setSharedHistory(res.history);
+      } else {
+        await fetchSharedHistory();
+      }
+    })();
+    try {
+      await refreshInFlight;
+    } finally {
+      refreshInFlight = null;
     }
   }
   function useSharedHistory() {
@@ -629,10 +640,25 @@ return (function () {
     const [refreshTick, bumpRefresh] = React.useReducer((n) => n + 1, 0);
     const usageBundle = React.useMemo(() => (u24 || u7d ? { "24h": u24, "7d": u7d } : null), [u24, u7d]);
     const nextData = quotaDataFromHost(state);
+    const groupsSig = React.useMemo(() => {
+      const rawGroups = Array.isArray(state && state.groups) ? state.groups : [];
+      return rawGroups
+        .map((g) => String((g && (g.id || g.name || g.driver)) || "") + ":" + windowSignature(g && g.windows))
+        .sort()
+        .join("|||");
+    }, [state]);
+    const lastSigRef = React.useRef("");
+    const lastSyncAtRef = React.useRef(0);
+    if (groupsSig !== lastSigRef.current || !lastSyncAtRef.current) {
+      lastSigRef.current = groupsSig;
+      lastSyncAtRef.current = Date.now();
+    }
+    const lastSyncAt = Math.max(lastSyncAtRef.current || 0, lastManualRefreshAt);
     const extraBundle = React.useMemo(
       () => ({
         history,
         health: (history && history.health) || null,
+        lastSyncAt,
         notices: nextData.notices || [],
         hideZero,
         showAux,
@@ -640,7 +666,7 @@ return (function () {
         hiddenChannels,
         compactBar,
       }),
-      [history, hideZero, showAux, hiddenNames, hiddenChannels, compactBar, JSON.stringify(nextData.notices || [])]
+      [history, lastSyncAt, hideZero, showAux, hiddenNames, hiddenChannels, compactBar, JSON.stringify(nextData.notices || [])]
     );
     const mountsRef = React.useRef(null);
     if (!mountsRef.current) mountsRef.current = new Map();
