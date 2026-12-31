@@ -41,7 +41,7 @@ def _validate_registry() -> None:
     exts = reg.get("extensions")
     assert isinstance(exts, list) and len(exts) == 1, f"registry extensions must have 1 entry, got {exts!r}"
     entry = exts[0]
-    for k in ("id", "name", "version", "description", "author", "locales"):
+    for k in ("id", "name", "version", "description", "author", "repository", "locales"):
         assert entry.get(k) == manifest.get(k), f"registry entry mismatch on {k!r}"
     assert manifest.get("version") == version, f"plugin.json version {manifest.get('version')!r} != VERSION {version!r}"
     assert entry.get("manifest") == "../plugin.json", f"unexpected manifest path {entry.get('manifest')!r}"

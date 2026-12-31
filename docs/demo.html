@@ -3,18 +3,31 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>T3 Quota Panel v2.2.1 — Interactive Demo</title>
+  <title>T3 Quota Panel v2.3.0 — Interactive Demo</title>
+  <meta name="description" content="Clean cross-platform quota & balance panel for T3 Code: Codex, Antigravity, DSH, OpenAI/Anthropic Org, LiteLLM & relays." />
+  <meta property="og:title" content="T3 Quota Panel — Cross-Platform Quota & Relay Balance Panel" />
+  <meta property="og:description" content="Track Codex, Antigravity, DSH, OpenAI/Anthropic Org, LiteLLM & multi-relay balances in T3 Code's sidebar with bar/ring toggle, trends, budget ledgers, tray summary, Webhook alerts & bilingual Skill." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://lxwxy62-design.github.io/t3code-quota-panel/docs/demo.html" />
+  <meta property="og:image" content="https://raw.githubusercontent.com/lxwxy62-design/t3code-quota-panel/main/screenshots/social-preview.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="https://raw.githubusercontent.com/lxwxy62-design/t3code-quota-panel/main/screenshots/social-preview.png" />
   <style>
-    :root { --bg: #f4f3ef; --card: #ffffff; --fg: #2c2924; --sub: #686058; --border: rgba(23,19,10,.1); }
+    :root { --bg: #f4f3ef; --card: #ffffff; --fg: #2c2924; --sub: #686058; --border: rgba(23,19,10,.1); --accent: #4e6dd8; }
     html.dark { --bg: #121216; --card: #1a1a20; --fg: #f4f3f8; --sub: #a3a0ae; --border: rgba(255,255,255,.1); }
     body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--fg); font: 13px/1.5 system-ui, -apple-system, sans-serif; padding: 24px; box-sizing: border-box; }
-    .stage { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+    .stage { display: flex; flex-direction: column; align-items: center; gap: 14px; max-width: 560px; width: 100%; }
     .controls { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
     .controls button { height: 28px; padding: 0 11px; border-radius: 7px; border: 1px solid var(--border); background: var(--card); color: var(--fg); font-size: 12px; font-weight: 500; cursor: pointer; }
-    .controls button[aria-pressed="true"] { background: #4e6dd8; border-color: #4e6dd8; color: #fff; }
+    .controls button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
     .card { width: 292px; padding: 12px 10px 8px; border-radius: 14px; background: var(--card); border: 1px solid var(--border); box-shadow: 0 10px 30px rgba(0,0,0,.08); }
     .card-head { font-size: 12px; font-weight: 600; color: var(--sub); padding: 0 4px 6px; }
+    .links-bar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; font-size: 12px; }
+    .links-bar a, .links-bar button { height: 28px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--fg); text-decoration: none; font: inherit; font-size: 11.5px; font-weight: 500; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+    .links-bar a.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .links-bar a:hover, .links-bar button:hover { opacity: .9; }
     .hint { font-size: 11px; color: var(--sub); text-align: center; }
+    .hint a { color: var(--accent); text-decoration: none; }
   </style>
 </head>
 <body>
@@ -29,10 +42,34 @@
       <div class="card-head">T3 Code · Details Sidebar Preview</div>
       <div id="mount"></div>
     </div>
-    <div class="hint">Zero-install preview powered directly by <code>../quota.js</code> (no network calls).</div>
+    <nav class="links-bar" aria-label="Project links and install">
+      <a class="primary" href="https://github.com/lxwxy62-design/t3code-quota-panel" target="_blank" rel="noreferrer">GitHub 仓库</a>
+      <a href="https://github.com/lxwxy62-design/t3code-quota-panel/releases/latest" target="_blank" rel="noreferrer">Releases</a>
+      <a href="https://www.skills.sh/lxwxy62-design/t3code-quota-panel/t3-quota" target="_blank" rel="noreferrer">skills.sh</a>
+      <button type="button" id="bCopyReg">复制 T3X 市场链接</button>
+      <button type="button" id="bCopySkill">复制 Skill 安装命令</button>
+    </nav>
+    <div class="hint">Zero-install preview powered directly by <code>../quota.js</code> (no network calls) · MIT · <a href="https://github.com/lxwxy62-design/t3code-quota-panel" target="_blank" rel="noreferrer">github.com/lxwxy62-design/t3code-quota-panel</a></div>
   </div>
   <script src="../quota.js"></script>
   <script>
+    const REGISTRY_URL = "https://raw.githubusercontent.com/lxwxy62-design/t3code-quota-panel/main/registry/index.json";
+    const SKILL_CMD = "npx skills add lxwxy62-design/t3code-quota-panel";
+    function bindCopy(id, text, doneLabel) {
+      const btn = document.getElementById(id);
+      const orig = btn.textContent;
+      btn.onclick = async () => {
+        try { await navigator.clipboard.writeText(text); } catch {
+          const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select();
+          try { document.execCommand("copy"); } catch {} ta.remove();
+        }
+        btn.textContent = doneLabel;
+        setTimeout(() => { btn.textContent = orig; }, 1600);
+      };
+    }
+    bindCopy("bCopyReg", REGISTRY_URL, "已复制 ✓");
+    bindCopy("bCopySkill", SKILL_CMD, "已复制 ✓");
+
     const h = (hrs) => new Date(Date.now() + hrs * 3600000).toISOString();
     const now = new Date().toISOString();
     const mockProviders = [

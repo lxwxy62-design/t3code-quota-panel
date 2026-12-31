@@ -262,11 +262,13 @@ function initT3xQuotaHost() {
     const hostLang = useHostLang();
     const remainingPref = useBoolPref("remaining", true);
     const notifyLowQuota = useBoolPref("notifyLowQuota", false);
+    const traySummary = useBoolPref("traySummary", false);
     const hiddenNames = useHiddenNamesPref();
     const hiddenChannels = useHiddenChannelsPref();
     const relayOrder = useRelayOrderPref();
     const lowBalanceFirst = useBoolPref("lowBalanceFirst", false);
     const sentAlertsRef = React.useRef(null);
+    const trayStateRef = React.useRef({ active: false, sig: "" });
     if (!sentAlertsRef.current) sentAlertsRef.current = new Set(normalizeHiddenNames(readRawPref("notifiedAlerts", [])));
     const [refreshTick, bumpRefresh] = React.useReducer((n) => n + 1, 0);
     const usageBundle = React.useMemo(() => (u24 || u7d || u30d ? { "24h": u24, "7d": u7d, "30d": u30d } : null), [u24, u7d, u30d]);
@@ -460,8 +462,34 @@ function initT3xQuotaHost() {
       evaluateLowQuotaAlerts({
         host, notifyLowQuota, nextData, history, hiddenNames, hiddenChannels,
         langPref, hostLang, sentAlertsRef, writeRawPref, openNativeUsagePage,
+        callServerSafe, canServerCall,
       });
     }, [notifyLowQuota, nextData, history, hiddenNames, hiddenChannels, langPref, hostLang]);
+
+    React.useEffect(() => {
+      syncQuotaTray({
+        host, enabled: traySummary, providers: nextData.providers, sources: nextData.sources,
+        hiddenNames, langPref, hostLang, stateRef: trayStateRef,
+      });
+    }, [traySummary, nextData, hiddenNames, langPref, hostLang]);
+
+    React.useEffect(() => {
+      if (!host.tray || typeof host.tray.onSelect !== "function") return undefined;
+      const off = host.tray.onSelect((itemId) => {
+        if (itemId === "refresh") performSharedRefresh();
+        else if (itemId === "usage") openNativeUsagePage();
+        else if (itemId === "settings") openNativeSettingsPage();
+      });
+      return () => {
+        try { if (typeof off === "function") off(); } catch {}
+        try {
+          if (trayStateRef.current && trayStateRef.current.active && typeof host.tray.clear === "function") {
+            Promise.resolve(host.tray.clear()).catch(() => {});
+            trayStateRef.current = { active: false, sig: "" };
+          }
+        } catch {}
+      };
+    }, []);
 
     React.useEffect(() => {
       try {

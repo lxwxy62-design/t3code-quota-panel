@@ -9,6 +9,7 @@ import {
   activate,
   atomicWritePrivateJson,
   buildHealthSummary,
+  buildWebhookPayload,
   clearSecretsCache,
   computeRelaySeries,
   createNativePoller,
@@ -21,6 +22,7 @@ import {
   exportDiagnostics,
   exportRelaysTemplate,
   fetchOpenCodeGoNative,
+  getWebhookConfig,
   importRelaysTemplate,
   inspectJsonIntegrity,
   isAuxiliaryWindow,
@@ -34,6 +36,8 @@ import {
   probeRelayLive,
   runDoctorCheck,
   sanitizeHeaders,
+  sendWebhookAlert,
+  setWebhookConfig,
   vaultBackendInfo,
 } from "../t3x-server.mjs";
 
@@ -775,6 +779,80 @@ test("v2.1.1 circuit breaker backoff, concurrency cap <= 4, force bypass, and do
     else process.env.USERPROFILE = oldUserProfile;
     if (oldKey === undefined) delete process.env.T3QP_TEST_KEY;
     else process.env.T3QP_TEST_KEY = oldKey;
+    await rmDirSafe(tmpHome);
+  }
+});
+
+test("v2.3.0 encrypted webhook config, SSRF guard, multi-platform payload formatting, and live notify", async () => {
+  const feishu = buildWebhookPayload("https://open.feishu.cn/open-apis/bot/v2/hook/abc", { title: "Alert", body: "Low" });
+  assert.equal(feishu.msg_type, "text");
+  assert.ok(feishu.content.text.includes("Alert") && feishu.content.text.includes("Low"));
+  const wecom = buildWebhookPayload("https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=x", { title: "Alert", body: "Low" });
+  assert.equal(wecom.msgtype, "text");
+  const discord = buildWebhookPayload("https://discord.com/api/webhooks/1/tok", { title: "Alert", body: "Low" });
+  assert.equal(discord.content, "**Alert**\nLow");
+  const slack = buildWebhookPayload("https://hooks.slack.com/services/T/B/X", { title: "Alert", body: "Low" });
+  assert.equal(slack.text, "*Alert*\nLow");
+  const generic = buildWebhookPayload("https://example.com/hook", { title: "Test", body: "OK", test: true, carrier: "Codex", remainingPercent: 9 });
+  assert.equal(generic.event, "quota_test");
+  assert.equal(generic.remainingPercent, 9);
+
+  const received = [];
+  const srv = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (chunk) => { body += chunk; });
+    req.on("end", () => {
+      received.push({ method: req.method, url: req.url, body: JSON.parse(body || "{}") });
+      res.setHeader("Content-Type", "application/json");
+      res.end('{"ok":true}');
+    });
+  });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const mockHook = `http://127.0.0.1:${srv.address().port}/hook-secret-path`;
+  const tmpHome = await fs.mkdtemp(path.join(os.tmpdir(), "t3qp-v230-"));
+  const oldHome = process.env.HOME;
+  const oldUserProfile = process.env.USERPROFILE;
+  try {
+    process.env.HOME = tmpHome;
+    process.env.USERPROFILE = tmpHome;
+    clearSecretsCache();
+    const qDir = path.join(tmpHome, ".t3", "dsh-go-quota");
+    await fs.mkdir(qDir, { recursive: true });
+
+    const bad = await setWebhookConfig(qDir, "http://evil.example.com/hook");
+    assert.equal(bad.ok, false);
+    const saved = await setWebhookConfig(qDir, mockHook);
+    assert.equal(saved.ok, true);
+    assert.equal(saved.configured, true);
+    assert.ok(!JSON.stringify(saved).includes("hook-secret-path"), "hook path must never leak");
+
+    const info = await getWebhookConfig(qDir);
+    assert.equal(info.configured, true);
+    assert.ok(info.host.startsWith("127.0.0.1:"), `expected decoded loopback host, got ${info.host}`);
+    assert.ok(!JSON.stringify(info).includes("hook-secret-path"));
+    const secretsDisk = await fs.readFile(path.join(qDir, "secrets.json"), "utf8");
+    if (process.platform === "win32") {
+      assert.ok(!secretsDisk.includes("hook-secret-path") && secretsDisk.includes("dpapi:"));
+    }
+
+    const sent = await sendWebhookAlert(qDir, { title: "Codex Low", body: "9% left", carrier: "Codex", remainingPercent: 9 });
+    assert.equal(sent.ok, true);
+    assert.equal(received.length, 1);
+    assert.equal(received[0].body.title, "Codex Low");
+    assert.ok(!JSON.stringify(sent).includes("hook-secret-path"));
+
+    const cleared = await setWebhookConfig(qDir, "");
+    assert.equal(cleared.ok, true);
+    assert.equal(cleared.configured, false);
+    const skipped = await sendWebhookAlert(qDir, { title: "Skip", body: "No hook" });
+    assert.equal(skipped.skipped, true);
+  } finally {
+    srv.close();
+    clearSecretsCache();
+    if (oldHome === undefined) delete process.env.HOME;
+    else process.env.HOME = oldHome;
+    if (oldUserProfile === undefined) delete process.env.USERPROFILE;
+    else process.env.USERPROFILE = oldUserProfile;
     await rmDirSafe(tmpHome);
   }
 });

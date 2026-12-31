@@ -1,0 +1,35 @@
+name: Bug Report
+description: Report a rendering, polling, or compatibility issue with T3 Quota Panel
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Briefly describe the bug and expected behavior.
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - Windows 10/11
+        - macOS
+        - Linux
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      placeholder: "T3 Quota Panel v2.3.0 / T3 Code v0.1.x"
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Sanitized diagnostics (optional)
+      description: Run `Ctrl+K -> Run Quota Panel Doctor` or `python -B -X utf8 quota_cli.py export-diagnostics` and paste the JSON (secrets and route tokens are already scrubbed).
+      render: json

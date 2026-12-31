@@ -1,7 +1,7 @@
-// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v2.2.1.
-// Generated deterministically by scripts/build_bundle.py from src/t3x/web/{identity,settings_helpers,settings_form,settings,alerts,commands,host}.js.
+// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v2.3.0.
+// Generated deterministically by scripts/build_bundle.py from src/t3x/web/{identity,settings_helpers,settings_form,settings,alerts,commands,tray,host}.js.
 return (function () {
-const JADE_PANEL_VERSION = "2.2.1";
+const JADE_PANEL_VERSION = "2.3.0";
   function normalizeRelayToken(raw) {
     const t = String(raw || "").trim();
     if (!t) return "";
@@ -794,11 +794,15 @@ const JADE_PANEL_VERSION = "2.2.1";
       const relayOrder = useRelayOrderPref();
       const lowBalanceFirst = useBoolPref("lowBalanceFirst", false);
       const notifyLowQuota = useBoolPref("notifyLowQuota", false);
+      const traySummary = useBoolPref("traySummary", false);
       const catalog = useKnownCatalog();
       const sharedHist = useSharedHistory();
       const [directHealth, setDirectHealth] = React.useState(null);
       const [relayItems, setRelayItems] = React.useState([]);
       const [copilotProbe, setCopilotProbe] = React.useState(true);
+      const [webhookInfo, setWebhookInfo] = React.useState({ configured: false, host: "" });
+      const [webhookInput, setWebhookInput] = React.useState("");
+      const [webhookMsg, setWebhookMsg] = React.useState(null);
       const [draft, setDraft] = React.useState(null);
       const [scanResults, setScanResults] = React.useState(null);
       const [relayMsg, setRelayMsg] = React.useState(null);
@@ -812,7 +816,47 @@ const JADE_PANEL_VERSION = "2.2.1";
           if (Array.isArray(res.relays)) setRelayItems(res.relays);
           if (res.config && typeof res.config.copilotProbe === "boolean") setCopilotProbe(res.config.copilotProbe);
         }).catch(() => {});
+        host.server.call("webhookConfigGet").then((res) => {
+          if (res && typeof res === "object") setWebhookInfo({ configured: Boolean(res.configured), host: String(res.host || "") });
+        }).catch(() => {});
       }, []);
+
+      const saveWebhook = async (rawUrl) => {
+        if (!canServerCall()) return;
+        setRelayBusy(true);
+        try {
+          const res = await host.server.call("webhookConfigSet", { url: rawUrl });
+          if (res && res.ok) {
+            setWebhookInfo({ configured: Boolean(res.configured), host: String(res.host || "") });
+            setWebhookInput("");
+            setWebhookMsg({ ok: true, text: res.configured ? "Webhook 已加密保存" : "Webhook 已清除", textEn: res.configured ? "Webhook saved securely" : "Webhook cleared" });
+          } else {
+            setWebhookMsg({ ok: false, text: (res && res.error) || "保存失败", textEn: (res && (res.errorEn || res.error)) || "Save failed" });
+          }
+        } catch {
+          setWebhookMsg({ ok: false, text: "保存失败", textEn: "Save failed" });
+        } finally {
+          setRelayBusy(false);
+        }
+      };
+
+      const testWebhook = async () => {
+        if (!canServerCall()) return;
+        setRelayBusy(true);
+        try {
+          const res = await host.server.call("webhookNotify", {
+            test: true,
+            title: t("T3 额度面板测试告警", "T3 Quota Panel Test Alert"),
+            body: t("Webhook 通知链路正常。", "Webhook delivery is working."),
+            level: "info",
+          });
+          setWebhookMsg({ ok: Boolean(res && res.ok), text: (res && res.message) || "测试失败", textEn: (res && (res.messageEn || res.message)) || "Test failed" });
+        } catch {
+          setWebhookMsg({ ok: false, text: "测试失败", textEn: "Test failed" });
+        } finally {
+          setRelayBusy(false);
+        }
+      };
 
       React.useEffect(() => {
         if (sharedHist && sharedHist.health) return;
@@ -1076,6 +1120,43 @@ const JADE_PANEL_VERSION = "2.2.1";
             control: makeSwitch(notifyLowQuota, (v) => writeRawPref("notifyLowQuota", v)),
           }),
           h(ui.Row, {
+            key: "traySummary",
+            title: t("托盘常驻摘要", "System Tray Summary"),
+            description: t("在系统任务栏/菜单栏显示最低剩余百分比环形图标，最小化窗口也能随时查看（默认关闭）。", "Show a compact ring icon with the lowest remaining % in the system tray / menu bar (default off)."),
+            control: makeSwitch(traySummary, (v) => writeRawPref("traySummary", v)),
+          }),
+          h(ui.Row, {
+            key: "webhookAlert",
+            title: t("Webhook 告警推送", "Webhook Alerts"),
+            description: webhookInfo.configured
+              ? t(`已加密保存 · ${webhookInfo.host}（自动适配飞书/企微/Discord/Slack/通用 JSON）`, `Encrypted · ${webhookInfo.host} (Feishu/WeCom/Discord/Slack/JSON)`)
+              : t("可选：输入 HTTPS Webhook 地址加密存至本机凭据库，低额度时同步推送。", "Optional: store an HTTPS Webhook URL in your OS secret vault for low-quota alerts."),
+            control: h("div", { style: { display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end" } },
+              h("input", {
+                type: "password",
+                "aria-label": t("Webhook 地址", "Webhook URL"),
+                placeholder: webhookInfo.configured ? t("留空保持原地址", "Leave blank to keep") : "https://...",
+                style: { ...inputStyle, width: "168px", height: "26px" },
+                value: webhookInput,
+                onChange: (ev) => setWebhookInput(ev.target.value),
+              }),
+              h("button", { type: "button", style: primaryBtnStyle, disabled: relayBusy || !webhookInput.trim(), onClick: () => saveWebhook(webhookInput) }, t("保存", "Save")),
+              webhookInfo.configured ? h("button", { type: "button", style: btnStyle, disabled: relayBusy, onClick: testWebhook }, t("测试", "Test")) : null,
+              webhookInfo.configured ? h("button", { type: "button", style: dangerBtnStyle, disabled: relayBusy, onClick: () => saveWebhook("") }, t("清除", "Clear")) : null,
+              webhookMsg ? h("span", { style: { fontSize: "11px", color: webhookMsg.ok ? "#22a06b" : "#cf4b58" } }, isEn ? (webhookMsg.textEn || webhookMsg.text) : webhookMsg.text) : null
+            ),
+          }),
+          h(ui.Row, {
+            key: "projectLinks",
+            title: t("项目与文档", "Project & Links"),
+            description: t("查看源码、在线演示或提交问题与协议适配请求。", "Source repository, live preview, and issue tracker."),
+            control: h("div", { style: { display: "flex", gap: "10px", fontSize: "11.5px", whiteSpace: "nowrap" } },
+              h("a", { href: "https://github.com/lxwxy62-design/t3code-quota-panel", target: "_blank", rel: "noreferrer", style: { color: "#4e6dd8", textDecoration: "none" } }, "GitHub"),
+              h("a", { href: "https://lxwxy62-design.github.io/t3code-quota-panel/docs/demo.html", target: "_blank", rel: "noreferrer", style: { color: "#4e6dd8", textDecoration: "none" } }, t("演示", "Demo")),
+              h("a", { href: "https://github.com/lxwxy62-design/t3code-quota-panel/issues", target: "_blank", rel: "noreferrer", style: { color: "#4e6dd8", textDecoration: "none" } }, t("反馈", "Issues"))
+            ),
+          }),
+          h(ui.Row, {
             key: "copilotProbe",
             title: t("探测 GitHub Copilot", "GitHub Copilot Probe"),
             description: t("自动只读检测 gh CLI 登录的 Copilot 月度 Premium Requests 额度；无配额时静默跳过。", "Read-only check via gh CLI for Copilot monthly Premium Requests; silently skipped when absent or unquoted."),
@@ -1259,9 +1340,13 @@ const JADE_PANEL_VERSION = "2.2.1";
       sentAlertsRef,
       writeRawPref,
       openNativeUsagePage,
+      callServerSafe,
+      canServerCall,
     } = ctx;
     if (!notifyLowQuota) return;
-    if (!host.system || typeof host.system.notify !== "function") return;
+    const canDesktop = Boolean(host.system && typeof host.system.notify === "function");
+    const canWebhook = typeof canServerCall === "function" && canServerCall() && typeof callServerSafe === "function";
+    if (!canDesktop && !canWebhook) return;
     const isEn = langPref === "en" ? true : (langPref === "zh" ? false : hostLang === "en");
     const trAlert = (zh, en) => (isEn ? en : zh);
     const sent = sentAlertsRef.current;
@@ -1271,11 +1356,22 @@ const JADE_PANEL_VERSION = "2.2.1";
     const dayKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     const relayMeta = (history && history.relayMeta) || {};
     const rows = typeof jadeRows === "function" ? jadeRows(nextData.providers, nextData.sources) : [];
-    const markAndNotify = (key, title, body) => {
+    const markAndNotify = (key, title, body, meta) => {
       if (sent.has(key)) return;
       sent.add(key);
       dirty = true;
-      Promise.resolve(host.system.notify({ title, body, onClick: openNativeUsagePage })).catch(() => {});
+      if (canDesktop) {
+        Promise.resolve(host.system.notify({ title, body, onClick: openNativeUsagePage })).catch(() => {});
+      }
+      if (canWebhook) {
+        callServerSafe("webhookNotify", {
+          title,
+          body,
+          level: "critical",
+          carrier: (meta && meta.carrier) || "",
+          remainingPercent: meta && typeof meta.remainingPercent === "number" ? meta.remainingPercent : null,
+        }).catch(() => {});
+      }
     };
     for (const r of rows) {
       if (!r || !Array.isArray(r.items) || !r.items.length) continue;
@@ -1290,7 +1386,8 @@ const JADE_PANEL_VERSION = "2.2.1";
           markAndNotify(
             alertKey,
             trAlert(`${r.name} 额度告急`, `${r.name} Quota Low`),
-            trAlert(`${w.label || "周期"} 仅剩 ${leftPct}%`, `${w.label || "Window"} has ${leftPct}% left`)
+            trAlert(`${w.label || "周期"} 仅剩 ${leftPct}%`, `${w.label || "Window"} has ${leftPct}% left`),
+            { carrier: String(r.name || r.key), remainingPercent: leftPct }
           );
         }
       }
@@ -1315,7 +1412,8 @@ const JADE_PANEL_VERSION = "2.2.1";
               trAlert(`${ch.name} 余额告急`, `${ch.name} Balance Critical`),
               num <= 0
                 ? trAlert("余额已用尽", "Balance depleted")
-                : trAlert(`当前仅剩 ${unit}${num}`, `Only ${unit}${num} left`)
+                : trAlert(`当前仅剩 ${unit}${num}`, `Only ${unit}${num} left`),
+              { carrier: String(ch.name || slug), remainingPercent: num <= 0 ? 0 : null }
             );
           }
         }
@@ -1444,6 +1542,109 @@ const JADE_PANEL_VERSION = "2.2.1";
       }
     }
     return cmdDisposers;
+  }
+
+  function renderTrayIconDataUrl(remPct, color) {
+    try {
+      if (typeof document === "undefined") return "";
+      const canvas = document.createElement("canvas");
+      canvas.width = 32;
+      canvas.height = 32;
+      const g = canvas.getContext("2d");
+      if (!g) return "";
+      const cx = 16;
+      const cy = 16;
+      const r = 11;
+      g.clearRect(0, 0, 32, 32);
+      g.lineWidth = 4;
+      g.strokeStyle = "rgba(128,128,128,0.28)";
+      g.beginPath();
+      g.arc(cx, cy, r, 0, Math.PI * 2);
+      g.stroke();
+      const frac = Math.max(0, Math.min(1, Number(remPct) / 100));
+      if (frac > 0) {
+        g.strokeStyle = color;
+        g.lineCap = "round";
+        g.beginPath();
+        g.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
+        g.stroke();
+      }
+      g.fillStyle = color;
+      g.beginPath();
+      g.arc(cx, cy, 3.2, 0, Math.PI * 2);
+      g.fill();
+      return canvas.toDataURL("image/png");
+    } catch {
+      return "";
+    }
+  }
+
+  function syncQuotaTray(ctx) {
+    const { host, enabled, providers, sources, hiddenNames, langPref, hostLang, stateRef } = ctx;
+    if (!host.tray || typeof host.tray.set !== "function") return;
+    if (!stateRef.current) stateRef.current = { active: false, sig: "" };
+    if (!enabled) {
+      if (stateRef.current.active && typeof host.tray.clear === "function") {
+        Promise.resolve(host.tray.clear()).catch(() => {});
+      }
+      stateRef.current = { active: false, sig: "" };
+      return;
+    }
+    const isEn = langPref === "en" ? true : (langPref === "zh" ? false : hostLang === "en");
+    const trTray = (zh, en) => (isEn ? en : zh);
+    const rows = typeof jadeRows === "function" ? jadeRows(providers, sources) : [];
+    const entries = [];
+    for (const r of rows) {
+      if (!r || !Array.isArray(r.items) || !r.items.length) continue;
+      if (r.key === "balances") continue;
+      if (hiddenNames.includes(r.key) || hiddenNames.includes(r.name)) continue;
+      const prim = typeof jadePrimaryItems === "function" ? jadePrimaryItems(r) : r.items;
+      const pctWins = prim.filter((w) => {
+        if (!w || !Number.isFinite(w.value)) return false;
+        if (typeof jadeIsBalanceItem === "function" && jadeIsBalanceItem(w)) return false;
+        return true;
+      });
+      if (!pctWins.length) continue;
+      const worstUsed = Math.max(...pctWins.map((w) => w.value));
+      const remPct = Math.round(Math.max(0, Math.min(100, 100 - worstUsed)));
+      entries.push({ label: String(r.name || r.key), remPct });
+    }
+    const minRem = entries.length ? Math.min(...entries.map((e) => e.remPct)) : 100;
+    const color = minRem <= 10 ? "#cf4b58" : (minRem <= 30 ? "#d8890e" : "#22a06b");
+    const title = entries.length ? `${minRem}%` : "--";
+    const tooltip = entries.length
+      ? entries.map((e) => `${e.label} ${e.remPct}%`).join(" · ")
+      : trTray("T3 额度面板：暂未读取到额度", "T3 Quota Panel: no data yet");
+    const items = [
+      ...entries.map((e, i) => ({
+        id: `info_${i}`,
+        label: `${e.label}: ${trTray("剩 ", "")}${e.remPct}%${trTray("", " left")}`,
+        disabled: true,
+      })),
+      {
+        id: "refresh",
+        label: trTray("立即刷新", "Refresh Quotas"),
+        separatorBefore: entries.length > 0,
+      },
+      {
+        id: "usage",
+        label: trTray("打开用量页", "Open Usage Page"),
+      },
+      {
+        id: "settings",
+        label: trTray("面板设置", "Panel Settings"),
+      },
+    ];
+    const sig = JSON.stringify([title, tooltip, color, isEn]);
+    if (stateRef.current.active && stateRef.current.sig === sig) return;
+    stateRef.current = { active: true, sig };
+    const icon = renderTrayIconDataUrl(minRem, color);
+    Promise.resolve(host.tray.set({
+      title,
+      tooltip,
+      ...(icon ? { icon, template: false } : {}),
+      items,
+    })).catch(() => {});
   }
 
 function initT3xQuotaHost() {
@@ -1710,11 +1911,13 @@ function initT3xQuotaHost() {
     const hostLang = useHostLang();
     const remainingPref = useBoolPref("remaining", true);
     const notifyLowQuota = useBoolPref("notifyLowQuota", false);
+    const traySummary = useBoolPref("traySummary", false);
     const hiddenNames = useHiddenNamesPref();
     const hiddenChannels = useHiddenChannelsPref();
     const relayOrder = useRelayOrderPref();
     const lowBalanceFirst = useBoolPref("lowBalanceFirst", false);
     const sentAlertsRef = React.useRef(null);
+    const trayStateRef = React.useRef({ active: false, sig: "" });
     if (!sentAlertsRef.current) sentAlertsRef.current = new Set(normalizeHiddenNames(readRawPref("notifiedAlerts", [])));
     const [refreshTick, bumpRefresh] = React.useReducer((n) => n + 1, 0);
     const usageBundle = React.useMemo(() => (u24 || u7d || u30d ? { "24h": u24, "7d": u7d, "30d": u30d } : null), [u24, u7d, u30d]);
@@ -1908,8 +2111,34 @@ function initT3xQuotaHost() {
       evaluateLowQuotaAlerts({
         host, notifyLowQuota, nextData, history, hiddenNames, hiddenChannels,
         langPref, hostLang, sentAlertsRef, writeRawPref, openNativeUsagePage,
+        callServerSafe, canServerCall,
       });
     }, [notifyLowQuota, nextData, history, hiddenNames, hiddenChannels, langPref, hostLang]);
+
+    React.useEffect(() => {
+      syncQuotaTray({
+        host, enabled: traySummary, providers: nextData.providers, sources: nextData.sources,
+        hiddenNames, langPref, hostLang, stateRef: trayStateRef,
+      });
+    }, [traySummary, nextData, hiddenNames, langPref, hostLang]);
+
+    React.useEffect(() => {
+      if (!host.tray || typeof host.tray.onSelect !== "function") return undefined;
+      const off = host.tray.onSelect((itemId) => {
+        if (itemId === "refresh") performSharedRefresh();
+        else if (itemId === "usage") openNativeUsagePage();
+        else if (itemId === "settings") openNativeSettingsPage();
+      });
+      return () => {
+        try { if (typeof off === "function") off(); } catch {}
+        try {
+          if (trayStateRef.current && trayStateRef.current.active && typeof host.tray.clear === "function") {
+            Promise.resolve(host.tray.clear()).catch(() => {});
+            trayStateRef.current = { active: false, sig: "" };
+          }
+        } catch {}
+      };
+    }, []);
 
     React.useEffect(() => {
       try {

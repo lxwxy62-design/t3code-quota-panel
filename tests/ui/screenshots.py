@@ -279,3 +279,81 @@ def generate_screenshots(browser, shot_dir: Path, quota_js: str, t3x_web_js: str
     set_p.wait_for_timeout(60)
     set_p.screenshot(path=str(shot_dir / "settings-showcase.png"), full_page=True)
     set_ctx.close()
+
+    # 1280x640 GitHub Social Preview cover (editorial split with live light & dark cards)
+    soc_ctx = browser.new_context(viewport={"width": 1280, "height": 640}, device_scale_factor=1)
+    soc_p = soc_ctx.new_page()
+    soc_html = """<!doctype html><html lang="en"><head><meta charset="utf-8"><style>
+      *{box-sizing:border-box}
+      body{margin:0;width:1280px;height:640px;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei UI",sans-serif;
+        background:radial-gradient(circle at 82% 20%,rgba(78,109,216,.28),transparent 46%),radial-gradient(circle at 12% 85%,rgba(14,200,169,.18),transparent 42%),linear-gradient(135deg,#0f1117 0%,#151824 52%,#11141e 100%);
+        color:#f4f5f8;display:flex;align-items:center;justify-content:space-between;padding:44px 48px;gap:34px}
+      .left{flex:1;min-width:0;display:flex;flex-direction:column;gap:18px}
+      .eyebrow{display:inline-flex;align-items:center;gap:8px;align-self:flex-start;padding:6px 12px;border-radius:999px;font-size:13px;font-weight:600;letter-spacing:.02em;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:#c7d2fe}
+      h1{margin:0;font-size:56px;line-height:1.06;letter-spacing:-.03em;font-weight:800;background:linear-gradient(90deg,#ffffff 0%,#dbe4ff 100%);-webkit-background-clip:text;color:transparent}
+      .sub{margin:0;font-size:20px;line-height:1.45;color:rgba(244,245,248,.8);max-width:480px}
+      .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:2px}
+      .chip{padding:6px 11px;border-radius:9px;font-size:12.5px;font-weight:600;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.13);color:#e5e7eb}
+      .repo{margin-top:6px;align-self:flex-start;padding:9px 14px;border-radius:10px;font-size:13.5px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;background:rgba(78,109,216,.18);border:1px solid rgba(129,153,245,.42);color:#e0e7ff}
+      .right{display:flex;align-items:center;gap:20px;flex-shrink:0}
+      .card{width:292px;padding:12px 10px 8px;border-radius:14px;box-shadow:0 24px 60px rgba(0,0,0,.45)}
+      .card.light{background:#ffffff;color:#2c2924;border:1px solid rgba(23,19,10,.12)}
+      .card.dark{background:#1a1a20;color:#f4f3f8;border:1px solid rgba(255,255,255,.12)}
+      .proj-head{display:flex;justify-content:space-between;font-size:12px;font-weight:600;padding:0 4px 2px}
+      .meta-row{display:flex;justify-content:space-between;font-size:10.5px;opacity:.55;padding:0 4px 8px;border-bottom:1px solid rgba(128,128,128,.16);margin-bottom:6px}
+    </style></head><body>
+      <div class="left">
+        <div class="eyebrow">T3 Code Extension &amp; Bilingual Agent Skill · MIT</div>
+        <h1>T3 Quota Panel</h1>
+        <p class="sub">Cross-platform sidebar quota &amp; multi-relay balance tracker. One glance for every subscription &amp; API pool.</p>
+        <div class="chips">
+          <span class="chip">Codex</span><span class="chip">Antigravity</span><span class="chip">DSH / WorkBuddy</span>
+          <span class="chip">OpenAI &amp; Anthropic Org</span><span class="chip">LiteLLM</span><span class="chip">Relays &amp; Budgets</span>
+        </div>
+        <div class="repo">github.com/lxwxy62-design/t3code-quota-panel</div>
+      </div>
+      <div class="right" id="soc-cards"></div>
+    </body></html>"""
+    soc_p.set_content(soc_html)
+    soc_p.add_script_tag(content=mock_js())
+    soc_p.add_script_tag(content=quota_js)
+    soc_p.evaluate(
+        r"""() => {
+          const wrap = document.getElementById("soc-cards");
+          const now = new Date().toISOString();
+          const h = (hrs) => new Date(Date.now() + hrs * 3600000).toISOString();
+          const m = (mins) => new Date(Date.now() + mins * 60000).toISOString();
+          const provs = [
+            { instanceId: "codex", driver: "codex", enabled: true, displayName: "Codex", plan: "Official · Pro 200", official: true, usageLimits: { checkedAt: now, windows: [{ id: "primary", kind: "weekly", label: "Weekly", usedPercent: 14, resetsAt: h(140) }] } },
+            { instanceId: "antigravity", driver: "antigravity", enabled: true, displayName: "Antigravity", plan: "Official", official: true, usageLimits: { checkedAt: now, windows: [
+              { id: "gemini-5h", kind: "session", label: "Session", usedPercent: 26, windowDurationMins: 300, resetsAt: m(180) },
+              { id: "gemini-weekly", kind: "weekly", label: "Weekly", usedPercent: 23, windowDurationMins: 10080, resetsAt: h(120) },
+              { id: "3p-5h", kind: "session", label: "Claude and GPT session", usedPercent: 11, windowDurationMins: 300, resetsAt: m(180) },
+              { id: "3p-weekly", kind: "weekly", label: "Claude and GPT weekly", usedPercent: 6, windowDurationMins: 10080, resetsAt: h(140) },
+            ] } },
+            { instanceId: "dsh", driver: "dsh", enabled: true, displayName: "DSH", plan: "", official: false, channels: [
+              { id: "dsh:opencode", brand: "opencode", name: "OpenCode Go", tag: "Sub", windows: [
+                { id: "go_rolling", kind: "session", label: "5h", usedPercent: 0, resetsAt: m(290) },
+                { id: "go_weekly", kind: "weekly", label: "Weekly", usedPercent: 5, resetsAt: h(96) },
+              ] },
+              { id: "dsh:workbuddy", brand: "workbuddy", name: "WorkBuddy", tag: "Relay", windows: [
+                { id: "wb_bal", kind: "other", label: "余额 5553", usedPercent: 0, resetsAt: null },
+              ] },
+            ], usageLimits: { checkedAt: now, windows: [] } },
+          ];
+          for (const mode of ["light", "dark"]) {
+            const c = document.createElement("div");
+            c.className = "card " + mode;
+            c.innerHTML = '<div class="proj-head"><span>workspace</span><span style="opacity:.55;font-weight:400">main</span></div><div class="meta-row"><span>Local checkout</span><span>~/workspace</span></div><div class="mount"></div>';
+            wrap.appendChild(c);
+            const mt = c.querySelector(".mount");
+            jadeMount(mt, async () => {}, () => {}, { persist: false, open: true, t: (_z, e) => e }).update(provs, [], null, {
+              history: window.__MOCK_HISTORY, hideZero: true, summaryStyle: mode === "dark" ? "ring" : "bar",
+            });
+            if (mode === "dark") mt.shadowRoot.querySelector(".aux-toggle-btn")?.click();
+          }
+        }"""
+    )
+    soc_p.wait_for_timeout(180)
+    soc_p.screenshot(path=str(shot_dir / "social-preview.png"))
+    soc_ctx.close()

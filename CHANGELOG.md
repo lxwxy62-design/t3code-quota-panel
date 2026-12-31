@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.3.0 - 2026-12-31
+
+补齐全链路 GitHub 链接与演示导流页、新增 `1280×640` 社交分享封面图与 Issue 模板，并上线可选系统托盘常驻摘要（`host.tray`）与跨平台加密 Webhook 告警推送（`G1 + G2 + G4`）。
+
+- **全链路 GitHub 链接与导流（`G1`）**：[docs/demo.html](docs/demo.html) 增加 Open Graph / Twitter 预览元标签与 GitHub / Releases / `skills.sh` / 一键复制市场链接与安装命令栏；[skills/t3-quota/SKILL.md](skills/t3-quota/SKILL.md) 与 [registry/index.json](registry/index.json) 补齐仓库链接；设置页新增「项目与文档」直达入口。
+- **开源门面升级（`G2`）**：新增 Playwright 生成的 `1280×640` 双模封面图 `screenshots/social-preview.png`、`.github/ISSUE_TEMPLATE/`（Bug 报告 + 协议适配申请 + 快捷引导）并开启仓库 GitHub Discussions。
+- **系统托盘摘要与加密 Webhook 告警（`G4`）**：新增 `src/t3x/web/tray.js`（默认关闭，`host.tray` 动态环形余量图标 + 下拉查看/刷新/打开用量页与设置）；新增 `src/t3x/server/webhook.mjs`（Webhook URL 经 DPAPI / Keychain / Secret Service / `0600` 加密存储，自动适配飞书、企微、Discord、Slack 与通用 JSON，拦截不安全非 HTTPS 地址）。
+
 ## 2.2.1 - 2026-12-31
 
 精简产品中英双语描述、补齐 T3X `repositoryId` 校验字段、新增 `.claude-plugin/marketplace.json` 市场索引清单，并同步分发至 `skills.sh`、GitHub 社区市场与精选列表。

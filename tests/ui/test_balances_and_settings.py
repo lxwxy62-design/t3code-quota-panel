@@ -158,7 +158,7 @@ def run_balances_and_settings_tests(page, t3x_web_js: str) -> None:
           sRender = () => { sIdx = 0; sFx = []; sRoot.replaceChildren(toDom(sComp({ ui: uiMock }))); for (const ef of sFx) ef(); };
           sRender(); await wait(50);
           const errPillText = sRoot.querySelector('.relay-err-pill')?.textContent || '';
-          const findBtn = (t) => Array.from(sRoot.querySelectorAll('button')).find((b) => b.textContent.trim() === t);
+          const findBtn = (t) => { const list = Array.from(sRoot.querySelectorAll('button')).filter((b) => b.textContent.trim() === t && !b.disabled); return list[list.length - 1]; };
           findBtn('添加').click(); await wait(30);
           const protoSel = sRoot.querySelectorAll('select')[1];
           protoSel.value = 'budget'; protoSel.dispatchEvent(new Event('change')); await wait(30);
@@ -301,6 +301,10 @@ def run_balances_and_settings_tests(page, t3x_web_js: str) -> None:
           const copied = [];
           const toasts = [];
           const cmds = new Map();
+          const webhookCalls = [];
+          const traySets = [];
+          let trayClears = 0;
+          let traySelFn = null;
           let refreshCalls = 0;
           const now = new Date().toISOString();
           const resetFuture = new Date(Date.now() + 3600000).toISOString();
@@ -325,13 +329,20 @@ def run_balances_and_settings_tests(page, t3x_web_js: str) -> None:
             React, h,
             t: (zh, en) => zh,
             agent: { useLimits: () => curLimits, useUsage: () => null },
-            server: { call: async (n) => {
+            server: { call: async (n, p) => {
               if (n === "refresh") { refreshCalls++; return { ok: true, history: { health: { ok: true, statusAt: Date.now() }, relayMeta: {} } }; }
               if (n === "exportDiagnostics") return { schemaVersion: 1, version: pkgVersion, ok: true };
               if (n === "doctor") return { schemaVersion: 1, version: pkgVersion, ok: true, passed: 6, total: 6, hints: [] };
               if (n === "history") return { health: { ok: true, statusAt: Date.now() }, relayMeta: {} };
+              if (n === "webhookConfigGet") return { configured: false, host: "" };
+              if (n === "webhookNotify") { webhookCalls.push(p); return { ok: true, status: 200 }; }
               return null;
             } },
+            tray: {
+              set: async (spec) => { traySets.push(spec); },
+              clear: async () => { trayClears++; },
+              onSelect: (fn) => { traySelFn = fn; return () => { traySelFn = null; }; },
+            },
             storage: {
               get: (k, fb) => store.has(k) ? store.get(k) : fb,
               set: (k, v) => { store.set(k, v); const s = subs.get(k); if (s) for (const fn of s) fn(v); },
@@ -363,14 +374,33 @@ def run_balances_and_settings_tests(page, t3x_web_js: str) -> None:
             collect(outS);
           } finally { React.useState = oldUS; React.useEffect = oldUE; }
           const hasNotifySetting = rows.some((x) => x === "notifyLowQuota");
+          const hasTraySetting = rows.some((x) => x === "traySummary");
+          const hasWebhookSetting = rows.some((x) => x === "webhookAlert");
+          const hasProjectLinks = rows.some((x) => x === "projectLinks");
+          const settingsHasGithubUrl = JSON.stringify(settingsComp ? (() => {
+            const oldUS2 = React.useState, oldUE2 = React.useEffect;
+            const ss2 = []; let si2 = 0;
+            React.useState = (i) => { const idx = si2++; if (!(idx in ss2)) ss2[idx] = typeof i === "function" ? i() : i; return [ss2[idx], () => {}]; };
+            React.useEffect = () => {};
+            try { return settingsComp({ ui }); } finally { React.useState = oldUS2; React.useEffect = oldUE2; }
+          })() : null).includes("https://github.com/lxwxy62-design/t3code-quota-panel");
           run(); await wait(60);
           const alertsWhenOff = alerts.length;
-          // Turn ON notifyLowQuota -> expects 1 pct alert + 1 bal alert; rerun -> still 2 (deduped!)
+          // Turn ON notifyLowQuota -> expects 1 pct alert + 1 bal alert (and webhookNotify calls); rerun -> still 2 (deduped!)
           host.storage.set("notifyLowQuota", true);
           await wait(80);
           const alertsFirstOn = alerts.length;
+          const webhookCountOn = webhookCalls.length;
           run(); await wait(60);
           const alertsDedup = alerts.length;
+          // G4: turn ON traySummary -> calls host.tray.set with PNG data URL icon + items; turn OFF -> calls clear
+          host.storage.set("traySummary", true);
+          run(); await wait(40);
+          const traySetCount = traySets.length;
+          const trayHasPng = traySets.length > 0 && String(traySets[0].icon || "").startsWith("data:image/png;base64,");
+          host.storage.set("traySummary", false);
+          run(); await wait(40);
+          const trayClearedOnOff = trayClears;
           // O4 commands
           const cmdIds = [...cmds.keys()].sort();
           await cmds.get("quota-refresh").run();
@@ -383,7 +413,9 @@ def run_balances_and_settings_tests(page, t3x_web_js: str) -> None:
           dispose();
           const cmdCountAfterDispose = cmds.size;
           return {
-            hasNotifySetting, alertsWhenOff, alertsFirstOn, alertsDedup,
+            hasNotifySetting, hasTraySetting, hasWebhookSetting, hasProjectLinks, settingsHasGithubUrl,
+            alertsWhenOff, alertsFirstOn, alertsDedup, webhookCountOn,
+            traySetCount, trayHasPng, trayClearedOnOff,
             cmdIds, refreshCalls, remAfterToggle, sumAfterToggle,
             copiedDiag: copied.length ? JSON.parse(copied[0]).version : null,
             copiedDoctor: copied.length > 1 ? JSON.parse(copied[1]).passed : null,
@@ -392,8 +424,9 @@ def run_balances_and_settings_tests(page, t3x_web_js: str) -> None:
         }""",
         [t3x_web_js, pkg_version],
     )
-    assert o34["hasNotifySetting"] is True, o34
-    assert o34["alertsWhenOff"] == 0 and o34["alertsFirstOn"] == 2 and o34["alertsDedup"] == 2, o34
+    assert o34["hasNotifySetting"] is True and o34["hasTraySetting"] is True and o34["hasWebhookSetting"] is True and o34["hasProjectLinks"] is True and o34["settingsHasGithubUrl"] is True, o34
+    assert o34["alertsWhenOff"] == 0 and o34["alertsFirstOn"] == 2 and o34["alertsDedup"] == 2 and o34["webhookCountOn"] == 2, o34
+    assert o34["traySetCount"] >= 1 and o34["trayHasPng"] is True and o34["trayClearedOnOff"] >= 1, o34
     assert o34["cmdIds"] == ["quota-doctor", "quota-export-diagnostics", "quota-refresh", "quota-toggle-mode", "quota-toggle-summary"], o34
     assert o34["refreshCalls"] == 1 and o34["remAfterToggle"] is False and o34["sumAfterToggle"] == "ring", o34
     assert o34["copiedDiag"] == pkg_version and o34["copiedDoctor"] == 6 and o34["toastCount"] == 5 and o34["cmdCountAfterDispose"] == 0, o34

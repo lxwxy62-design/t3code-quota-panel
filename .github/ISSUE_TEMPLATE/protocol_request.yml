@@ -1,0 +1,32 @@
+name: Protocol / Provider Request
+description: Request support for a new official billing API, gateway, or relay protocol
+title: "[Protocol]: "
+labels: ["enhancement"]
+body:
+  - type: input
+    id: provider
+    attributes:
+      label: Provider / Gateway Name
+      placeholder: "e.g. Custom Gateway / Official Provider"
+    validations:
+      required: true
+  - type: input
+    id: endpoint
+    attributes:
+      label: Balance / Quota Endpoint Path
+      placeholder: "e.g. GET /api/v1/credits"
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: Redacted Sample JSON Response
+      description: Replace all keys, user IDs, emails, and real account details with placeholders before posting.
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: docs
+    attributes:
+      label: API Docs Link & Notes
+      placeholder: "Link to official API documentation or auth header details"

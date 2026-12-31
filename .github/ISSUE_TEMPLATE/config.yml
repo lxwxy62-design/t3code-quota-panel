@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Live Interactive Demo
+    url: https://lxwxy62-design.github.io/t3code-quota-panel/docs/demo.html
+    about: Try the quota panel in your browser (light/dark, EN/ZH, bar/ring)
+  - name: GitHub Discussions
+    url: https://github.com/lxwxy62-design/t3code-quota-panel/discussions
+    about: Questions, ideas, and feedback

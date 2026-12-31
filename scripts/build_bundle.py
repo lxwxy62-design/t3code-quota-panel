@@ -4,8 +4,8 @@
 Compiles:
   - src/ui/{stock_adapter,normalize,icons,styles.css,i18n,state,balance,advice,trends,popover,renderer_bar,renderer,panel} -> quota.js
   - src/shared/protocol_specs.json + src/collector/{storage,protocols,naming,fetch_relays,fetch_native,http_server,service}.py -> all_quota_source.py
-  - src/t3x/web/{identity,settings_helpers,settings_form,settings,alerts,commands,host}.js -> t3x-web.js
-  - src/shared/protocol_specs.json + src/t3x/server/{secrets,probes,scanner,self_heal,store,native_dsh,index}.mjs -> t3x-server.mjs
+  - src/t3x/web/{identity,settings_helpers,settings_form,settings,alerts,commands,tray,host}.js -> t3x-web.js
+  - src/shared/protocol_specs.json + src/t3x/server/{secrets,probes,scanner,self_heal,store,native_dsh,webhook,index}.mjs -> t3x-server.mjs
   - plugin.json + built entry SHA-256 checksums -> registry/index.json
 
 Pass --check to verify generated outputs match checked-in root bundles byte-for-byte.
@@ -182,7 +182,7 @@ def _check_or_write(path: Path, expected: str, check: bool) -> bool:
 def build_t3x_web_js() -> str:
     web = ROOT / "src" / "t3x" / "web"
     ver = _read_version()
-    files = ("identity.js", "settings_helpers.js", "settings_form.js", "settings.js", "alerts.js", "commands.js", "host.js")
+    files = ("identity.js", "settings_helpers.js", "settings_form.js", "settings.js", "alerts.js", "commands.js", "tray.js", "host.js")
     hdr = (
         f"// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v{ver}.\n"
         f"// Generated deterministically by scripts/build_bundle.py from src/t3x/web/{{{','.join(f[:-3] for f in files)}}}.js.\n"
@@ -260,7 +260,7 @@ def _merge_node_imports(raw_imports: list[str]) -> list[str]:
 
 def build_t3x_server_mjs() -> str:
     srv = ROOT / "src" / "t3x" / "server"
-    order = ["secrets.mjs", "probes.mjs", "scanner.mjs", "self_heal.mjs", "store.mjs", "native_dsh.mjs", "index.mjs"]
+    order = ["secrets.mjs", "probes.mjs", "scanner.mjs", "self_heal.mjs", "store.mjs", "native_dsh.mjs", "webhook.mjs", "index.mjs"]
     raw_imports: list[str] = []
     bodies: list[str] = []
     for fname in order:
@@ -272,7 +272,7 @@ def build_t3x_server_mjs() -> str:
     ver = _read_version()
     hdr = [
         f"// Read-only + safe relay management T3X background bridge for T3 Quota Panel v{ver} (apiVersion 11, entries.server).",
-        "// Generated deterministically by scripts/build_bundle.py from src/shared/protocol_specs.json and src/t3x/server/{secrets,probes,scanner,self_heal,store,native_dsh,index}.mjs.",
+        "// Generated deterministically by scripts/build_bundle.py from src/shared/protocol_specs.json and src/t3x/server/{secrets,probes,scanner,self_heal,store,native_dsh,webhook,index}.mjs.",
         *merged_imports,
         "",
         f"const JADE_SERVER_VERSION = {json.dumps(ver)};",
@@ -309,6 +309,7 @@ def build_registry_json(built_files: dict[str, str]) -> str:
                 "version": manifest["version"],
                 "description": manifest["description"],
                 "author": manifest["author"],
+                "repository": manifest["repository"],
                 "locales": manifest["locales"],
                 "manifest": "../plugin.json",
                 "sha256": hashes,

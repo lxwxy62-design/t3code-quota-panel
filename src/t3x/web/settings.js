@@ -21,11 +21,15 @@
       const relayOrder = useRelayOrderPref();
       const lowBalanceFirst = useBoolPref("lowBalanceFirst", false);
       const notifyLowQuota = useBoolPref("notifyLowQuota", false);
+      const traySummary = useBoolPref("traySummary", false);
       const catalog = useKnownCatalog();
       const sharedHist = useSharedHistory();
       const [directHealth, setDirectHealth] = React.useState(null);
       const [relayItems, setRelayItems] = React.useState([]);
       const [copilotProbe, setCopilotProbe] = React.useState(true);
+      const [webhookInfo, setWebhookInfo] = React.useState({ configured: false, host: "" });
+      const [webhookInput, setWebhookInput] = React.useState("");
+      const [webhookMsg, setWebhookMsg] = React.useState(null);
       const [draft, setDraft] = React.useState(null);
       const [scanResults, setScanResults] = React.useState(null);
       const [relayMsg, setRelayMsg] = React.useState(null);
@@ -39,7 +43,47 @@
           if (Array.isArray(res.relays)) setRelayItems(res.relays);
           if (res.config && typeof res.config.copilotProbe === "boolean") setCopilotProbe(res.config.copilotProbe);
         }).catch(() => {});
+        host.server.call("webhookConfigGet").then((res) => {
+          if (res && typeof res === "object") setWebhookInfo({ configured: Boolean(res.configured), host: String(res.host || "") });
+        }).catch(() => {});
       }, []);
+
+      const saveWebhook = async (rawUrl) => {
+        if (!canServerCall()) return;
+        setRelayBusy(true);
+        try {
+          const res = await host.server.call("webhookConfigSet", { url: rawUrl });
+          if (res && res.ok) {
+            setWebhookInfo({ configured: Boolean(res.configured), host: String(res.host || "") });
+            setWebhookInput("");
+            setWebhookMsg({ ok: true, text: res.configured ? "Webhook 已加密保存" : "Webhook 已清除", textEn: res.configured ? "Webhook saved securely" : "Webhook cleared" });
+          } else {
+            setWebhookMsg({ ok: false, text: (res && res.error) || "保存失败", textEn: (res && (res.errorEn || res.error)) || "Save failed" });
+          }
+        } catch {
+          setWebhookMsg({ ok: false, text: "保存失败", textEn: "Save failed" });
+        } finally {
+          setRelayBusy(false);
+        }
+      };
+
+      const testWebhook = async () => {
+        if (!canServerCall()) return;
+        setRelayBusy(true);
+        try {
+          const res = await host.server.call("webhookNotify", {
+            test: true,
+            title: t("T3 额度面板测试告警", "T3 Quota Panel Test Alert"),
+            body: t("Webhook 通知链路正常。", "Webhook delivery is working."),
+            level: "info",
+          });
+          setWebhookMsg({ ok: Boolean(res && res.ok), text: (res && res.message) || "测试失败", textEn: (res && (res.messageEn || res.message)) || "Test failed" });
+        } catch {
+          setWebhookMsg({ ok: false, text: "测试失败", textEn: "Test failed" });
+        } finally {
+          setRelayBusy(false);
+        }
+      };
 
       React.useEffect(() => {
         if (sharedHist && sharedHist.health) return;
@@ -301,6 +345,43 @@
             title: t("低额度桌面提醒", "Low-Quota Alerts"),
             description: t("主力池剩余 ≤ 10% 或余额触及红线时，每重置周期仅发一次桌面通知（默认关闭）。", "Send at most one desktop alert per reset cycle when a main pool drops ≤ 10% or a balance hits critical (default off)."),
             control: makeSwitch(notifyLowQuota, (v) => writeRawPref("notifyLowQuota", v)),
+          }),
+          h(ui.Row, {
+            key: "traySummary",
+            title: t("托盘常驻摘要", "System Tray Summary"),
+            description: t("在系统任务栏/菜单栏显示最低剩余百分比环形图标，最小化窗口也能随时查看（默认关闭）。", "Show a compact ring icon with the lowest remaining % in the system tray / menu bar (default off)."),
+            control: makeSwitch(traySummary, (v) => writeRawPref("traySummary", v)),
+          }),
+          h(ui.Row, {
+            key: "webhookAlert",
+            title: t("Webhook 告警推送", "Webhook Alerts"),
+            description: webhookInfo.configured
+              ? t(`已加密保存 · ${webhookInfo.host}（自动适配飞书/企微/Discord/Slack/通用 JSON）`, `Encrypted · ${webhookInfo.host} (Feishu/WeCom/Discord/Slack/JSON)`)
+              : t("可选：输入 HTTPS Webhook 地址加密存至本机凭据库，低额度时同步推送。", "Optional: store an HTTPS Webhook URL in your OS secret vault for low-quota alerts."),
+            control: h("div", { style: { display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end" } },
+              h("input", {
+                type: "password",
+                "aria-label": t("Webhook 地址", "Webhook URL"),
+                placeholder: webhookInfo.configured ? t("留空保持原地址", "Leave blank to keep") : "https://...",
+                style: { ...inputStyle, width: "168px", height: "26px" },
+                value: webhookInput,
+                onChange: (ev) => setWebhookInput(ev.target.value),
+              }),
+              h("button", { type: "button", style: primaryBtnStyle, disabled: relayBusy || !webhookInput.trim(), onClick: () => saveWebhook(webhookInput) }, t("保存", "Save")),
+              webhookInfo.configured ? h("button", { type: "button", style: btnStyle, disabled: relayBusy, onClick: testWebhook }, t("测试", "Test")) : null,
+              webhookInfo.configured ? h("button", { type: "button", style: dangerBtnStyle, disabled: relayBusy, onClick: () => saveWebhook("") }, t("清除", "Clear")) : null,
+              webhookMsg ? h("span", { style: { fontSize: "11px", color: webhookMsg.ok ? "#22a06b" : "#cf4b58" } }, isEn ? (webhookMsg.textEn || webhookMsg.text) : webhookMsg.text) : null
+            ),
+          }),
+          h(ui.Row, {
+            key: "projectLinks",
+            title: t("项目与文档", "Project & Links"),
+            description: t("查看源码、在线演示或提交问题与协议适配请求。", "Source repository, live preview, and issue tracker."),
+            control: h("div", { style: { display: "flex", gap: "10px", fontSize: "11.5px", whiteSpace: "nowrap" } },
+              h("a", { href: "https://github.com/lxwxy62-design/t3code-quota-panel", target: "_blank", rel: "noreferrer", style: { color: "#4e6dd8", textDecoration: "none" } }, "GitHub"),
+              h("a", { href: "https://lxwxy62-design.github.io/t3code-quota-panel/docs/demo.html", target: "_blank", rel: "noreferrer", style: { color: "#4e6dd8", textDecoration: "none" } }, t("演示", "Demo")),
+              h("a", { href: "https://github.com/lxwxy62-design/t3code-quota-panel/issues", target: "_blank", rel: "noreferrer", style: { color: "#4e6dd8", textDecoration: "none" } }, t("反馈", "Issues"))
+            ),
           }),
           h(ui.Row, {
             key: "copilotProbe",

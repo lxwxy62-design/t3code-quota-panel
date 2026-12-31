@@ -11,9 +11,13 @@
       sentAlertsRef,
       writeRawPref,
       openNativeUsagePage,
+      callServerSafe,
+      canServerCall,
     } = ctx;
     if (!notifyLowQuota) return;
-    if (!host.system || typeof host.system.notify !== "function") return;
+    const canDesktop = Boolean(host.system && typeof host.system.notify === "function");
+    const canWebhook = typeof canServerCall === "function" && canServerCall() && typeof callServerSafe === "function";
+    if (!canDesktop && !canWebhook) return;
     const isEn = langPref === "en" ? true : (langPref === "zh" ? false : hostLang === "en");
     const trAlert = (zh, en) => (isEn ? en : zh);
     const sent = sentAlertsRef.current;
@@ -23,11 +27,22 @@
     const dayKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     const relayMeta = (history && history.relayMeta) || {};
     const rows = typeof jadeRows === "function" ? jadeRows(nextData.providers, nextData.sources) : [];
-    const markAndNotify = (key, title, body) => {
+    const markAndNotify = (key, title, body, meta) => {
       if (sent.has(key)) return;
       sent.add(key);
       dirty = true;
-      Promise.resolve(host.system.notify({ title, body, onClick: openNativeUsagePage })).catch(() => {});
+      if (canDesktop) {
+        Promise.resolve(host.system.notify({ title, body, onClick: openNativeUsagePage })).catch(() => {});
+      }
+      if (canWebhook) {
+        callServerSafe("webhookNotify", {
+          title,
+          body,
+          level: "critical",
+          carrier: (meta && meta.carrier) || "",
+          remainingPercent: meta && typeof meta.remainingPercent === "number" ? meta.remainingPercent : null,
+        }).catch(() => {});
+      }
     };
     for (const r of rows) {
       if (!r || !Array.isArray(r.items) || !r.items.length) continue;
@@ -42,7 +57,8 @@
           markAndNotify(
             alertKey,
             trAlert(`${r.name} 额度告急`, `${r.name} Quota Low`),
-            trAlert(`${w.label || "周期"} 仅剩 ${leftPct}%`, `${w.label || "Window"} has ${leftPct}% left`)
+            trAlert(`${w.label || "周期"} 仅剩 ${leftPct}%`, `${w.label || "Window"} has ${leftPct}% left`),
+            { carrier: String(r.name || r.key), remainingPercent: leftPct }
           );
         }
       }
@@ -67,7 +83,8 @@
               trAlert(`${ch.name} 余额告急`, `${ch.name} Balance Critical`),
               num <= 0
                 ? trAlert("余额已用尽", "Balance depleted")
-                : trAlert(`当前仅剩 ${unit}${num}`, `Only ${unit}${num} left`)
+                : trAlert(`当前仅剩 ${unit}${num}`, `Only ${unit}${num} left`),
+              { carrier: String(ch.name || slug), remainingPercent: num <= 0 ? 0 : null }
             );
           }
         }

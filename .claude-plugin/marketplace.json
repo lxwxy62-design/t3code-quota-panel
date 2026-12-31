@@ -7,13 +7,13 @@
   },
   "metadata": {
     "description": "Cross-platform T3 Code quota & multi-relay balance panel with bilingual Agent Skill (Codex, Antigravity, DSH, OpenAI/Anthropic Org, LiteLLM & relays).",
-    "version": "2.2.1"
+    "version": "2.3.0"
   },
   "plugins": [
     {
       "name": "t3-quota",
       "description": "Query T3 Code Agent quotas, remaining percentages, reset times, trends, multi-relay & official org API balances, live protocol probes, and sanitized diagnostics.",
-      "version": "2.2.1",
+      "version": "2.3.0",
       "author": {
         "name": "lxwxy62-design",
         "url": "https://github.com/lxwxy62-design"

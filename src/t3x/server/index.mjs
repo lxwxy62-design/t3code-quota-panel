@@ -46,6 +46,7 @@ import {
   sanitizeRelayMetrics,
   SERVER_VERSION,
 } from "./store.mjs";
+import { buildWebhookPayload, getWebhookConfig, sendWebhookAlert, setWebhookConfig } from "./webhook.mjs";
 
 const PORT = 48673;
 
@@ -269,6 +270,13 @@ export async function activate(t3x) {
     const refreshedLocalSource = await triggerLoopbackRefresh();
     return { ok: true, config: next, refreshedLocalSource };
   });
+  t3x.handle("webhookConfigGet", async () => getWebhookConfig(quotaDir()));
+  t3x.handle("webhookConfigSet", async (params) =>
+    setWebhookConfig(quotaDir(), params && typeof params.url === "string" ? params.url : "")
+  );
+  t3x.handle("webhookNotify", async (params) =>
+    sendWebhookAlert(quotaDir(), params && typeof params === "object" ? params : {})
+  );
   return async () => { await poller.stop(); };
 }
 
@@ -305,4 +313,8 @@ export {
   scanLocalConfigSources,
   slugifyRelayId,
   vaultBackendInfo,
+  buildWebhookPayload,
+  getWebhookConfig,
+  sendWebhookAlert,
+  setWebhookConfig,
 };
