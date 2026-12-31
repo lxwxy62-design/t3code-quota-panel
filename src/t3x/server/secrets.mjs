@@ -5,12 +5,16 @@ import path from "node:path";
 
 const secretsFileCache = new Map();
 const decryptedCache = new Map();
+const decryptInFlight = new Map();
+const writeQueues = new Map();
+let _tmpSeq = 0;
 let _vaultBackendCache = null;
 let _vaultBackendPromise = null;
 
 export function clearSecretsCache() {
   secretsFileCache.clear();
   decryptedCache.clear();
+  decryptInFlight.clear();
   _vaultBackendCache = null;
   _vaultBackendPromise = null;
 }
@@ -130,26 +134,55 @@ export function hostSummary(rawUrl) {
 }
 
 export async function atomicWritePrivateJson(filePath, obj, opts = {}) {
-  await fsp.mkdir(path.dirname(filePath), { recursive: true });
-  const tmp = path.join(path.dirname(filePath), `.${path.basename(filePath)}.${process.pid}.${Date.now()}.tmp`);
-  const payload = JSON.stringify(obj, null, 2) + "\n";
-  try {
-    await fsp.writeFile(tmp, payload, { encoding: "utf8", mode: 0o600 });
-    if (opts && opts.backup === true) {
-      const bakPath = `${filePath}.bak`;
-      try {
-        await fsp.copyFile(filePath, bakPath);
-        if (process.platform !== "win32") {
-          try { await fsp.chmod(bakPath, 0o600); } catch {}
+  const key = path.resolve(filePath);
+  const prev = writeQueues.get(key) || Promise.resolve();
+  const task = prev.catch(() => {}).then(async () => {
+    const dir = path.dirname(filePath);
+    await fsp.mkdir(dir, { recursive: true });
+    const tmp = path.join(dir, `.${path.basename(filePath)}.${process.pid}.${Date.now()}.${++_tmpSeq}.tmp`);
+    const payload = JSON.stringify(obj, null, 2) + "\n";
+    try {
+      await fsp.writeFile(tmp, payload, { encoding: "utf8", mode: 0o600 });
+      if (opts && opts.backup === true) {
+        const bakPath = `${filePath}.bak`;
+        try {
+          await fsp.copyFile(filePath, bakPath);
+          if (process.platform !== "win32") {
+            try { await fsp.chmod(bakPath, 0o600); } catch {}
+          }
+        } catch {}
+      }
+      const delays = [30, 80, 160];
+      let lastErr = null;
+      let renamed = false;
+      for (let attempt = 0; attempt <= delays.length; attempt++) {
+        try {
+          await fsp.rename(tmp, filePath);
+          renamed = true;
+          break;
+        } catch (err) {
+          lastErr = err;
+          const code = err && typeof err === "object" && "code" in err ? String(err.code || "") : "";
+          if ((code === "EPERM" || code === "EBUSY" || code === "EACCES") && attempt < delays.length) {
+            await new Promise((r) => setTimeout(r, delays[attempt]));
+            continue;
+          }
+          throw err;
         }
-      } catch {}
+      }
+      if (!renamed && lastErr) throw lastErr;
+      if (process.platform !== "win32") {
+        try { await fsp.chmod(filePath, 0o600); } catch {}
+      }
+    } finally {
+      try { await fsp.unlink(tmp); } catch {}
     }
-    await fsp.rename(tmp, filePath);
-    if (process.platform !== "win32") {
-      try { await fsp.chmod(filePath, 0o600); } catch {}
-    }
+  });
+  writeQueues.set(key, task);
+  try {
+    await task;
   } finally {
-    try { await fsp.unlink(tmp); } catch {}
+    if (writeQueues.get(key) === task) writeQueues.delete(key);
   }
 }
 
@@ -241,6 +274,7 @@ export async function dpapiUnprotectAsync(stored) {
   if (!s.startsWith("dpapi:")) return s;
   if (process.platform !== "win32") return "";
   if (decryptedCache.has(s)) return decryptedCache.get(s);
+  if (decryptInFlight.has(s)) return decryptInFlight.get(s);
   const ps = [
     "$ErrorActionPreference='Stop'",
     "Add-Type -AssemblyName System.Security",
@@ -249,13 +283,21 @@ export async function dpapiUnprotectAsync(stored) {
     "$dec=[System.Security.Cryptography.ProtectedData]::Unprotect($enc,$null,[System.Security.Cryptography.DataProtectionScope]::CurrentUser)",
     "[Console]::Out.Write([System.Text.Encoding]::UTF8.GetString($dec))",
   ].join("; ");
-  try {
-    const out = (await runPsStdinAsync(ps, s.slice(6), 10000)).trim();
-    if (out) decryptedCache.set(s, out);
-    return out;
-  } catch {
-    return "";
-  }
+  const pending = runPsStdinAsync(ps, s.slice(6), 10000)
+    .then((raw) => {
+      const out = raw.trim();
+      if (out) {
+        if (decryptedCache.size >= 256) decryptedCache.clear();
+        decryptedCache.set(s, out);
+      }
+      return out;
+    })
+    .catch(() => "")
+    .finally(() => {
+      decryptInFlight.delete(s);
+    });
+  decryptInFlight.set(s, pending);
+  return pending;
 }
 
 export async function loadSecretsMap(dir = quotaDir()) {

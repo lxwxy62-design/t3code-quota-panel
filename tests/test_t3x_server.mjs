@@ -660,6 +660,9 @@ test("v2.0.4 bundled t3x-server.mjs contains zero sync subprocess/fs-exists call
   assert.equal(/\bexecSync\b/.test(bundled), false, "t3x-server.mjs must not contain execSync");
   assert.equal(/\bexecFileSync\b/.test(bundled), false, "t3x-server.mjs must not contain execFileSync");
   assert.equal(/\bexistsSync\b/.test(bundled), false, "t3x-server.mjs must not contain existsSync");
+  assert.equal(/\breadFileSync\b/.test(bundled), false, "t3x-server.mjs must not contain readFileSync");
+  assert.equal(/\bwriteFileSync\b/.test(bundled), false, "t3x-server.mjs must not contain writeFileSync");
+  assert.equal(/from\s+["']node:fs["']/.test(bundled), false, "t3x-server.mjs must not import sync node:fs");
   clearSecretsCache();
   const b1 = await vaultBackendInfo();
   const b2 = await vaultBackendInfo();
@@ -854,5 +857,76 @@ test("v2.3.0 encrypted webhook config, SSRF guard, multi-platform payload format
     if (oldUserProfile === undefined) delete process.env.USERPROFILE;
     else process.env.USERPROFILE = oldUserProfile;
     await rmDirSafe(tmpHome);
+  }
+});
+
+test("v2.3.2 concurrent atomicWritePrivateJson serialization and deleted-relay eviction", async () => {
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "t3qp-v232-"));
+  const oldHome = process.env.HOME;
+  const oldUserProfile = process.env.USERPROFILE;
+  const oldKey = process.env.T3QP_V232_KEY;
+  let failActive = false;
+  const srv = http.createServer((req, res) => {
+    res.setHeader("Content-Type", "application/json");
+    if (req.url.startsWith("/active") && failActive) {
+      res.statusCode = 500;
+      return res.end("{}");
+    }
+    return res.end(JSON.stringify({ code: true, data: { total_granted: 200, total_used: 0, total_available: 200, pool_available: true } }));
+  });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    process.env.HOME = tmpDir;
+    process.env.USERPROFILE = tmpDir;
+    process.env.T3QP_V232_KEY = "sk-v232-never-leak";
+    const target = path.join(tmpDir, "concurrent.json");
+    await Promise.all(Array.from({ length: 12 }, (_, i) => atomicWritePrivateJson(target, { seq: i }, { backup: true })));
+    const parsed = JSON.parse(await fs.readFile(target, "utf8"));
+    assert.equal(typeof parsed.seq, "number");
+    const leftovers = (await fs.readdir(tmpDir)).filter((name) => name.endsWith(".tmp"));
+    assert.deepEqual(leftovers, [], `leftover temp files: ${leftovers.join(", ")}`);
+
+    const qDir = path.join(tmpDir, ".t3", "dsh-go-quota");
+    await fs.mkdir(qDir, { recursive: true });
+    await atomicWritePrivateJson(path.join(qDir, "relays.json"), {
+      relays: [
+        { id: "keep-me", label: "Keep", baseURL: `${base}/active`, protocol: "oneapi", carrier: "balances", apiKeyEnv: "T3QP_V232_KEY" },
+        { id: "drop-me", label: "Drop", baseURL: `${base}/drop`, protocol: "oneapi", carrier: "dsh", apiKeyEnv: "T3QP_V232_KEY" },
+      ],
+    });
+    const poller = createNativePoller(qDir, { pollMs: 600000 });
+    try {
+      await poller.ready;
+      await poller.refreshNow();
+      let ids = poller.getGroups().map((g) => g.id);
+      assert.ok(ids.includes("bal-relay-keep-me"), JSON.stringify(ids));
+      assert.ok(ids.includes("dsh-relay-drop-me"), JSON.stringify(ids));
+
+      failActive = true;
+      await atomicWritePrivateJson(path.join(qDir, "relays.json"), {
+        relays: [
+          { id: "keep-me", label: "Keep", baseURL: `${base}/active`, protocol: "oneapi", carrier: "balances", apiKeyEnv: "T3QP_V232_KEY" },
+        ],
+      });
+      await poller.refreshNow({ force: true });
+      ids = poller.getGroups().map((g) => g.id);
+      assert.ok(ids.includes("bal-relay-keep-me"), "active relay must remain cached during transient 500");
+      assert.equal(ids.includes("dsh-relay-drop-me"), false, "deleted relay must be evicted immediately");
+      const cacheDoc = JSON.parse(await fs.readFile(path.join(qDir, "t3x_live_cache.json"), "utf8"));
+      assert.equal(cacheDoc.groups.some((g) => g.id === "dsh-relay-drop-me"), false, "deleted relay must be evicted from cache file");
+    } finally {
+      await poller.stop();
+    }
+  } finally {
+    srv.close();
+    clearSecretsCache();
+    if (oldHome === undefined) delete process.env.HOME;
+    else process.env.HOME = oldHome;
+    if (oldUserProfile === undefined) delete process.env.USERPROFILE;
+    else process.env.USERPROFILE = oldUserProfile;
+    if (oldKey === undefined) delete process.env.T3QP_V232_KEY;
+    else process.env.T3QP_V232_KEY = oldKey;
+    await rmDirSafe(tmpDir);
   }
 });

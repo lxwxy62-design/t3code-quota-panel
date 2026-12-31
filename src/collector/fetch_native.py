@@ -94,9 +94,13 @@ def _fetch_t3_limits() -> tuple[list[dict], list[str], str]:
                 timeout=18,
                 creationflags=CREATE_NO_WINDOW,
             )
+            if (proc.returncode != 0 or not proc.stdout.strip()) and attempt == 0:
+                time.sleep(1.2)
+                continue
             break
         except subprocess.TimeoutExpired:
             if attempt == 0:
+                time.sleep(1.2)
                 continue
             return [], [], "t3_err:TimeoutExpired"
         except Exception as exc:

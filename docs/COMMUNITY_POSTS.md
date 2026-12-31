@@ -1,4 +1,4 @@
-# 发布文案（`v2.3.1`）
+# 发布文案（`v2.3.2`）
 
 - GitHub 仓库：<https://github.com/lxwxy62-design/t3code-quota-panel>
 - 最新版本：<https://github.com/lxwxy62-design/t3code-quota-panel/releases/latest>
@@ -20,7 +20,7 @@
 
 **正文**：
 
-用 T3 Code 多 Agent 协作时经常要切网页查额度和余额，做了一个嵌在右侧边栏底部的开源插件 **`t3code-quota-panel`（v2.3.1，MIT）**：
+用 T3 Code 多 Agent 协作时经常要切网页查额度和余额，做了一个嵌在右侧边栏底部的开源插件 **`t3code-quota-panel`（v2.3.2，MIT）**：
 
 - **20+ 多 Agent 工具一屏总览**：主力深度接入 `Codex`、`Antigravity`（Gemini 主池 + 折叠 `Claude / GPT` 附带池）、`Claude Code`、`DSH`（聚合 `OpenCode Go` 订阅 + `WorkBuddy` 积分）、`GitHub Copilot`（可选 `gh CLI` 只读探测）；同时内置 `OpenCode`、`Cursor / Grok Build`、`Grok`、`Gemini CLI`、`Kiro`、`Muse Code`、`CodeBuddy`、`Qoder`、`Cline`、`Amp`、`Auggie (Augment)`、`Goose`、`Devin`、`JetBrains Junie`、`Pi` 等身份识别与专属矢量图标。
 - **订阅套餐时间窗**：`OpenCode Go`（5 小时 / 每周 / 每月，原生常驻 `t3x-server` 零掉线）、`GLM Coding Plan`、`MiniMax Coding Plan` 与各 Agent 官方订阅配额。

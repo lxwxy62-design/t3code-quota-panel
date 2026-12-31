@@ -1,13 +1,12 @@
-// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.3.1 (apiVersion 11, entries.server).
+// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.3.2 (apiVersion 11, entries.server).
 // Generated deterministically by scripts/build_bundle.py from src/shared/protocol_specs.json and src/t3x/server/{secrets,probes,scanner,self_heal,store,native_dsh,webhook,index}.mjs.
 import { spawn } from "node:child_process";
 import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import fs from "node:fs";
 import http from "node:http";
 
-const JADE_SERVER_VERSION = "2.3.1";
+const JADE_SERVER_VERSION = "2.3.2";
 const PROTOCOL_SPECS = {
   "knownProtocols": [
     "auto",
@@ -241,12 +240,16 @@ const PROTOCOL_SPECS = {
 };
 const secretsFileCache = new Map();
 const decryptedCache = new Map();
+const decryptInFlight = new Map();
+const writeQueues = new Map();
+let _tmpSeq = 0;
 let _vaultBackendCache = null;
 let _vaultBackendPromise = null;
 
 export function clearSecretsCache() {
   secretsFileCache.clear();
   decryptedCache.clear();
+  decryptInFlight.clear();
   _vaultBackendCache = null;
   _vaultBackendPromise = null;
 }
@@ -366,26 +369,55 @@ export function hostSummary(rawUrl) {
 }
 
 export async function atomicWritePrivateJson(filePath, obj, opts = {}) {
-  await fsp.mkdir(path.dirname(filePath), { recursive: true });
-  const tmp = path.join(path.dirname(filePath), `.${path.basename(filePath)}.${process.pid}.${Date.now()}.tmp`);
-  const payload = JSON.stringify(obj, null, 2) + "\n";
-  try {
-    await fsp.writeFile(tmp, payload, { encoding: "utf8", mode: 0o600 });
-    if (opts && opts.backup === true) {
-      const bakPath = `${filePath}.bak`;
-      try {
-        await fsp.copyFile(filePath, bakPath);
-        if (process.platform !== "win32") {
-          try { await fsp.chmod(bakPath, 0o600); } catch {}
+  const key = path.resolve(filePath);
+  const prev = writeQueues.get(key) || Promise.resolve();
+  const task = prev.catch(() => {}).then(async () => {
+    const dir = path.dirname(filePath);
+    await fsp.mkdir(dir, { recursive: true });
+    const tmp = path.join(dir, `.${path.basename(filePath)}.${process.pid}.${Date.now()}.${++_tmpSeq}.tmp`);
+    const payload = JSON.stringify(obj, null, 2) + "\n";
+    try {
+      await fsp.writeFile(tmp, payload, { encoding: "utf8", mode: 0o600 });
+      if (opts && opts.backup === true) {
+        const bakPath = `${filePath}.bak`;
+        try {
+          await fsp.copyFile(filePath, bakPath);
+          if (process.platform !== "win32") {
+            try { await fsp.chmod(bakPath, 0o600); } catch {}
+          }
+        } catch {}
+      }
+      const delays = [30, 80, 160];
+      let lastErr = null;
+      let renamed = false;
+      for (let attempt = 0; attempt <= delays.length; attempt++) {
+        try {
+          await fsp.rename(tmp, filePath);
+          renamed = true;
+          break;
+        } catch (err) {
+          lastErr = err;
+          const code = err && typeof err === "object" && "code" in err ? String(err.code || "") : "";
+          if ((code === "EPERM" || code === "EBUSY" || code === "EACCES") && attempt < delays.length) {
+            await new Promise((r) => setTimeout(r, delays[attempt]));
+            continue;
+          }
+          throw err;
         }
-      } catch {}
+      }
+      if (!renamed && lastErr) throw lastErr;
+      if (process.platform !== "win32") {
+        try { await fsp.chmod(filePath, 0o600); } catch {}
+      }
+    } finally {
+      try { await fsp.unlink(tmp); } catch {}
     }
-    await fsp.rename(tmp, filePath);
-    if (process.platform !== "win32") {
-      try { await fsp.chmod(filePath, 0o600); } catch {}
-    }
+  });
+  writeQueues.set(key, task);
+  try {
+    await task;
   } finally {
-    try { await fsp.unlink(tmp); } catch {}
+    if (writeQueues.get(key) === task) writeQueues.delete(key);
   }
 }
 
@@ -477,6 +509,7 @@ export async function dpapiUnprotectAsync(stored) {
   if (!s.startsWith("dpapi:")) return s;
   if (process.platform !== "win32") return "";
   if (decryptedCache.has(s)) return decryptedCache.get(s);
+  if (decryptInFlight.has(s)) return decryptInFlight.get(s);
   const ps = [
     "$ErrorActionPreference='Stop'",
     "Add-Type -AssemblyName System.Security",
@@ -485,13 +518,21 @@ export async function dpapiUnprotectAsync(stored) {
     "$dec=[System.Security.Cryptography.ProtectedData]::Unprotect($enc,$null,[System.Security.Cryptography.DataProtectionScope]::CurrentUser)",
     "[Console]::Out.Write([System.Text.Encoding]::UTF8.GetString($dec))",
   ].join("; ");
-  try {
-    const out = (await runPsStdinAsync(ps, s.slice(6), 10000)).trim();
-    if (out) decryptedCache.set(s, out);
-    return out;
-  } catch {
-    return "";
-  }
+  const pending = runPsStdinAsync(ps, s.slice(6), 10000)
+    .then((raw) => {
+      const out = raw.trim();
+      if (out) {
+        if (decryptedCache.size >= 256) decryptedCache.clear();
+        decryptedCache.set(s, out);
+      }
+      return out;
+    })
+    .catch(() => "")
+    .finally(() => {
+      decryptInFlight.delete(s);
+    });
+  decryptInFlight.set(s, pending);
+  return pending;
 }
 
 export async function loadSecretsMap(dir = quotaDir()) {
@@ -658,9 +699,7 @@ export async function resolveSecretForRelay(entry, secretsMap, explicitSecret) {
   return "";
 }
 
-const _loadedProtocolSpecs = (typeof PROTOCOL_SPECS !== "undefined" && PROTOCOL_SPECS && PROTOCOL_SPECS.endpoints)
-  ? PROTOCOL_SPECS
-  : JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "..", "..", "shared", "protocol_specs.json"), "utf8"));
+const _loadedProtocolSpecs = PROTOCOL_SPECS;
 
 export const KNOWN_PROTOCOLS = new Set(_loadedProtocolSpecs.knownProtocols);
 
@@ -2180,7 +2219,19 @@ function isCircuitOpen(circuits, key, nowMs, force) {
   return Boolean(c && c.nextRetryAt > nowMs);
 }
 
-export async function probeBuiltinsOnce(dir, opts = {}) {
+function relayGroupId(cfg) {
+  const slug = cfg.slug;
+  const carrier = String(cfg.carrier || "dsh").toLowerCase();
+  if (carrier === "balances") return `bal-relay-${slug}`;
+  if (carrier === "standalone") return `relay-standalone-${slug}`;
+  return carrier === "dsh" ? `dsh-relay-${slug}` : `relay-${carrier}-${slug}`;
+}
+
+function isRelayGroupId(id) {
+  return /^(?:bal-relay-|relay-standalone-|dsh-relay-|relay-[^-]+-)/.test(String(id || ""));
+}
+
+async function probeBuiltinsWithMeta(dir, opts = {}) {
   const nowMs = Date.now();
   const nowSec = Math.floor(nowMs / 1000);
   const checkedAt = new Date(nowMs).toISOString();
@@ -2194,6 +2245,8 @@ export async function probeBuiltinsOnce(dir, opts = {}) {
   ]);
   const existingRelays = Array.isArray(rawRelaysDoc) ? rawRelaysDoc : (Array.isArray(rawRelaysDoc && rawRelaysDoc.relays) ? rawRelaysDoc.relays : []);
   const relayCfgs = await discoverDshRelaysNative(existingRelays);
+  const activeRelaySlugs = new Set(relayCfgs.map((cfg) => cfg.slug));
+  const activeRelayGroupIds = new Set(relayCfgs.map((cfg) => relayGroupId(cfg)));
 
   const probeGo = async () => {
     if (isCircuitOpen(circuits, "dsh-go", nowMs, force)) return null;
@@ -2252,13 +2305,14 @@ export async function probeBuiltinsOnce(dir, opts = {}) {
     }
     const usedPct = probe.unlimited ? 0 : (lbl.startsWith("余额 ") ? (Number(probe.balance) > 0 ? 0 : 100) : 0);
     const win = { id: `relay_${slug}_bal`, kind: "other", label: lbl || "不限额", usedPercent: usedPct };
+    const id = relayGroupId(cfg);
     if (carrier === "balances") {
-      groups.push({ id: `bal-relay-${slug}`, name: `余额 · ${cfg.label}`, plan: cfg.tag || "中转", providerInstanceId: "balances", checkedAt, windows: [win] });
+      groups.push({ id, name: `余额 · ${cfg.label}`, plan: cfg.tag || "中转", providerInstanceId: "balances", checkedAt, windows: [win] });
     } else if (carrier === "standalone") {
-      groups.push({ id: `relay-standalone-${slug}`, name: cfg.label, plan: cfg.tag || "中转", providerInstanceId: `relay-${slug}`, checkedAt, windows: [win] });
+      groups.push({ id, name: cfg.label, plan: cfg.tag || "中转", providerInstanceId: `relay-${slug}`, checkedAt, windows: [win] });
     } else {
       groups.push({
-        id: carrier === "dsh" ? `dsh-relay-${slug}` : `relay-${carrier}-${slug}`,
+        id,
         name: `${carrierLabel} · ${cfg.label}`,
         plan: cfg.tag || "中转",
         providerInstanceId: carrier === "dsh" ? "dsh-acp" : carrier,
@@ -2267,7 +2321,11 @@ export async function probeBuiltinsOnce(dir, opts = {}) {
       });
     }
   }
-  return groups;
+  return { groups, activeRelayGroupIds, activeRelaySlugs };
+}
+
+export async function probeBuiltinsOnce(dir, opts = {}) {
+  return (await probeBuiltinsWithMeta(dir, opts)).groups;
 }
 
 export function createNativePoller(dir, opts = {}) {
@@ -2322,11 +2380,27 @@ export function createNativePoller(dir, opts = {}) {
     }
     inFlight = (async () => {
       try {
-        const fresh = await probeBuiltinsOnce(dir, { ...opts, circuits, force: Boolean(refreshOpts && refreshOpts.force) });
+        const { groups: fresh, activeRelayGroupIds, activeRelaySlugs } = await probeBuiltinsWithMeta(dir, {
+          ...opts,
+          circuits,
+          force: Boolean(refreshOpts && refreshOpts.force),
+        });
         const now = Date.now();
+        let evicted = 0;
+        for (const id of Array.from(lastGood.keys())) {
+          if (isRelayGroupId(id) && !activeRelayGroupIds.has(id)) {
+            lastGood.delete(id);
+            evicted++;
+          }
+        }
+        for (const key of Array.from(circuits.keys())) {
+          if (key !== "dsh-go" && !activeRelaySlugs.has(key)) {
+            circuits.delete(key);
+          }
+        }
         for (const g of fresh) lastGood.set(g.id, { at: now, group: g });
         const all = snapshotGroups();
-        if (!stopped && fresh.length) {
+        if (!stopped && (fresh.length > 0 || evicted > 0)) {
           await atomicWritePrivateJson(cachePath, { at: now, groups: all }, { backup: true }).catch(() => {});
         }
         return all;

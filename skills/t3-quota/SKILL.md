@@ -3,9 +3,9 @@ name: t3-quota
 description: Query T3 Code multi-agent quotas (Codex, Claude Code, Antigravity, DSH, OpenCode Go, Copilot, Cursor, Gemini CLI, Kiro & 20+ agents), subscription windows (OpenCode Go, GLM/MiniMax Coding Plan), multi-relay & official API balances (OpenAI/Anthropic Org, LiteLLM, New-API, OpenRouter, DeepSeek, GLM, Kimi, Qwen, MiniMax), live protocol probing, and sanitized diagnostics. 查询 T3 Code 多 Agent 额度、OpenCode Go / Coding Plan 订阅与中转/官方余额。Only use dsh-go-quota when asking strictly for DSH OpenCode Go. Never use for billing changes or top-ups.
 ---
 
-# T3 Quota Skill (`v2.3.1`, `schemaVersion: 1`)
+# T3 Quota Skill (`v2.3.2`, `schemaVersion: 1`)
 
-Run commands from the repo root containing `quota_cli.py`. All outputs are versioned JSON (`"schemaVersion": 1, "version": "2.3.1"`) in the host's **local timezone** with zero secrets, emails, route tokens, or plaintext keys. Pass `--lang en` for English labels/hints or `--lang zh` for Chinese.
+Run commands from the repo root containing `quota_cli.py`. All outputs are versioned JSON (`"schemaVersion": 1, "version": "2.3.2"`) in the host's **local timezone** with zero secrets, emails, route tokens, or plaintext keys. Pass `--lang en` for English labels/hints or `--lang zh` for Chinese.
 
 ## Supported Coverage
 - **Core & Native Agents**: `Codex`, `Antigravity` (Gemini + collapsible `Claude / GPT` aux pools), `Claude Code`, `DSH` (`OpenCode Go` + `WorkBuddy`), `GitHub Copilot` (optional read-only `gh CLI` probe).

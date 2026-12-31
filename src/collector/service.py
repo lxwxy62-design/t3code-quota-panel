@@ -162,7 +162,15 @@ def _write_status(result, sources, detail="", stale_fallback=None):
         tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
         try:
             tmp.write_text("\n".join(existing) + "\n", encoding="utf-8")
-            tmp.replace(path)
+            for attempt in range(3):
+                try:
+                    tmp.replace(path)
+                    break
+                except OSError:
+                    if attempt < 2:
+                        time.sleep(0.05)
+        except OSError:
+            pass
         finally:
             try:
                 if tmp.exists():
@@ -235,13 +243,11 @@ def _refresh_once(dsh_query, force_relays: bool = False):
 
 
 def _refresh_loop():
-    global _cached_body, _delay
+    global _delay
     while True:
         try:
             _refresh_once(_load_dsh_query())
         except Exception as exc:
-            with _cache_lock:
-                _cached_body = None
             _delay = 30
             try:
                 _write_status("refresh_" + type(exc).__name__, [])

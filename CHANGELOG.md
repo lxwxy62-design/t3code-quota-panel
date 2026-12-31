@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.3.2 - 2026-12-31
+
+全方位稳定性加固：消除打包产物最后一处同步 `readFileSync`、修复已删中转站缓存残留、强化并发原子写与 DPAPI 解密去重、增加采集器瞬态 `t3_rc:1` 重试与异常保活缓存，并防护前端超时悬空异常与高亮定时器竞态。
+
+- **零同步 I/O 彻底收口**：`scripts/build_bundle.py` 在构建 `t3x-server.mjs` 时剥离 `probes.mjs` 仅用于未打包直引的 `node:fs` / `readFileSync` 回退，`t3x-server.mjs` 实测零 `spawnSync` / `execSync` / `readFileSync` / `writeFileSync`。
+- **并发写与解密去重（`secrets.mjs`）**：`atomicWritePrivateJson` 增加同路径串行队列、防碰撞临时文件名与 Windows `EPERM`/`EBUSY`/`EACCES` 退避重试；`dpapiUnprotectAsync` 增加在途去重与缓存容量上限（256）。
+- **已删中转即时剔除（`native_dsh.mjs`）**：`createNativePoller` 每次刷新比对现存配置集合，立即剔除已删除中转站的内存缓存、熔断记录与 `t3x_live_cache.json` 条目，同时在瞬态网络故障下保留在役中转的 TTL 缓存。
+- **采集器容错增强（`fetch_native.py` / `service.py`）**：`_fetch_t3_limits` 遇瞬态非零退出或空输出自动退避重试一次（`1.2s`）；`_write_status` 对 `failures.log` 替换加 3 次重试且吞掉 `OSError`；`_refresh_loop` 未预期异常时保留现有有效 HTTP 缓存不再置空。
+- **前端健壮性与性能（`host.js`）**：`callServerSafe` 预挂 `.catch(() => {})` 杜绝超时后的 `UnhandledPromiseRejection`；`onFocusPanel` 统一管理定时器并在卸载时还原样式；`quotaDataFromHost` 与 `noticesSig` 补齐 `useMemo`。
+
 ## 2.3.1 - 2026-12-31
 
 在全部描述、清单、文档、`SKILL.md`（`skills.sh`）、演示页与社区帖子中完整补齐 **20+ 多 Agent 工具、`OpenCode Go` / Coding Plan 订阅套餐、本机配置一键扫描及 26 种官方/中转协议支持矩阵**。

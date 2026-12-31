@@ -265,6 +265,15 @@ def build_t3x_server_mjs() -> str:
     bodies: list[str] = []
     for fname in order:
         imps, body = _strip_esm_module(_read_lf(srv / fname))
+        if fname == "probes.mjs":
+            imps = [imp for imp in imps if imp != 'import fs from "node:fs";']
+            body = re.sub(
+                r"const _loadedProtocolSpecs = .*?;\n",
+                "const _loadedProtocolSpecs = PROTOCOL_SPECS;\n",
+                body,
+                count=1,
+                flags=re.S,
+            )
         raw_imports.extend(imps)
         bodies.append(body)
     merged_imports = _merge_node_imports(raw_imports)

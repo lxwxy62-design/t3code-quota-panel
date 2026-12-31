@@ -254,7 +254,19 @@ function isCircuitOpen(circuits, key, nowMs, force) {
   return Boolean(c && c.nextRetryAt > nowMs);
 }
 
-export async function probeBuiltinsOnce(dir, opts = {}) {
+function relayGroupId(cfg) {
+  const slug = cfg.slug;
+  const carrier = String(cfg.carrier || "dsh").toLowerCase();
+  if (carrier === "balances") return `bal-relay-${slug}`;
+  if (carrier === "standalone") return `relay-standalone-${slug}`;
+  return carrier === "dsh" ? `dsh-relay-${slug}` : `relay-${carrier}-${slug}`;
+}
+
+function isRelayGroupId(id) {
+  return /^(?:bal-relay-|relay-standalone-|dsh-relay-|relay-[^-]+-)/.test(String(id || ""));
+}
+
+async function probeBuiltinsWithMeta(dir, opts = {}) {
   const nowMs = Date.now();
   const nowSec = Math.floor(nowMs / 1000);
   const checkedAt = new Date(nowMs).toISOString();
@@ -268,6 +280,8 @@ export async function probeBuiltinsOnce(dir, opts = {}) {
   ]);
   const existingRelays = Array.isArray(rawRelaysDoc) ? rawRelaysDoc : (Array.isArray(rawRelaysDoc && rawRelaysDoc.relays) ? rawRelaysDoc.relays : []);
   const relayCfgs = await discoverDshRelaysNative(existingRelays);
+  const activeRelaySlugs = new Set(relayCfgs.map((cfg) => cfg.slug));
+  const activeRelayGroupIds = new Set(relayCfgs.map((cfg) => relayGroupId(cfg)));
 
   const probeGo = async () => {
     if (isCircuitOpen(circuits, "dsh-go", nowMs, force)) return null;
@@ -326,13 +340,14 @@ export async function probeBuiltinsOnce(dir, opts = {}) {
     }
     const usedPct = probe.unlimited ? 0 : (lbl.startsWith("余额 ") ? (Number(probe.balance) > 0 ? 0 : 100) : 0);
     const win = { id: `relay_${slug}_bal`, kind: "other", label: lbl || "不限额", usedPercent: usedPct };
+    const id = relayGroupId(cfg);
     if (carrier === "balances") {
-      groups.push({ id: `bal-relay-${slug}`, name: `余额 · ${cfg.label}`, plan: cfg.tag || "中转", providerInstanceId: "balances", checkedAt, windows: [win] });
+      groups.push({ id, name: `余额 · ${cfg.label}`, plan: cfg.tag || "中转", providerInstanceId: "balances", checkedAt, windows: [win] });
     } else if (carrier === "standalone") {
-      groups.push({ id: `relay-standalone-${slug}`, name: cfg.label, plan: cfg.tag || "中转", providerInstanceId: `relay-${slug}`, checkedAt, windows: [win] });
+      groups.push({ id, name: cfg.label, plan: cfg.tag || "中转", providerInstanceId: `relay-${slug}`, checkedAt, windows: [win] });
     } else {
       groups.push({
-        id: carrier === "dsh" ? `dsh-relay-${slug}` : `relay-${carrier}-${slug}`,
+        id,
         name: `${carrierLabel} · ${cfg.label}`,
         plan: cfg.tag || "中转",
         providerInstanceId: carrier === "dsh" ? "dsh-acp" : carrier,
@@ -341,7 +356,11 @@ export async function probeBuiltinsOnce(dir, opts = {}) {
       });
     }
   }
-  return groups;
+  return { groups, activeRelayGroupIds, activeRelaySlugs };
+}
+
+export async function probeBuiltinsOnce(dir, opts = {}) {
+  return (await probeBuiltinsWithMeta(dir, opts)).groups;
 }
 
 export function createNativePoller(dir, opts = {}) {
@@ -396,11 +415,27 @@ export function createNativePoller(dir, opts = {}) {
     }
     inFlight = (async () => {
       try {
-        const fresh = await probeBuiltinsOnce(dir, { ...opts, circuits, force: Boolean(refreshOpts && refreshOpts.force) });
+        const { groups: fresh, activeRelayGroupIds, activeRelaySlugs } = await probeBuiltinsWithMeta(dir, {
+          ...opts,
+          circuits,
+          force: Boolean(refreshOpts && refreshOpts.force),
+        });
         const now = Date.now();
+        let evicted = 0;
+        for (const id of Array.from(lastGood.keys())) {
+          if (isRelayGroupId(id) && !activeRelayGroupIds.has(id)) {
+            lastGood.delete(id);
+            evicted++;
+          }
+        }
+        for (const key of Array.from(circuits.keys())) {
+          if (key !== "dsh-go" && !activeRelaySlugs.has(key)) {
+            circuits.delete(key);
+          }
+        }
         for (const g of fresh) lastGood.set(g.id, { at: now, group: g });
         const all = snapshotGroups();
-        if (!stopped && fresh.length) {
+        if (!stopped && (fresh.length > 0 || evicted > 0)) {
           await atomicWritePrivateJson(cachePath, { at: now, groups: all }, { backup: true }).catch(() => {});
         }
         return all;

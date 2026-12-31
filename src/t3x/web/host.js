@@ -46,10 +46,12 @@ function initT3xQuotaHost() {
   function callServerSafe(method, params, timeoutMs = SERVER_CALL_TIMEOUT_MS) {
     if (!canServerCall()) return Promise.reject(new Error("server unavailable"));
     let timer = null;
+    const callPromise = Promise.resolve().then(() => host.server.call(method, params));
+    callPromise.catch(() => {});
     const timeout = new Promise((_, reject) => {
       timer = setTimeout(() => reject(new Error(`RPC timeout: ${method}`)), timeoutMs);
     });
-    return Promise.race([Promise.resolve().then(() => host.server.call(method, params)), timeout]).finally(() => {
+    return Promise.race([callPromise, timeout]).finally(() => {
       if (timer) clearTimeout(timer);
     });
   }
@@ -274,12 +276,13 @@ function initT3xQuotaHost() {
     const usageBundle = React.useMemo(() => (u24 || u7d || u30d ? { "24h": u24, "7d": u7d, "30d": u30d } : null), [u24, u7d, u30d]);
     const builtinGroups = (history && Array.isArray(history.builtinGroups)) ? history.builtinGroups : EMPTY_ARR;
     const mergedState = React.useMemo(() => mergeBuiltinGroups(state, builtinGroups), [state, builtinGroups]);
-    const rawData = quotaDataFromHost(mergedState);
+    const rawData = React.useMemo(() => quotaDataFromHost(mergedState), [mergedState]);
     const budgets = (history && Array.isArray(history.budgets)) ? history.budgets : EMPTY_ARR;
     const nextData = React.useMemo(() => ({
       ...rawData,
       providers: applyBudgetLedgers(rawData.providers, budgets, usageBundle),
-    }), [mergedState, budgets, usageBundle]);
+    }), [rawData, budgets, usageBundle]);
+    const noticesSig = React.useMemo(() => JSON.stringify(nextData.notices || []), [nextData]);
     const groupsSig = React.useMemo(() => {
       const rawGroups = Array.isArray(mergedState && mergedState.groups) ? mergedState.groups : [];
       return rawGroups.map((g) => String((g && (g.id || g.name || g.driver)) || "") + ":" + windowSignature(g && g.windows)).sort().join("|||");
@@ -294,7 +297,7 @@ function initT3xQuotaHost() {
     const hydrated = Boolean(state && (Array.isArray(state.groups) || state.loaded));
     const extraBundle = React.useMemo(
       () => ({ history, health: (history && history.health) || null, lastSyncAt, hydrated, notices: nextData.notices || [], hideZero, showAux, hidden: hiddenNames, hiddenChannels, relayOrder, lowBalanceFirst, compactBar, summaryStyle, langPref, remaining: remainingPref, panelVersion: PANEL_VERSION }),
-      [history, lastSyncAt, hydrated, hideZero, showAux, hiddenNames, hiddenChannels, relayOrder, lowBalanceFirst, compactBar, summaryStyle, langPref, remainingPref, JSON.stringify(nextData.notices || [])]
+      [history, lastSyncAt, hydrated, hideZero, showAux, hiddenNames, hiddenChannels, relayOrder, lowBalanceFirst, compactBar, summaryStyle, langPref, remainingPref, noticesSig]
     );
     const mountsRef = React.useRef(null);
     if (!mountsRef.current) mountsRef.current = new Map();
@@ -435,19 +438,44 @@ function initT3xQuotaHost() {
       sync();
       const observer = typeof MutationObserver === "function" ? new MutationObserver((records) => { if (mayAffectCards(records)) schedule(); }) : null;
       if (observer) observer.observe(document.body, { childList: true, subtree: true });
+      let focusTimer = 0;
+      let focusSlot = null;
+      let focusPrevShadow = "";
+      let focusPrevRadius = "";
+      const clearFocusHighlight = () => {
+        if (focusTimer) {
+          clearTimeout(focusTimer);
+          focusTimer = 0;
+        }
+        if (focusSlot) {
+          try {
+            focusSlot.style.boxShadow = focusPrevShadow;
+            focusSlot.style.borderRadius = focusPrevRadius;
+          } catch {}
+          focusSlot = null;
+        }
+      };
       const onFocusPanel = () => {
         const slot = /** @type {HTMLElement | null} */ (document.querySelector("[" + SLOT_ATTR + '="details"]'));
         if (!slot) return;
         try { slot.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch {}
-        const prevShadow = slot.style.boxShadow;
-        const prevRadius = slot.style.borderRadius;
+        if (focusSlot !== slot) {
+          clearFocusHighlight();
+          focusSlot = slot;
+          focusPrevShadow = slot.style.boxShadow;
+          focusPrevRadius = slot.style.borderRadius;
+        } else if (focusTimer) {
+          clearTimeout(focusTimer);
+          focusTimer = 0;
+        }
         slot.style.borderRadius = "10px";
         slot.style.boxShadow = "0 0 0 2px rgba(56,189,248,0.68)";
-        setTimeout(() => { slot.style.boxShadow = prevShadow; slot.style.borderRadius = prevRadius; }, 1100);
+        focusTimer = setTimeout(clearFocusHighlight, 1100);
       };
       window.addEventListener("t3x:focus-carrier-panel", onFocusPanel);
       return () => {
         window.removeEventListener("t3x:focus-carrier-panel", onFocusPanel);
+        clearFocusHighlight();
         if (rafId) {
           if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(rafId);
           else clearTimeout(rafId);

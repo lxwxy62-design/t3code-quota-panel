@@ -763,6 +763,23 @@ class Service(unittest.TestCase):
             self.assertEqual(st_doc["relayErrors"]["bad-auth"]["status"], 401)
             self.assertNotIn("bad.example.com", json.dumps(st_doc))
 
+    def test_v232_fetch_t3_limits_retries_transient_rc(self):
+        good_doc = json.dumps({"accounts": [{"driver": "codex", "limits": {"windows": [{"id": "primary", "kind": "weekly", "usedPercent": 22}]}}]})
+        seq = [
+            q.subprocess.CompletedProcess([], 1, "", "busy"),
+            q.subprocess.CompletedProcess([], 0, good_doc, ""),
+        ]
+        with patch.object(q, "_resolve_t3_install", return_value=(Path("fake-t3"), Path("fake-bin.mjs"), None, "t3x")), \
+             patch.object(q.subprocess, "run", side_effect=seq) as mock_run, \
+             patch.object(q.time, "sleep") as mock_sleep:
+            ag, cx, status = q._fetch_t3_limits()
+        self.assertEqual(status, "ok")
+        self.assertEqual(ag, [])
+        self.assertEqual(len(cx), 1)
+        self.assertEqual(cx[0]["usedPercent"], 22)
+        self.assertEqual(mock_run.call_count, 2)
+        mock_sleep.assert_called_once_with(1.2)
+
     def test_legacy_unknown_build_rejected(self):
         with self.assertRaises(RuntimeError):
             install.require_compatible(b"unknown build")

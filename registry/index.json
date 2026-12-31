@@ -5,7 +5,7 @@
     {
       "id": "t3-quota-panel",
       "name": "T3 额度面板",
-      "version": "2.3.1",
+      "version": "2.3.2",
       "description": "T3 Code 跨平台多 Agent 额度与余额面板：支持 Codex、Claude Code、Antigravity、DSH、Copilot、Cursor、Gemini CLI、Kiro 等 20+ Agent，OpenCode Go / GLM / MiniMax 订阅套餐，以及 OpenAI/Anthropic 官方账单、LiteLLM、New-API、OpenRouter、DeepSeek 等多中转；支持横条/圆环、托盘摘要、Webhook 告警与双语 Skill。",
       "author": "lxwxy62-design",
       "repository": "https://github.com/lxwxy62-design/t3code-quota-panel",
@@ -17,10 +17,10 @@
       },
       "manifest": "../plugin.json",
       "sha256": {
-        "plugin.json": "c61926b7d386d75e9fede7b257de32d7f1a7abf596f52b5e2bd9ecdcfc49b038",
+        "plugin.json": "f1a8dd5c05e44cf0433ca1987eaa768d794489bacfc1fcb0151e0003d692e104",
         "quota.js": "95d9986009c50a66d77fb5dff804aeee0511a2fb8967a081d3186ebfb95c0a27",
-        "t3x-web.js": "bd0bf07d018f2706870dae237cc5bf2bda6a9b13df86675e5020a1335c2a8175",
-        "t3x-server.mjs": "d25da97f7ba28beeda3b7b36374ed55df55e475e6e28e24e7c47a7b3392401ae"
+        "t3x-web.js": "d727abf0cbd8930008389f50bfd9f7909c51a7ed76bbab464d4e393ccfb9111d",
+        "t3x-server.mjs": "12bc9cbb32fee0ed7dc67dbb8008dd75d09d1d0932cfdf83d39b240d490ba9f3"
       }
     }
   ]

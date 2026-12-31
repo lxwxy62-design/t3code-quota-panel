@@ -2,7 +2,7 @@
   "id": "t3-quota-panel",
   "apiVersion": 11,
   "name": "T3 额度面板",
-  "version": "2.3.1",
+  "version": "2.3.2",
   "description": "T3 Code 跨平台多 Agent 额度与余额面板：支持 Codex、Claude Code、Antigravity、DSH、Copilot、Cursor、Gemini CLI、Kiro 等 20+ Agent，OpenCode Go / GLM / MiniMax 订阅套餐，以及 OpenAI/Anthropic 官方账单、LiteLLM、New-API、OpenRouter、DeepSeek 等多中转；支持横条/圆环、托盘摘要、Webhook 告警与双语 Skill。",
   "author": "lxwxy62-design",
   "repository": "https://github.com/lxwxy62-design/t3code-quota-panel",
