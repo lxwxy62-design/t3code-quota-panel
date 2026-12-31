@@ -713,8 +713,8 @@ test("v2.1.1 circuit breaker backoff, concurrency cap <= 4, force bypass, and do
     const failHitsForced = [...hitCounts.entries()].filter(([k]) => String(k).startsWith("/fail")).reduce((s, [, v]) => s + v, 0);
     assert.ok(failHitsForced > failHitsBefore, "force refresh must bypass cooldown");
 
-    const docMatch = await runDoctorCheck(qDir, { webVersion: "2.1.2", poller });
-    assert.equal(docMatch.version, "2.1.2");
+    const docMatch = await runDoctorCheck(qDir, { webVersion: "2.1.3", poller });
+    assert.equal(docMatch.version, "2.1.3");
     assert.equal(docMatch.checks.versionSync.ok, true);
     assert.equal(docMatch.total, 6);
     assert.ok(!JSON.stringify(docMatch).includes(secretKey), "doctor output must never leak secrets");
@@ -727,11 +727,11 @@ test("v2.1.1 circuit breaker backoff, concurrency cap <= 4, force bypass, and do
     const handlers = new Map();
     const dispose = await activate({ handle: (name, fn) => handlers.set(name, fn) });
     assert.equal(typeof handlers.get("doctor"), "function");
-    const rpcDoc = await handlers.get("doctor")({ webVersion: "2.1.2" });
-    assert.equal(rpcDoc.version, "2.1.2");
+    const rpcDoc = await handlers.get("doctor")({ webVersion: "2.1.3" });
+    assert.equal(rpcDoc.version, "2.1.3");
     assert.equal(rpcDoc.checks.versionSync.ok, true);
     const histDoc = await handlers.get("history")({ hours: 24 });
-    assert.equal(histDoc.serverVersion, "2.1.2");
+    assert.equal(histDoc.serverVersion, "2.1.3");
     if (typeof dispose === "function") dispose();
     poller.stop();
   } finally {

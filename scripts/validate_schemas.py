@@ -85,7 +85,7 @@ def main() -> int:
         "compatibility": "t3x",
     }
     _validate(sample_status, _load("schemas/status.schema.json"), "status.sample")
-    sample_cli = {"schemaVersion": 1, "version": "2.1.2"}
+    sample_cli = {"schemaVersion": 1, "version": "2.1.3"}
     _validate(sample_cli, _load("schemas/cli_output.schema.json"), "cli_output.sample")
     _validate_registry()
     return 0

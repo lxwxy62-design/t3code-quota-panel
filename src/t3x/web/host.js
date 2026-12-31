@@ -4,7 +4,7 @@
   const SLOT_ATTR = "data-t3x-quota-slot";
   const ITEMS_SELECTOR = ".group\\/details-items";
   const HISTORY_POLL_MS = 60000;
-  const PANEL_VERSION = "2.1.2";
+  const PANEL_VERSION = "2.1.3";
   const EMPTY_ARR = [];
   const SERVER_CALL_TIMEOUT_MS = 8000;
 

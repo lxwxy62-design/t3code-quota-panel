@@ -1,4 +1,4 @@
-// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.1.2 (apiVersion 11, entries.server).
+// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.1.3 (apiVersion 11, entries.server).
 // Generated deterministically by scripts/build_bundle.py from src/shared/protocol_specs.json and src/t3x/server/{secrets,probes,scanner,self_heal,store,native_dsh,index}.mjs.
 import { spawn } from "node:child_process";
 import fsp from "node:fs/promises";
@@ -1787,7 +1787,7 @@ export async function exportDiagnostics(dir = quotaDir()) {
   } catch {}
   return {
     schemaVersion: 1,
-    version: "2.1.2",
+    version: "2.1.3",
     generatedAt: new Date().toISOString(),
     platform: process.platform,
     arch: process.arch,
@@ -1809,7 +1809,7 @@ export async function exportDiagnostics(dir = quotaDir()) {
 }
 
 export async function runDoctorCheck(dir = quotaDir(), opts = {}) {
-  const serverVersion = "2.1.2";
+  const serverVersion = "2.1.3";
   const webVersion = opts && typeof opts.webVersion === "string" ? opts.webVersion.trim() : "";
   const poller = opts && opts.poller ? opts.poller : null;
   const nowSec = Math.floor(Date.now() / 1000);
@@ -2353,12 +2353,12 @@ export function createNativePoller(dir, opts = {}) {
   };
 }
 
-// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.1.2 (apiVersion 11, entries.server).
+// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.1.3 (apiVersion 11, entries.server).
 // Never prints, logs, or returns route tokens, plaintext API keys, or secret values. Cross-platform (Windows/macOS/Linux).
 
 
 const PORT = 48673;
-const SERVER_VERSION = "2.1.2";
+const SERVER_VERSION = "2.1.3";
 
 function triggerLoopbackRefresh() {
   return fsp

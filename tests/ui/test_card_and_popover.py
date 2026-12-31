@@ -449,12 +449,12 @@ def run_card_and_popover_tests(page, t3x_web_js: str) -> None:
           card.appendChild(m);
           document.body.appendChild(card);
           const v = jadeMount(m, async () => {}, () => {}, { persist: false, open: true });
-          v.update(providers, [], null, { hydrated: true, panelVersion: "2.1.1", history: { serverVersion: "2.1.2" } });
+          v.update(providers, [], null, { hydrated: true, panelVersion: "2.1.1", history: { serverVersion: "2.1.3" } });
           m.shadowRoot.querySelector(".aux-toggle-btn").click();
           await wait(200);
           const auxHead0 = m.shadowRoot.querySelector(".aux-head");
           const auxLines0 = [...m.shadowRoot.querySelectorAll(".line.aux-line")];
-          for (let i = 0; i < 10; i++) v.update(providers, [], null, { hydrated: true, panelVersion: "2.1.1", history: { serverVersion: "2.1.2" } });
+          for (let i = 0; i < 10; i++) v.update(providers, [], null, { hydrated: true, panelVersion: "2.1.1", history: { serverVersion: "2.1.3" } });
           const auxHead1 = m.shadowRoot.querySelector(".aux-head");
           const auxLines1 = [...m.shadowRoot.querySelectorAll(".line.aux-line")];
           const sameIdentity = auxHead0 === auxHead1 && auxLines0.length === 2 && auxLines0[0] === auxLines1[0] && auxLines0[1] === auxLines1[1];
@@ -471,7 +471,7 @@ def run_card_and_popover_tests(page, t3x_web_js: str) -> None:
           await wait(40);
           const mismatchHint = m.shadowRoot.querySelector(".pop-ver-hint")?.textContent || "";
           m.shadowRoot.querySelector(".more-pop").hidePopover?.();
-          v.update(providers, [], null, { hydrated: true, panelVersion: "2.1.2", history: { serverVersion: "2.1.2" } });
+          v.update(providers, [], null, { hydrated: true, panelVersion: "2.1.3", history: { serverVersion: "2.1.3" } });
           m.shadowRoot.querySelector(".menu-btn").click();
           await wait(40);
           const matchedHintCount = m.shadowRoot.querySelectorAll(".pop-ver-hint").length;
