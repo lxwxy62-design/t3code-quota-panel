@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.3.3 - 2027-01-01
+
+对外推广前黄金打磨（`P1 + U1 + U2 + U3`）：`npx skills add` 脱离主仓开箱即用、新增 12 秒实操演示动图、在线 Demo 补低额告警与托盘预览、Release 新增 `< 180 KB` 轻量 T3X 运行包，并上线自动化版本号同步与文档一致性 CI 校验。
+
+- **独立可运行 Skill CLI（`U1`）**：`scripts/build_bundle.py` 自动将 `all_quota_source.py` 与注入版本号的 `quota_cli.py` 确定性同步至 `skills/t3-quota/scripts/`（`legacy.install` 变为可选依赖）；用户执行 `npx skills add lxwxy62-design/t3code-quota-panel` 无需克隆主仓库即可直接运行 `now` / `relays` / `relay-probe` / `doctor` / `export-diagnostics`，并补齐隔离环境单测。
+- **12 秒实操动图（`U2`）**：新增 `scripts/generate_demo_gif.py`，由 Playwright 自动录制浅色收起细条、展开明细、左侧零遮挡菜单、圆环切换、深色英文与低额告警托盘 6 场景动图 `screenshots/demo-walkthrough.gif`（`< 1.2 MB`），嵌入双语 README 首屏。
+- **演示页告警预览与双发版包（`U3`）**：[docs/demo.html](docs/demo.html) 新增「告急预览 / Alert」按钮展示低额红条、托盘环形余量与 Webhook 提示；`scripts/build_release.py` 同时生成完整源码包与 `< 180 KB` 轻量 T3X 运行包（`t3code-quota-panel-plugin-v*.zip`），并双双写入 `SHA256SUMS.txt` 与 Release 供应链签名。
+- **版本防漂移门禁（`P1`）**：新增 `scripts/bump_version.py` 一键同步全仓版本号与生成产物；`scripts/validate_schemas.py` 新增 `_validate_doc_versions()` 拦截 `SKILL.md` / `README.md` / `README.en.md` / `docs/demo.html` 版本滞后；同步修正 README 模块计数、`tsc --checkJs` 与拆分后的 UI 测试命令。
+
 ## 2.3.2 - 2026-12-31
 
 全方位稳定性加固：消除打包产物最后一处同步 `readFileSync`、修复已删中转站缓存残留、强化并发原子写与 DPAPI 解密去重、增加采集器瞬态 `t3_rc:1` 重试与异常保活缓存，并防护前端超时悬空异常与高亮定时器竞态。

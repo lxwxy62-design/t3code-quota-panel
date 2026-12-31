@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>T3 Quota Panel v2.3.1 — Interactive Demo</title>
+  <title>T3 Quota Panel v2.3.3 — Interactive Demo</title>
   <meta name="description" content="Cross-platform multi-agent quota & balance panel for T3 Code: 20+ agents (Codex, Claude Code, Antigravity, DSH, Copilot, Cursor, Gemini CLI, Kiro…), OpenCode Go & Coding Plan subscriptions, OpenAI/Anthropic Org, LiteLLM & 26 relay protocols." />
   <meta property="og:title" content="T3 Quota Panel — Multi-Agent Quota & Relay Balance Panel" />
   <meta property="og:description" content="Track 20+ agents (Codex, Claude Code, Antigravity, DSH, Copilot, Cursor, Gemini CLI, Kiro…), OpenCode Go & Coding Plan subscriptions, OpenAI/Anthropic Org, LiteLLM & relays with bar/ring toggle, tray summary, Webhook alerts & bilingual Skill." />
@@ -28,6 +28,12 @@
     .links-bar a:hover, .links-bar button:hover { opacity: .9; }
     .hint { font-size: 11px; color: var(--sub); text-align: center; }
     .hint a { color: var(--accent); text-decoration: none; }
+    .alert-strip { width: 292px; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 11px; background: var(--card); border: 1px solid rgba(207,75,88,.32); box-shadow: 0 6px 18px rgba(207,75,88,.10); font-size: 11.5px; }
+    .alert-strip[hidden] { display: none; }
+    .tray-row { display: flex; align-items: center; gap: 8px; }
+    .tray-row strong { font-size: 11.5px; color: #cf4b58; }
+    .tray-meta { color: var(--sub); font-size: 11px; }
+    .hook-pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 999px; background: rgba(207,75,88,.10); color: #cf4b58; font-size: 10px; font-weight: 500; width: fit-content; white-space: nowrap; }
   </style>
 </head>
 <body>
@@ -36,11 +42,26 @@
       <button type="button" id="bTheme" aria-pressed="false">深色 / Dark</button>
       <button type="button" id="bLang" aria-pressed="false">English</button>
       <button type="button" id="bRing" aria-pressed="false">圆环 / Ring</button>
+      <button type="button" id="bAlert" aria-pressed="false">告急预览 / Alert</button>
       <button type="button" id="bEmpty" aria-pressed="false">空态引导 / Empty</button>
     </div>
     <div class="card">
       <div class="card-head">T3 Code · Details Sidebar Preview</div>
       <div id="mount"></div>
+    </div>
+    <div class="alert-strip" id="alertPreview" hidden>
+      <div class="tray-row">
+        <svg width="24" height="24" viewBox="0 0 32 32" aria-label="Tray ring preview">
+          <circle cx="16" cy="16" r="11" fill="none" stroke="rgba(128,128,128,0.28)" stroke-width="4" />
+          <circle cx="16" cy="16" r="11" fill="none" stroke="#cf4b58" stroke-width="4" stroke-linecap="round" stroke-dasharray="5.53 69.12" transform="rotate(-90 16 16)" />
+          <circle cx="16" cy="16" r="3.2" fill="#cf4b58" />
+        </svg>
+        <div>
+          <strong id="alertTrayTitle">托盘 8% · 低额告警</strong>
+          <div class="tray-meta" id="alertTrayMeta">Codex 8% · OpenRouter $0.45</div>
+        </div>
+      </div>
+      <div class="hook-pill" id="alertHookPill">Webhook · Feishu / WeCom / Discord / Slack / JSON</div>
     </div>
     <nav class="links-bar" aria-label="Project links and install">
       <a class="primary" href="https://github.com/lxwxy62-design/t3code-quota-panel" target="_blank" rel="noreferrer">GitHub 仓库</a>
@@ -93,10 +114,23 @@
       budgets: [{ id: "openai-org", label: "OpenAI Budget", budgetTotal: 50, budgetCycle: "monthly", budgetResetDay: 1, unit: "$" }],
       health: { ok: true, statusAt: Date.now(), sources: ["codex", "antigravity", "dsh-go"], relayCount: 2, vaultBackend: "dpapi", relayMetrics: { openrouter: { latencyMs: 142, lastOkAt: Math.floor(Date.now() / 1000) } } }
     };
-    const state = { lang: "zh", ring: false, empty: false };
+    const state = { lang: "zh", ring: false, alert: false, empty: false };
+    const criticalProviders = [
+      { instanceId: "codex", driver: "codex", enabled: true, displayName: "Codex", plan: "官方 · Pro 200", official: true, usageLimits: { checkedAt: now, windows: [{ id: "primary", kind: "weekly", label: "每周", usedPercent: 92, resetsAt: h(18) }] } },
+      { instanceId: "antigravity", driver: "antigravity", enabled: true, displayName: "Antigravity", official: true, usageLimits: { checkedAt: now, windows: [{ id: "gemini-5h", kind: "session", label: "Gemini 5h", usedPercent: 91, resetsAt: h(0.8) }, { id: "gemini-weekly", kind: "weekly", label: "Gemini 周", usedPercent: 74, resetsAt: h(40) }] } },
+      { instanceId: "balances", driver: "balances", enabled: true, displayName: "余额", channels: [
+        { id: "bal:openrouter", brand: "openrouter", name: "OpenRouter", tag: "官方", windows: [{ id: "or", kind: "other", label: "余额 $0.45", usedPercent: 0, resetsAt: null }] },
+        { id: "bal:deepseek", brand: "deepseek", name: "DeepSeek", tag: "官方", windows: [{ id: "ds", kind: "other", label: "余额 ¥3.2", usedPercent: 0, resetsAt: null }] }
+      ], usageLimits: { checkedAt: now, windows: [] } }
+    ];
+    const alertPreviewEl = document.getElementById("alertPreview");
+    const alertTrayTitleEl = document.getElementById("alertTrayTitle");
     const view = jadeMount(document.getElementById("mount"), async () => {}, () => {}, { persist: false, open: true, openSettings: () => alert("Demo: opens Settings → Extensions → T3 Quota Panel") });
     function render() {
-      view.update(state.empty ? [] : mockProviders, [], null, {
+      const list = state.empty ? [] : (state.alert ? criticalProviders : mockProviders);
+      alertPreviewEl.hidden = !state.alert || state.empty;
+      alertTrayTitleEl.textContent = state.lang === "en" ? "Tray 8% · Low Quota Alert" : "托盘 8% · 低额告警";
+      view.update(list, [], null, {
         hydrated: true,
         history: mockHistory,
         health: mockHistory.health,
@@ -107,7 +141,18 @@
     document.getElementById("bTheme").onclick = (e) => { const on = document.documentElement.classList.toggle("dark"); e.target.setAttribute("aria-pressed", String(on)); };
     document.getElementById("bLang").onclick = (e) => { state.lang = state.lang === "en" ? "zh" : "en"; document.documentElement.lang = state.lang === "en" ? "en" : "zh-CN"; e.target.setAttribute("aria-pressed", String(state.lang === "en")); render(); };
     document.getElementById("bRing").onclick = (e) => { state.ring = !state.ring; e.target.setAttribute("aria-pressed", String(state.ring)); render(); };
-    document.getElementById("bEmpty").onclick = (e) => { state.empty = !state.empty; e.target.setAttribute("aria-pressed", String(state.empty)); render(); };
+    document.getElementById("bAlert").onclick = (e) => {
+      state.alert = !state.alert;
+      if (state.alert) { state.empty = false; document.getElementById("bEmpty").setAttribute("aria-pressed", "false"); }
+      e.target.setAttribute("aria-pressed", String(state.alert));
+      render();
+    };
+    document.getElementById("bEmpty").onclick = (e) => {
+      state.empty = !state.empty;
+      if (state.empty) { state.alert = false; document.getElementById("bAlert").setAttribute("aria-pressed", "false"); }
+      e.target.setAttribute("aria-pressed", String(state.empty));
+      render();
+    };
     render();
   </script>
 </body>

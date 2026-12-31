@@ -32,7 +32,7 @@ jobs:
         run: |
           python -B -X utf8 scripts/build_bundle.py --check
           python -B -X utf8 scripts/validate_schemas.py
-          python -m py_compile src/collector/*.py legacy/*.py update.py all_quota_source.py quota_cli.py scripts/build_bundle.py scripts/build_release.py scripts/ship_release.py scripts/validate_schemas.py test_service.py tests/test_t3x_ui.py tests/ui/*.py
+          python -m py_compile src/collector/*.py legacy/*.py skills/t3-quota/scripts/*.py update.py all_quota_source.py quota_cli.py scripts/build_bundle.py scripts/build_release.py scripts/bump_version.py scripts/ship_release.py scripts/validate_schemas.py test_service.py tests/test_t3x_ui.py tests/ui/*.py
           for f in src/ui/*.js; do node --check "$f"; done
           for f in src/t3x/web/*.js src/t3x/server/*.mjs; do node --check "$f"; done
           node --check quota.js
@@ -49,7 +49,7 @@ jobs:
         run: |
           python -B -X utf8 scripts/build_bundle.py --check
           python -B -X utf8 scripts/validate_schemas.py
-          python -m py_compile all_quota_source.py quota_cli.py update.py test_service.py scripts/build_bundle.py scripts/build_release.py scripts/ship_release.py scripts/validate_schemas.py
+          python -m py_compile all_quota_source.py quota_cli.py skills/t3-quota/scripts/*.py update.py test_service.py scripts/build_bundle.py scripts/build_release.py scripts/bump_version.py scripts/ship_release.py scripts/validate_schemas.py
           node --check quota.js
           node --check t3x-web.js
           node --check t3x-server.mjs

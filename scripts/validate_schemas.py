@@ -75,6 +75,21 @@ def _validate_claude_marketplace() -> None:
     print(f"SCHEMA_OK: .claude-plugin/marketplace.json ({len(plugins)} plugin)")
 
 
+def _validate_doc_versions() -> None:
+    version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    checks = [
+        ("skills/t3-quota/SKILL.md", (f"v{version}", f'"version": "{version}"')),
+        ("README.md", (f"v{version}",)),
+        ("README.en.md", (f"v{version}",)),
+        ("docs/demo.html", (f"T3 Quota Panel v{version}",)),
+    ]
+    for rel, tokens in checks:
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        for tok in tokens:
+            assert tok in text, f"{rel} missing expected version token {tok!r}"
+    print(f"SCHEMA_OK: doc versions synchronized to v{version}")
+
+
 def main() -> int:
     _validate(_load("src/shared/protocol_specs.json"), _load("schemas/protocol_specs.schema.json"), "protocol_specs.json")
     _validate(_load("relays.json.example"), _load("schemas/relays.schema.json"), "relays.json.example")
@@ -100,6 +115,7 @@ def main() -> int:
     _validate(sample_cli, _load("schemas/cli_output.schema.json"), "cli_output.sample")
     _validate_registry()
     _validate_claude_marketplace()
+    _validate_doc_versions()
     return 0
 
 

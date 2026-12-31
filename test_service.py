@@ -780,6 +780,38 @@ class Service(unittest.TestCase):
         self.assertEqual(mock_run.call_count, 2)
         mock_sleep.assert_called_once_with(1.2)
 
+    def test_v233_standalone_skill_cli_runs_without_repo_root(self):
+        import os
+        import shutil
+        import subprocess
+        import sys
+
+        repo = Path(__file__).resolve().parent
+        expected_ver = (repo / "VERSION").read_text(encoding="utf-8").strip()
+        skill_src = repo / "skills" / "t3-quota"
+        with tempfile.TemporaryDirectory(prefix="t3qp-skill-") as tmp:
+            dst_skill = Path(tmp) / "t3-quota"
+            shutil.copytree(skill_src, dst_skill)
+            fake_home = Path(tmp) / "home"
+            fake_home.mkdir()
+            env = os.environ.copy()
+            env["HOME"] = str(fake_home)
+            env["USERPROFILE"] = str(fake_home)
+            for cmd_name in ("now", "doctor"):
+                proc = subprocess.run(
+                    [sys.executable, "-B", "-X", "utf8", "scripts/quota_cli.py", cmd_name, "--lang", "en"],
+                    cwd=str(dst_skill),
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    timeout=15,
+                )
+                self.assertEqual(proc.returncode, 0, f"{cmd_name} failed: {proc.stderr}\n{proc.stdout}")
+                payload = json.loads(proc.stdout)
+                self.assertEqual(payload.get("schemaVersion"), 1)
+                self.assertEqual(payload.get("version"), expected_ver)
+
     def test_legacy_unknown_build_rejected(self):
         with self.assertRaises(RuntimeError):
             install.require_compatible(b"unknown build")

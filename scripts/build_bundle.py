@@ -328,13 +328,22 @@ def build_registry_json(built_files: dict[str, str]) -> str:
     return json.dumps(registry, ensure_ascii=False, indent=2) + "\n"
 
 
+def build_skill_quota_cli_py() -> str:
+    ver = _read_version()
+    src = _read_lf(ROOT / "quota_cli.py")
+    if '_BUNDLED_VERSION = ""' not in src:
+        raise RuntimeError("Missing _BUNDLED_VERSION placeholder in quota_cli.py")
+    return src.replace('_BUNDLED_VERSION = ""', f"_BUNDLED_VERSION = {json.dumps(ver)}", 1)
+
+
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Build or check quota.js, all_quota_source.py, t3x-web.js, t3x-server.mjs, and registry/index.json from src/.")
+    ap = argparse.ArgumentParser(description="Build or check quota.js, all_quota_source.py, t3x-web.js, t3x-server.mjs, registry/index.json, and standalone skill scripts.")
     ap.add_argument("--check", action="store_true", help="Verify root bundles match src/ without writing.")
     args = ap.parse_args()
 
     quota_js = build_quota_js()
     collector_py = build_collector_py()
+    skill_cli_py = build_skill_quota_cli_py()
     t3x_web_js = build_t3x_web_js()
     t3x_server_mjs = build_t3x_server_mjs()
     registry_json = build_registry_json({
@@ -346,6 +355,8 @@ def main() -> int:
     targets = [
         (ROOT / "quota.js", quota_js),
         (ROOT / "all_quota_source.py", collector_py),
+        (ROOT / "skills" / "t3-quota" / "scripts" / "all_quota_source.py", collector_py),
+        (ROOT / "skills" / "t3-quota" / "scripts" / "quota_cli.py", skill_cli_py),
         (ROOT / "t3x-web.js", t3x_web_js),
         (ROOT / "t3x-server.mjs", t3x_server_mjs),
         (ROOT / "registry" / "index.json", registry_json),

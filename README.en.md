@@ -4,10 +4,14 @@
 
 [简体中文](README.md) | English | [Live Demo](https://lxwxy62-design.github.io/t3code-quota-panel/docs/demo.html) ([source](docs/demo.html)) | [Security Policy](SECURITY.md)
 
-Clean, cross-platform multi-agent quota & balance panel docked at the bottom of the [T3 Code](https://t3.codes) sidebar (**`v2.3.1`**): tracks **20+ agents** (`Codex`, `Claude Code`, `Antigravity`, `DSH`, `Copilot`, `Cursor`, `Gemini CLI`, `Kiro`, etc.), **`OpenCode Go` & Coding Plan subscriptions**, plus **OpenAI / Anthropic Org billing, LiteLLM & 26 relay protocols**—with bar/ring toggle, trends, budget ledgers, **optional system tray summary (`host.tray`) & encrypted Webhook alerts (Feishu / WeCom / Discord / Slack / JSON)**, `Ctrl+K` actions, OS-native secret vaults, and a bilingual Agent Skill. DSH & relays poll natively inside `t3x-server` (zero `spawnSync`).
+Clean, cross-platform multi-agent quota & balance panel docked at the bottom of the [T3 Code](https://t3.codes) sidebar (**`v2.3.3`**): tracks **20+ agents** (`Codex`, `Claude Code`, `Antigravity`, `DSH`, `Copilot`, `Cursor`, `Gemini CLI`, `Kiro`, etc.), **`OpenCode Go` & Coding Plan subscriptions**, plus **OpenAI / Anthropic Org billing, LiteLLM & 26 relay protocols**—with bar/ring toggle, trends, budget ledgers, **optional system tray summary (`host.tray`) & encrypted Webhook alerts (Feishu / WeCom / Discord / Slack / JSON)**, `Ctrl+K` actions, OS-native secret vaults, and a bilingual Agent Skill. DSH & relays poll natively inside `t3x-server` (zero sync subprocess/fs calls).
 
 ![Collapsed and expanded card (light)](screenshots/card-light.png)
-![Collapsed and expanded card (dark)](screenshots/card-dark.png)
+![T3 Quota Panel Walkthrough](screenshots/demo-walkthrough.gif)
+
+| Light | Dark |
+|---|---|
+| ![Collapsed and expanded card (light)](screenshots/card-light.png) | ![Collapsed and expanded card (dark)](screenshots/card-dark.png) |
 
 ## Highlights
 
@@ -53,12 +57,13 @@ More screenshots: [EN Showcase](screenshots/showcase-en.png) · [Popover (Light)
 1. **T3X Community Marketplace (Recommended · Auto-indexed)**: In [T3 Code Extensions](https://github.com/ZiHao256/t3code-extensions), open **Settings → Extensions → Browse**, search `t3code-quota-panel` / `T3 Quota Panel`, and click Install (indexed via `t3code-extension` & `t3-code-extension`).
 2. **T3X Signed Registry (SHA-256 Verified)**: Add this marketplace URL under **Settings → Extensions → Browse**:
    `https://raw.githubusercontent.com/lxwxy62-design/t3code-quota-panel/main/registry/index.json`
-3. **Agent Skill (`skills.sh` / `npx skills`)**:
-   `npx skills add lxwxy62-design/t3code-quota-panel`
-4. **Claude Code Marketplace / SkillsMP / LobeHub (`.claude-plugin/marketplace.json`)**:
+3. **Agent Skill (`skills.sh` / `npx skills`, standalone CLI included)**:
+   `npx skills add lxwxy62-design/t3code-quota-panel` (`skills/t3-quota/scripts/` bundles `quota_cli.py` and `all_quota_source.py`, so it works immediately without cloning the main repo)
+4. **Slim T3X Plugin Zip (`< 180 KB`)**: Grab `t3code-quota-panel-plugin-v2.3.3.zip` (runtime-only essentials) or the full source archive from [Releases](https://github.com/lxwxy62-design/t3code-quota-panel/releases/latest).
+5. **Claude Code Marketplace / SkillsMP / LobeHub (`.claude-plugin/marketplace.json`)**:
    `claude plugin marketplace add github:lxwxy62-design/t3code-quota-panel`
-5. Manage sources, auto-detect protocols, import/export templates, or toggle low-balance sorting under **Settings → Extensions → T3 Quota Panel**.
-6. **Optional local collector** (loopback-only `127.0.0.1:48673` with secret random route):
+6. Manage sources, auto-detect protocols, import/export templates, or toggle low-balance sorting under **Settings → Extensions → T3 Quota Panel**.
+7. **Optional local collector** (loopback-only `127.0.0.1:48673` with secret random route):
    - **Windows**: `powershell -ExecutionPolicy Bypass -File scripts\setup-quota-source.ps1` (`-Uninstall` to remove)
    - **macOS / Linux**: `bash scripts/setup-quota-source.sh` (`--uninstall` to remove)
 
@@ -69,7 +74,9 @@ More screenshots: [EN Showcase](screenshots/showcase-en.png) · [Popover (Light)
 - `python -B -X utf8 scripts/validate_schemas.py`
 - `python -B -X utf8 -m unittest -v test_service.py`
 - `node --test tests/test_t3x_server.mjs`
-- `python -B -X utf8 tests/test_t3x_ui.py`
+- `npx -y -p typescript tsc --noEmit -p jsconfig.json`
+- `python -B -X utf8 tests/ui/test_card_and_popover.py`
+- `python -B -X utf8 tests/ui/test_balances_and_settings.py`
 
 ## Security & License
 

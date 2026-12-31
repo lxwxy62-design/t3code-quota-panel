@@ -1,11 +1,11 @@
-# T3 Quota Panel 发布与多平台宣传套件（`v2.3.2`）
+# T3 Quota Panel 发布与多平台宣传套件（`v2.3.3`）
 
 ## 0. 核心链接与图片素材总表
 
 | 类型 | 链接 / 路径 |
 | :--- | :--- |
 | **GitHub 仓库** | <https://github.com/lxwxy62-design/t3code-quota-panel> |
-| **最新正式版（`v2.3.2`）** | <https://github.com/lxwxy62-design/t3code-quota-panel/releases/latest> |
+| **最新正式版（`v2.3.3`）** | <https://github.com/lxwxy62-design/t3code-quota-panel/releases/latest> |
 | **在线交互演示页** | <https://lxwxy62-design.github.io/t3code-quota-panel/docs/demo.html> |
 | **`skills.sh` 技能页** | <https://www.skills.sh/lxwxy62-design/t3code-quota-panel/t3-quota> |
 | **T3X 签名注册表 JSON** | `https://raw.githubusercontent.com/lxwxy62-design/t3code-quota-panel/main/registry/index.json` |
@@ -37,7 +37,7 @@
 
 **正文**：
 
-平时用 T3 Code 多 Agent 协作，经常要在好几个网页之间来回切查配额、订阅窗口和中转站余额，干脆写了一个嵌在右侧边栏底部的开源插件 **`t3code-quota-panel`（v2.3.2，MIT）**，也顺手封装了可独立使用的双语 Agent Skill（`t3-quota`）。
+平时用 T3 Code 多 Agent 协作，经常要在好几个网页之间来回切查配额、订阅窗口和中转站余额，干脆写了一个嵌在右侧边栏底部的开源插件 **`t3code-quota-panel`（v2.3.3，MIT）**，也顺手封装了可独立使用的双语 Agent Skill（`t3-quota`）。
 
 ![T3 Quota Panel](https://raw.githubusercontent.com/lxwxy62-design/t3code-quota-panel/main/screenshots/social-preview.png)
 
@@ -46,7 +46,7 @@
 - **20+ 多 Agent 一屏总览**：主力深度接入 `Codex`、`Antigravity`（Gemini 主池 + 可折叠 `Claude / GPT` 附带池）、`Claude Code`、`DSH`（聚合 `OpenCode Go` 订阅 + `WorkBuddy` 积分）、`GitHub Copilot`（可选 `gh CLI` 只读探测）；同时内置 `OpenCode`、`Cursor / Grok Build`、`Grok`、`Gemini CLI`、`Kiro`、`Muse Code`、`CodeBuddy`、`Qoder`、`Cline`、`Amp`、`Auggie (Augment)`、`Goose`、`Devin`、`JetBrains Junie`、`Pi` 等 20+ 身份识别与专属矢量图标。
 - **订阅套餐时间窗**：原生在 `t3x-server` 常驻轮询 `OpenCode Go`（5 小时 / 每周 / 每月，不随桌面重启掉线），兼容 `GLM Coding Plan`、`MiniMax Coding Plan`。
 - **官方账单与 26 种中转协议**：覆盖 `OpenAI / Anthropic Org`、`LiteLLM`、`New-API / One-API / OneHub / DoneHub / WorkBuddy`、`New-API 账户`、`OpenRouter / Veloera / Sub2API`、`DeepSeek`、`硅基流动`、`Kimi`、`GLM`、`Qwen`、`MiniMax`、自定义 JSON 路径及按月校准预算账本；支持一键只读扫描本机 `DSH` / `Codex` / `Claude Code` / `OpenCode` 配置。
-- **安全与稳定性（v2.3.2）**：零第三方运行时依赖，后台打包产物实测 **零 `spawnSync` / `execSync` / `readFileSync` / `writeFileSync`**，绝不阻塞 T3 Code 主线程；密钥经 Windows DPAPI / macOS Keychain / Linux Secret Service / `0600` 加密存储，零遥测、不回显明文 Key；默认 `3px` 细横条摘要（可切圆环），支持可选系统托盘环形余量与加密 Webhook 告警（飞书 / 企微 / Discord / Slack / 通用 JSON）。
+- **安全与稳定性（v2.3.3）**：零第三方运行时依赖，后台打包产物实测 **零 `spawnSync` / `execSync` / `readFileSync` / `writeFileSync`**，绝不阻塞 T3 Code 主线程；密钥经 Windows DPAPI / macOS Keychain / Linux Secret Service / `0600` 加密存储，零遥测、不回显明文 Key；默认 `3px` 细横条摘要（可切圆环），支持可选系统托盘环形余量与加密 Webhook 告警（飞书 / 企微 / Discord / Slack / 通用 JSON）。
 
 **链接与安装：**
 
@@ -63,11 +63,11 @@
 
 ## 3. Linux.do（`开发调优`）
 
-**标题**：`【开源自荐】T3 Code 多 Agent 额度与中转余额面板 v2.3.2｜20+ Agent、OpenCode Go、New-API/LiteLLM 等 26 种协议、零阻塞 + DPAPI 加密`
+**标题**：`【开源自荐】T3 Code 多 Agent 额度与中转余额面板 v2.3.3｜20+ Agent、OpenCode Go、New-API/LiteLLM 等 26 种协议、零阻塞 + DPAPI 加密`
 
 **正文**：
 
-给同样在折腾 T3 Code + 多 Agent + 各种订阅/中转站的佬友分享一个刚打磨到 `v2.3.2` 的开源插件：**`t3code-quota-panel`**（MIT）。
+给同样在折腾 T3 Code + 多 Agent + 各种订阅/中转站的佬友分享一个刚打磨到 `v2.3.3` 的开源插件：**`t3code-quota-panel`**（MIT）。
 
 做它的初衷很直接：一边开着 Codex / Antigravity / Claude Code，一边挂着 OpenCode Go 和几个中转站（WorkBuddy / New-API / DeepSeek / OpenRouter），查余量切窗口太烦，而且很多脚本一卡主进程就把 T3 Code 拖到「正在重新连接」。
 
@@ -105,7 +105,7 @@
    - `OpenCode Go`（5h / 周 / 月）常驻 `t3x-server` 轮询，桌面重启不掉线。
    - 官方账单、网关与 26 种中转协议（`openai_org`、`anthropic_org`、`litellm`、`newapi`/`oneapi`/`workbuddy`、`openrouter`/`veloera`/`sub2api`、`deepseek`、`siliconflow`、`kimi`、`glm`、`qwen`、`minimax`、`custom` JSON 路径与月度校准预算）。
    - 默认 `3px` 细横条摘要（可切圆环）、跟随系统时区与 T3 语言、可选系统托盘环形图标 + 加密 Webhook 告警。
-3. **工程与稳定性实践（`v2.3.2`）**：
+3. **工程与稳定性实践（`v2.3.3`）**：
    - 零第三方运行时依赖的确定性打包器（`scripts/build_bundle.py`）与单一 `VERSION` 源注入。
    - 服务端打包产物 **零同步子进程与零同步文件 I/O**，配合单测断言守护。
    - `tsc --noEmit -p jsconfig.json`（`checkJs: true`）静态类型门禁 + 跨平台 CI（Ubuntu / Windows / macOS）+ Playwright UI E2E + Build Provenance 供应链签名。
@@ -124,7 +124,7 @@
 
 **推荐配图**：`screenshots/social-preview.png` + `screenshots/card-light.png`
 
-> 写了个开源的 T3 Code 多 Agent 额度面板 **t3code-quota-panel (v2.3.2)**，侧边栏一屏看全 Codex / Antigravity / Claude Code / DSH（OpenCode Go + WorkBuddy）/ Copilot 等 20+ Agent，以及 OpenAI/Anthropic 官方账单、LiteLLM、New-API、OpenRouter、DeepSeek 等 26 种中转余额。零同步阻塞不卡主进程，密钥系统级加密，还带可选托盘摘要、Webhook 告警和双语 Agent Skill（MIT 开源）。
+> 写了个开源的 T3 Code 多 Agent 额度面板 **t3code-quota-panel (v2.3.3)**，侧边栏一屏看全 Codex / Antigravity / Claude Code / DSH（OpenCode Go + WorkBuddy）/ Copilot 等 20+ Agent，以及 OpenAI/Anthropic 官方账单、LiteLLM、New-API、OpenRouter、DeepSeek 等 26 种中转余额。零同步阻塞不卡主进程，密钥系统级加密，还带可选托盘摘要、Webhook 告警和双语 Agent Skill（MIT 开源）。
 > Demo：https://lxwxy62-design.github.io/t3code-quota-panel/docs/demo.html
 > GitHub：https://github.com/lxwxy62-design/t3code-quota-panel
 
@@ -138,7 +138,7 @@
 
 If you juggle multiple coding agents and API gateways (Codex, Claude Code, Antigravity, OpenCode Go, Copilot, LiteLLM, OpenRouter, DeepSeek, New-API, etc.), checking remaining windows and balances across tabs gets old fast.
 
-I open-sourced **T3 Quota Panel v2.3.2** (MIT) — a lightweight sidebar extension for T3 Code plus a standalone bilingual CLI Agent Skill (`t3-quota`):
+I open-sourced **T3 Quota Panel v2.3.3** (MIT) — a lightweight sidebar extension for T3 Code plus a standalone bilingual CLI Agent Skill (`t3-quota`):
 
 - **20+ agents & subscriptions**: Deep native support for Codex, Antigravity (Gemini + collapsible Claude/GPT pools), Claude Code, DSH (OpenCode Go 5h/weekly/monthly + WorkBuddy), and optional read-only GitHub Copilot CLI probing; built-in identities/icons for OpenCode, Cursor, Grok, Gemini CLI, Kiro, Cline, Amp, Auggie, Goose, Devin, Junie, Pi, and more.
 - **26 billing / gateway / relay protocols**: OpenAI & Anthropic Org billing, LiteLLM, New-API / One-API / OneHub / DoneHub / WorkBuddy, OpenRouter / Veloera / Sub2API, DeepSeek, SiliconFlow, Kimi, GLM/MiniMax Coding Plans, Qwen, custom JSON paths, and monthly calibrated budget ledgers. Read-only local config discovery for DSH, Codex, Claude Code, and OpenCode.
@@ -164,7 +164,7 @@ Happy to add support for other billing/gateway endpoints if you share a sanitize
 
 **First Comment**:
 
-Hi HN — I built T3 Quota Panel (`v2.3.2`, MIT) because I kept switching between browser tabs to check rate-limit windows across Codex, Claude Code, Antigravity, OpenCode Go, and various API gateways/org billing endpoints while working inside T3 Code.
+Hi HN — I built T3 Quota Panel (`v2.3.3`, MIT) because I kept switching between browser tabs to check rate-limit windows across Codex, Claude Code, Antigravity, OpenCode Go, and various API gateways/org billing endpoints while working inside T3 Code.
 
 A few engineering choices that kept it small and reliable:
 - **Zero runtime dependencies & deterministic bundler**: `scripts/build_bundle.py` compiles modular `src/` files into self-contained `quota.js`, `t3x-web.js`, `t3x-server.mjs`, `all_quota_source.py`, and a SHA-256-verified `registry/index.json` (~505 KB total runtime).
@@ -185,7 +185,7 @@ Feedback and sanitized protocol samples for missing gateways are very welcome.
 
 **中文 Thread：**
 
-1/3 刚把开源的 T3 Code 多 Agent 额度面板 **T3 Quota Panel v2.3.2** 打包收口了：侧边栏一屏总览 Codex / Claude Code / Antigravity / DSH（OpenCode Go + WorkBuddy）/ Copilot 等 20+ Agent + 26 种官方账单/中转余额。https://github.com/lxwxy62-design/t3code-quota-panel
+1/3 刚把开源的 T3 Code 多 Agent 额度面板 **T3 Quota Panel v2.3.3** 打包收口了：侧边栏一屏总览 Codex / Claude Code / Antigravity / DSH（OpenCode Go + WorkBuddy）/ Copilot 等 20+ Agent + 26 种官方账单/中转余额。https://github.com/lxwxy62-design/t3code-quota-panel
 
 2/3 稳定性方面：零运行时依赖，后台打包产物实测 0 个同步阻塞调用（`spawnSync`/`readFileSync` 全清零），密钥走 DPAPI/Keychain/Secret Service 加密，支持并发原子写队列、熔断退避、系统托盘环形余量和加密 Webhook 告警。
 
@@ -195,7 +195,7 @@ Feedback and sanitized protocol samples for missing gateways are very welcome.
 
 **English Thread:**
 
-1/3 Just shipped **T3 Quota Panel v2.3.2** (MIT) — a lightweight multi-agent quota & API balance tracker for T3 Code covering 20+ agents (Codex, Claude Code, Antigravity, DSH/OpenCode Go, Copilot…) plus 26 org billing & gateway protocols. https://github.com/lxwxy62-design/t3code-quota-panel
+1/3 Just shipped **T3 Quota Panel v2.3.3** (MIT) — a lightweight multi-agent quota & API balance tracker for T3 Code covering 20+ agents (Codex, Claude Code, Antigravity, DSH/OpenCode Go, Copilot…) plus 26 org billing & gateway protocols. https://github.com/lxwxy62-design/t3code-quota-panel
 
 2/3 Built for zero host stalls: zero runtime deps, zero sync subprocess/fs calls in the bundled background server, OS-vault secret encryption, circuit-breaker backoff, optional tray ring summary & encrypted Webhook alerts.
 
@@ -213,7 +213,7 @@ Interactive demo: https://lxwxy62-design.github.io/t3code-quota-panel/docs/demo.
 | **`skills.sh`** | 自动索引（Gen Safe / Socket 0 alerts） | **已上线** |
 | **`libukai/awesome-agent-skills`** | PR [#465](https://github.com/libukai/awesome-agent-skills/pull/465) | **审核中** |
 | **`karanb192/awesome-claude-skills`** | 无 star/天数门禁，150 字符内单行表格 PR | **本轮提交 PR** |
-| **`pingdotgg/t3code` Discussions** | `#68432`（ZH）/ `#69396`（EN） | **已更新至 `v2.3.2`** |
+| **`pingdotgg/t3code` Discussions** | `#68432`（ZH）/ `#69396`（EN） | **已更新至 `v2.3.3`** |
 | **ClawHub** | 需本机安装并 `clawhub login` | 登录后执行：`cd skills/t3-quota && clawhub skill publish` |
 | **`heilcheng/awesome-agent-skills`** | 自动门禁：`>= 20 stars` 且建仓满 `14` 天 | 达标后提交单行 PR |
 | **`awesome-opencode/awesome-opencode`** | 硬门禁：`>= 25 stars` 且建仓满 `30` 天，YAML 至 `data/projects/` | 达标后提交 YAML（勿改 README） |

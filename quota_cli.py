@@ -32,13 +32,25 @@ from all_quota_source import (
     _resolve_t3_install,
     _safe_read_json,
 )
-from legacy import install
+try:
+    from legacy import install as _legacy_install
+except ImportError:
+    _legacy_install = None
+
+_BUNDLED_VERSION = ""
+
 
 def _read_cli_version() -> str:
-    try:
-        return (Path(__file__).resolve().parent / "VERSION").read_text(encoding="utf-8").strip() or "0.0.0-dev"
-    except OSError:
-        return "0.0.0-dev"
+    here = Path(__file__).resolve().parent
+    for candidate in (here / "VERSION", here.parent.parent / "VERSION"):
+        try:
+            if candidate.is_file():
+                text = candidate.read_text(encoding="utf-8").strip()
+                if text:
+                    return text
+        except OSError:
+            pass
+    return _BUNDLED_VERSION or "0.0.0-dev"
 
 
 CLI_VERSION = _read_cli_version()
@@ -203,17 +215,21 @@ def doctor(lang: str = "zh"):
     version = read("version.json", {})
     frontend = "unknown"
     verified_backup = False
-    stock_present = install.target.is_file()
+    stock_present = bool(_legacy_install is not None and _legacy_install.target.is_file())
     _exe, _bin, t3x_asar, mode = _resolve_t3_install()
     if mode == "t3x" and t3x_asar and t3x_asar.is_file():
         frontend = "t3x"
-        verified_backup = any(install.backup.glob("*.original.asar")) if install.backup.is_dir() else False
-    elif stock_present:
-        actual = install.sha(install.target.read_bytes())
+        verified_backup = bool(
+            _legacy_install is not None
+            and _legacy_install.backup.is_dir()
+            and any(_legacy_install.backup.glob("*.original.asar"))
+        )
+    elif stock_present and _legacy_install is not None:
+        actual = _legacy_install.sha(_legacy_install.target.read_bytes())
         match = actual == version.get("installed")
-        frontend = "installed" if match else "stock" if actual == install.stock_sha else "check_required"
-        bak = install.backup / (actual + ".original.asar")
-        verified_backup = bak.exists() and install.sha(bak.read_bytes()) == install.stock_sha
+        frontend = "installed" if match else "stock" if actual == _legacy_install.stock_sha else "check_required"
+        bak = _legacy_install.backup / (actual + ".original.asar")
+        verified_backup = bak.exists() and _legacy_install.sha(bak.read_bytes()) == _legacy_install.stock_sha
 
     relay_summary = _compute_relay_stats(read("relay_balances.json", {}), int(time.time()))
     storage_integrity = {

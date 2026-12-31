@@ -4,10 +4,13 @@
 
 简体中文 | [English](README.en.md) | [在线演示](https://lxwxy62-design.github.io/t3code-quota-panel/docs/demo.html)（[源码](docs/demo.html)） | [安全策略](SECURITY.md)
 
-在 [T3 Code](https://t3.codes) 右侧边栏一屏查看 **20+ 多 Agent 工具**（`Codex` / `Claude Code` / `Antigravity` / `DSH` / `Copilot` / `Cursor` / `Gemini CLI` / `Kiro` 等）、**`OpenCode Go` / `GLM` / `MiniMax` 订阅套餐**，以及 **OpenAI / Anthropic 官方账单、LiteLLM、New-API、OpenRouter、DeepSeek 等 26 种中转协议**（**`v2.3.1`**）。支持细横条/圆环切换、趋势分析、预算账本、**可选系统托盘常驻摘要（`host.tray`）与加密 Webhook 告警（飞书/企微/Discord/Slack/通用 JSON）**、`Ctrl+K` 快捷命令、跨平台原生加密凭据与双语 Agent Skill；DSH 与全部中转原生常驻在 `t3x-server` 后端，零 `spawnSync` 阻塞。
+在 [T3 Code](https://t3.codes) 右侧边栏一屏查看 **20+ 多 Agent 工具**（`Codex` / `Claude Code` / `Antigravity` / `DSH` / `Copilot` / `Cursor` / `Gemini CLI` / `Kiro` 等）、**`OpenCode Go` / `GLM` / `MiniMax` 订阅套餐**，以及 **OpenAI / Anthropic 官方账单、LiteLLM、New-API、OpenRouter、DeepSeek 等 26 种中转协议**（**`v2.3.3`**）。支持细横条/圆环切换、趋势分析、预算账本、**可选系统托盘常驻摘要（`host.tray`）与加密 Webhook 告警（飞书/企微/Discord/Slack/通用 JSON）**、`Ctrl+K` 快捷命令、跨平台原生加密凭据与双语 Agent Skill；DSH 与全部中转原生常驻在 `t3x-server` 后端，零 `spawnSync` / `readFileSync` 同步阻塞。
 
-![收起与展开卡片（浅色）](screenshots/card-light.png)
-![收起与展开卡片（深色）](screenshots/card-dark.png)
+![T3 Quota Panel Walkthrough](screenshots/demo-walkthrough.gif)
+
+| 浅色（Light） | 深色（Dark） |
+|---|---|
+| ![收起与展开卡片（浅色）](screenshots/card-light.png) | ![收起与展开卡片（深色）](screenshots/card-dark.png) |
 
 ## 核心特性
 
@@ -53,12 +56,13 @@
 1. **T3X 社区扩展市场（推荐 · 自动索引）**：在 [T3 Code Extensions](https://github.com/ZiHao256/t3code-extensions) 中打开 **Settings → Extensions → Browse**，搜索 `t3code-quota-panel` / `T3 Quota Panel` 一键安装（本仓库已标记 `t3code-extension` 与 `t3-code-extension`）。
 2. **T3X 签名注册表市场（SHA-256 逐文件校验）**：在 **Settings → Extensions → Browse** 添加市场地址：
    `https://raw.githubusercontent.com/lxwxy62-design/t3code-quota-panel/main/registry/index.json`
-3. **Agent Skill（`skills.sh` / `npx skills`）**：
-   `npx skills add lxwxy62-design/t3code-quota-panel`
-4. **Claude Code 插件市场 / SkillsMP / LobeHub（`.claude-plugin/marketplace.json`）**：
+3. **Agent Skill（`skills.sh` / `npx skills`，自带独立 CLI 开箱即用）**：
+   `npx skills add lxwxy62-design/t3code-quota-panel`（`skills/t3-quota/scripts/` 已内嵌零依赖 `quota_cli.py` 与 `all_quota_source.py`，无需克隆主仓库即可直接运行）
+4. **轻量 T3X 离线运行包（`< 180 KB`）**：在 [Releases](https://github.com/lxwxy62-design/t3code-quota-panel/releases/latest) 可直接下载 `t3code-quota-panel-plugin-v2.3.3.zip`（仅含必需运行文件）或完整源码包。
+5. **Claude Code 插件市场 / SkillsMP / LobeHub（`.claude-plugin/marketplace.json`）**：
    `claude plugin marketplace add github:lxwxy62-design/t3code-quota-panel`
-5. 面板固定在右侧会话详情卡最底部；在 **Settings → Extensions → T3 额度面板** 管理来源、探测协议、导入导出模板或开启低余额优先排序。
-6. **可选：安装本地汇总采集服务**（仅监听 `127.0.0.1:48673` 随机路由）：
+6. 面板固定在右侧会话详情卡最底部；在 **Settings → Extensions → T3 额度面板** 管理来源、探测协议、导入导出模板或开启低余额优先排序。
+7. **可选：安装本地汇总采集服务**（仅监听 `127.0.0.1:48673` 随机路由）：
    - **Windows**：`powershell -ExecutionPolicy Bypass -File scripts\setup-quota-source.ps1`（卸载加 `-Uninstall`）
    - **macOS / Linux**：`bash scripts/setup-quota-source.sh`（卸载加 `--uninstall`）
    - 将输出地址填入 **Settings → Usage limit sources → Add an HTTP quota source**（标签填 `DSH · OpenCode Go`）。
@@ -68,7 +72,7 @@
 | 目录 / 工具 | 说明 |
 |---|---|
 | `src/shared/` · `schemas/` · `types/` | 单源协议规范、JSON Schema 与 TS 静态类型契约 |
-| `src/ui/`（11 文件）· `src/collector/`（8 文件）· `src/t3x/`（9 文件） | 零依赖模块化源码，由 `scripts/build_bundle.py` 确定性合包 |
+| `src/ui/`（13 文件）· `src/collector/`（8 文件）· `src/t3x/`（16 文件） | 零依赖模块化源码，由 `scripts/build_bundle.py` 确定性合包 |
 | `quota_cli.py` | `now` / `relays` / `relay-probe` / `today` / `24h` / `7d` / `doctor --strict` / `export-diagnostics` |
 | `skills/t3-quota/` | 双语企业级 Agent Skill（含 `references/` 渐进参考文档） |
 
@@ -77,7 +81,9 @@
 - `python -B -X utf8 scripts/validate_schemas.py`
 - `python -B -X utf8 -m unittest -v test_service.py`
 - `node --test tests/test_t3x_server.mjs`
-- `python -B -X utf8 tests/test_t3x_ui.py`
+- `npx -y -p typescript tsc --noEmit -p jsconfig.json`
+- `python -B -X utf8 tests/ui/test_card_and_popover.py`
+- `python -B -X utf8 tests/ui/test_balances_and_settings.py`
 - `python -B -X utf8 legacy/test.py`（Windows 16 组布局门禁）
 
 ## 协议与隐私

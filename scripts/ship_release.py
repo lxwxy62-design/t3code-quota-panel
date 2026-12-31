@@ -312,8 +312,9 @@ def publish_release(repo: str, *, skip_ui: bool = False) -> None:
                 "--repo", repo, "--title", rel_title, "--notes", notes, "--latest",
             ])
         else:
+            zip_assets = [str(p) for p in sorted((ROOT / "dist").glob("t3code-quota-panel-*v*.zip"))]
             _run([
-                "gh", "release", "create", tag, str(dist_zip), str(sums_txt),
+                "gh", "release", "create", tag, *zip_assets, str(sums_txt),
                 "--repo", repo, "--title", rel_title, "--notes", notes, "--latest",
             ])
 
