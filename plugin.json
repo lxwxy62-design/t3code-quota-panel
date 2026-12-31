@@ -2,7 +2,7 @@
   "id": "t3-quota-panel",
   "apiVersion": 11,
   "name": "T3 额度面板",
-  "version": "2.1.3",
+  "version": "2.2.0",
   "description": "T3 Code 跨平台企业级额度面板：扁平零闪隐附属池与零截断自适应列宽、三向零遮挡菜单；常驻零掉线 Codex / Antigravity / DSH 与官方账单、LiteLLM 及多中转余额；退避熔断与原子备份恢复、单源隔离、一键体检 doctor、可选低额度提醒、Ctrl+K 命令、横条/圆环切换与双语 Skill。",
   "author": "lxwxy62-design",
   "repository": "https://github.com/lxwxy62-design/t3code-quota-panel",

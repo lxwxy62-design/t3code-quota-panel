@@ -18,6 +18,8 @@ import {
 
 const MAX_POINTS = 140;
 const RECENT_WINDOW_SEC = 7200;
+export const SERVER_VERSION =
+  typeof JADE_SERVER_VERSION === "string" && JADE_SERVER_VERSION ? JADE_SERVER_VERSION : "0.0.0-dev";
 const ROUTE_RE = /^[A-Za-z0-9_-]{8,128}$/;
 const PROVIDER_MAP = {
   codex: "codex",
@@ -85,14 +87,14 @@ export async function inspectJsonIntegrity(filePath) {
     JSON.parse(bakRaw.replace(/^\uFEFF/, ""));
     bakValid = true;
   } catch (err) {
-    if (err && err.code !== "ENOENT") hasBackup = true;
+    if (err && typeof err === "object" && "code" in err && err.code !== "ENOENT") hasBackup = true;
   }
   try {
     const raw = await fsp.readFile(filePath, "utf8");
     JSON.parse(raw.replace(/^\uFEFF/, ""));
     return { state: "ok", hasBackup };
   } catch (err) {
-    if (err && err.code === "ENOENT") {
+    if (err && typeof err === "object" && "code" in err && err.code === "ENOENT") {
       return { state: bakValid ? "recovered_bak" : "missing", hasBackup };
     }
     return { state: bakValid ? "recovered_bak" : "corrupt", hasBackup };
@@ -499,7 +501,7 @@ export async function exportDiagnostics(dir = quotaDir()) {
   } catch {}
   return {
     schemaVersion: 1,
-    version: "2.1.3",
+    version: SERVER_VERSION,
     generatedAt: new Date().toISOString(),
     platform: process.platform,
     arch: process.arch,
@@ -521,7 +523,7 @@ export async function exportDiagnostics(dir = quotaDir()) {
 }
 
 export async function runDoctorCheck(dir = quotaDir(), opts = {}) {
-  const serverVersion = "2.1.3";
+  const serverVersion = SERVER_VERSION;
   const webVersion = opts && typeof opts.webVersion === "string" ? opts.webVersion.trim() : "";
   const poller = opts && opts.poller ? opts.poller : null;
   const nowSec = Math.floor(Date.now() / 1000);

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Zero-dependency deterministic bundler for T3 Quota Panel v2.1.0.
+"""Zero-dependency deterministic bundler for T3 Quota Panel (version read from VERSION).
 
 Compiles:
-  - src/ui/{stock_adapter,normalize,icons,styles.css,i18n,state,advice,trends,popover,renderer,panel} -> quota.js
+  - src/ui/{stock_adapter,normalize,icons,styles.css,i18n,state,balance,advice,trends,popover,renderer_bar,renderer,panel} -> quota.js
   - src/shared/protocol_specs.json + src/collector/{storage,protocols,naming,fetch_relays,fetch_native,http_server,service}.py -> all_quota_source.py
-  - src/t3x/web/{identity,settings,host}.js -> t3x-web.js
+  - src/t3x/web/{identity,settings_helpers,settings_form,settings,alerts,commands,host}.js -> t3x-web.js
   - src/shared/protocol_specs.json + src/t3x/server/{secrets,probes,scanner,self_heal,store,native_dsh,index}.mjs -> t3x-server.mjs
   - plugin.json + built entry SHA-256 checksums -> registry/index.json
 
@@ -46,9 +46,11 @@ def build_quota_js() -> str:
         "__CSS__",
         "i18n.js",
         "state.js",
+        "balance.js",
         "advice.js",
         "trends.js",
         "popover.js",
+        "renderer_bar.js",
         "renderer.js",
         "panel.js",
     ]
@@ -180,13 +182,15 @@ def _check_or_write(path: Path, expected: str, check: bool) -> bool:
 def build_t3x_web_js() -> str:
     web = ROOT / "src" / "t3x" / "web"
     ver = _read_version()
+    files = ("identity.js", "settings_helpers.js", "settings_form.js", "settings.js", "alerts.js", "commands.js", "host.js")
     hdr = (
         f"// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v{ver}.\n"
-        "// Generated deterministically by scripts/build_bundle.py from src/t3x/web/{identity,settings,host}.js.\n"
+        f"// Generated deterministically by scripts/build_bundle.py from src/t3x/web/{{{','.join(f[:-3] for f in files)}}}.js.\n"
         "return (function () {\n"
+        f"const JADE_PANEL_VERSION = {json.dumps(ver)};\n"
     )
-    parts = [_read_lf(web / name).strip("\n") for name in ("identity.js", "settings.js", "host.js")]
-    return hdr + "\n\n".join(parts) + "\n})();\n"
+    parts = [_read_lf(web / name).strip("\n") for name in files]
+    return hdr + "\n\n".join(parts) + "\n\nreturn initT3xQuotaHost();\n})();\n"
 
 
 def _strip_esm_module(text: str) -> tuple[list[str], str]:
@@ -271,6 +275,7 @@ def build_t3x_server_mjs() -> str:
         "// Generated deterministically by scripts/build_bundle.py from src/shared/protocol_specs.json and src/t3x/server/{secrets,probes,scanner,self_heal,store,native_dsh,index}.mjs.",
         *merged_imports,
         "",
+        f"const JADE_SERVER_VERSION = {json.dumps(ver)};",
         specs_js,
         "",
     ]

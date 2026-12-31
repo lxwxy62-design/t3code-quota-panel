@@ -1,18 +1,18 @@
+function initT3xQuotaHost() {
   if (typeof host === "undefined" || !host || !host.agent || typeof host.register !== "function") return;
   const React = host.React;
   const h = host.h;
   const SLOT_ATTR = "data-t3x-quota-slot";
   const ITEMS_SELECTOR = ".group\\/details-items";
   const HISTORY_POLL_MS = 60000;
-  const PANEL_VERSION = "2.1.3";
+  const PANEL_VERSION =
+    typeof JADE_PANEL_VERSION === "string" && JADE_PANEL_VERSION ? JADE_PANEL_VERSION : "0.0.0-dev";
   const EMPTY_ARR = [];
   const SERVER_CALL_TIMEOUT_MS = 8000;
 
-  let knownNames = [];
   let knownCatalog = [];
   const knownNamesListeners = new Set();
   function setKnownCatalog(nextProviders) {
-    const uniq = [];
     const seen = new Set();
     const cat = [];
     for (const p of nextProviders || []) {
@@ -20,14 +20,12 @@
       const key = String((p && p.instanceId) || name).trim();
       if (!name || seen.has(name)) continue;
       seen.add(name);
-      uniq.push(name);
       const chs = Array.isArray(p && p.channels) && p.channels.length
         ? p.channels.map((ch) => ({ id: String(ch.id || ch.name), filterKey: key + "::" + String(ch.id || ch.name), name: String(ch.name || ch.id), aux: false }))
         : [];
       cat.push({ key, name, channels: chs });
     }
     if (JSON.stringify(knownCatalog) === JSON.stringify(cat)) return;
-    knownNames = uniq;
     knownCatalog = cat;
     for (const fn of knownNamesListeners) { try { fn(knownCatalog); } catch {} }
   }
@@ -436,7 +434,7 @@
       const observer = typeof MutationObserver === "function" ? new MutationObserver((records) => { if (mayAffectCards(records)) schedule(); }) : null;
       if (observer) observer.observe(document.body, { childList: true, subtree: true });
       const onFocusPanel = () => {
-        const slot = document.querySelector("[" + SLOT_ATTR + '="details"]');
+        const slot = /** @type {HTMLElement | null} */ (document.querySelector("[" + SLOT_ATTR + '="details"]'));
         if (!slot) return;
         try { slot.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch {}
         const prevShadow = slot.style.boxShadow;
@@ -459,72 +457,10 @@
     }, []);
 
     React.useEffect(() => {
-      if (!notifyLowQuota) return;
-      if (!host.system || typeof host.system.notify !== "function") return;
-      const isEn = langPref === "en" ? true : (langPref === "zh" ? false : hostLang === "en");
-      const trAlert = (zh, en) => (isEn ? en : zh);
-      const sent = sentAlertsRef.current;
-      let dirty = false;
-      const nowMs = Date.now();
-      const d = new Date(nowMs);
-      const dayKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-      const relayMeta = (history && history.relayMeta) || {};
-      const rows = typeof jadeRows === "function" ? jadeRows(nextData.providers, nextData.sources) : [];
-      const markAndNotify = (key, title, body) => {
-        if (sent.has(key)) return;
-        sent.add(key);
-        dirty = true;
-        Promise.resolve(host.system.notify({ title, body, onClick: openNativeUsagePage })).catch(() => {});
-      };
-      for (const r of rows) {
-        if (!r || !Array.isArray(r.items) || !r.items.length) continue;
-        if (hiddenNames.includes(r.key) || hiddenNames.includes(r.name) || (r.key === "balances" && hiddenNames.includes("Balances"))) continue;
-        if (r.cached || !Number.isFinite(r.stamp) || nowMs - r.stamp > 3600000) continue;
-        const prim = typeof jadePrimaryItems === "function" ? jadePrimaryItems(r) : r.items;
-        for (const w of prim) {
-          if (typeof jadeIsBalanceItem === "function" && jadeIsBalanceItem(w)) continue;
-          if (w.value >= 90 && Number.isFinite(w.reset) && w.reset > nowMs) {
-            const leftPct = Math.max(0, Math.round((100 - w.value) * 10) / 10);
-            const alertKey = `pct:${r.key}:${w.wid || w.label}:${Math.round(w.reset / 60000)}`;
-            markAndNotify(
-              alertKey,
-              trAlert(`${r.name} 额度告急`, `${r.name} Quota Low`),
-              trAlert(`${w.label || "周期"} 仅剩 ${leftPct}%`, `${w.label || "Window"} has ${leftPct}% left`)
-            );
-          }
-        }
-        if (Array.isArray(r.channels)) {
-          for (const ch of r.channels) {
-            if (!ch || !Array.isArray(ch.items) || !ch.items.length) continue;
-            if (hiddenChannels.includes(`${r.key}::${ch.id}`)) continue;
-            const bw = ch.items[0];
-            const m = /^余额\s+([$¥])?\s*(-?\d+(?:\.\d+)?)/.exec(String((bw && bw.label) || "").trim());
-            if (!m) continue;
-            const unit = m[1] || "";
-            const num = Number(m[2]);
-            if (!Number.isFinite(num)) continue;
-            const slug = String(ch.id || "").replace(/^(balances|bal|dsh)[-:](relay[-:])?/i, "").toLowerCase();
-            const meta = relayMeta[slug] || {};
-            const defHot = unit === "$" ? 1 : (unit === "¥" ? 5 : 100);
-            const hotBelow = Number.isFinite(Number(meta.hotBelow)) ? Number(meta.hotBelow) : defHot;
-            if (num <= 0 || (hotBelow >= 0 && num < hotBelow)) {
-              const alertKey = `bal:${slug || ch.name}:${dayKey}`;
-              markAndNotify(
-                alertKey,
-                trAlert(`${ch.name} 余额告急`, `${ch.name} Balance Critical`),
-                num <= 0
-                  ? trAlert("余额已用尽", "Balance depleted")
-                  : trAlert(`当前仅剩 ${unit}${num}`, `Only ${unit}${num} left`)
-              );
-            }
-          }
-        }
-      }
-      if (dirty) {
-        const capped = Array.from(sent).slice(-40);
-        sentAlertsRef.current = new Set(capped);
-        writeRawPref("notifiedAlerts", capped);
-      }
+      evaluateLowQuotaAlerts({
+        host, notifyLowQuota, nextData, history, hiddenNames, hiddenChannels,
+        langPref, hostLang, sentAlertsRef, writeRawPref, openNativeUsagePage,
+      });
     }, [notifyLowQuota, nextData, history, hiddenNames, hiddenChannels, langPref, hostLang]);
 
     React.useEffect(() => {
@@ -546,115 +482,27 @@
     return null;
   }
 
+  const QuotaSettings = createQuotaSettings({
+    host, React, h, canServerCall, fetchSharedHistory, writeRawPref,
+    useLangPref, useHostLang, useBoolPref, useSummaryStylePref,
+    useHiddenNamesPref, useHiddenChannelsPref, useRelayOrderPref,
+    useKnownCatalog, useSharedHistory,
+  });
+
   const offApp = host.register("app", () => h(DetailsCardHost, null));
   if (typeof host.settings === "function") {
     try { host.settings(QuotaSettings); } catch {}
   }
 
-  const cmdDisposers = [];
-  const isEnActive = () => {
-    const lp = normalizeLangPref(readRawPref("langPref", "auto"));
-    return lp === "en" ? true : (lp === "zh" ? false : detectHostLangCode() === "en");
-  };
-  const tCmd = (zh, en) => (isEnActive() ? en : zh);
-  const toastCmd = (zh, en) => {
-    const msg = tCmd(zh, en);
-    try {
-      if (typeof host.toast === "function") host.toast(msg);
-      else if (host.toast && typeof host.toast.info === "function") host.toast.info(msg);
-    } catch {}
-  };
-  if (host.commands && typeof host.commands.register === "function") {
-    const cmds = [
-      {
-        id: "quota-refresh",
-        title: () => tCmd("刷新额度", "Refresh Quotas"),
-        description: () => tCmd("立即刷新全部本地与中转额度", "Refresh all local and relay quota sources now"),
-        keywords: ["quota", "refresh", "额度", "刷新"],
-        order: 10,
-        run: async () => {
-          await performSharedRefresh();
-          toastCmd("额度已刷新", "Quotas refreshed");
-        },
-      },
-      {
-        id: "quota-toggle-mode",
-        title: () => tCmd("切换剩余 / 已用视角", "Toggle Left / Used View"),
-        description: () => tCmd("在剩余百分比与已用百分比之间切换", "Switch between remaining and used percentages"),
-        keywords: ["quota", "remaining", "used", "剩余", "已用"],
-        order: 20,
-        run: () => {
-          const next = !readBoolPref("remaining", true);
-          writeRawPref("remaining", next);
-          toastCmd(next ? "已切回剩余视角" : "已切至已用视角", next ? "Switched to Remaining" : "Switched to Used");
-        },
-      },
-      {
-        id: "quota-toggle-summary",
-        title: () => tCmd("切换摘要横条 / 圆环", "Toggle Bar / Ring Summary"),
-        description: () => tCmd("收起态在细横条与矢量圆环之间切换", "Switch collapsed summary between slim bars and vector rings"),
-        keywords: ["quota", "bar", "ring", "横条", "圆环"],
-        order: 30,
-        run: () => {
-          const next = normalizeSummaryStyle(readRawPref("summaryStyle", "bar")) === "ring" ? "bar" : "ring";
-          writeRawPref("summaryStyle", next);
-          toastCmd(next === "ring" ? "已切至圆环摘要" : "已切至横条摘要", next === "ring" ? "Summary: Vector Rings" : "Summary: Slim Bars");
-        },
-      },
-      {
-        id: "quota-export-diagnostics",
-        title: () => tCmd("复制脱敏诊断 JSON", "Copy Sanitized Diagnostics JSON"),
-        description: () => tCmd("导出不含密钥与路由的诊断信息到剪贴板", "Export scrubbed diagnostics JSON to clipboard"),
-        keywords: ["quota", "diagnostics", "doctor", "诊断", "排查"],
-        order: 40,
-        run: async () => {
-          if (!canServerCall()) return;
-          const diag = await callServerSafe("exportDiagnostics");
-          const text = JSON.stringify(diag || {}, null, 2);
-          if (host.system && typeof host.system.copy === "function") await host.system.copy(text);
-          else if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") await navigator.clipboard.writeText(text);
-          toastCmd("已复制脱敏诊断 JSON", "Copied sanitized diagnostics JSON");
-        },
-      },
-      {
-        id: "quota-doctor",
-        title: () => tCmd("额度面板一键体检", "Run Quota Panel Doctor"),
-        description: () => tCmd("检查前后端版本同步、数据源连通与存储完整性并复制报告", "Check version sync, source connectivity & storage integrity and copy report"),
-        keywords: ["quota", "doctor", "health", "check", "体检", "诊断", "版本"],
-        order: 50,
-        run: async () => {
-          if (!canServerCall()) return;
-          const report = await callServerSafe("doctor", { webVersion: PANEL_VERSION });
-          const text = JSON.stringify(report || {}, null, 2);
-          if (host.system && typeof host.system.copy === "function") await host.system.copy(text);
-          else if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") await navigator.clipboard.writeText(text);
-          const passed = report && Number.isFinite(report.passed) ? report.passed : 0;
-          const total = report && Number.isFinite(report.total) ? report.total : 0;
-          const firstHint = report && Array.isArray(report.hints) && report.hints[0] ? report.hints[0] : null;
-          if (firstHint) {
-            toastCmd(
-              `体检 ${passed}/${total}：${firstHint.zh}（已复制报告）`,
-              `Doctor ${passed}/${total}: ${firstHint.en} (copied)`
-            );
-          } else {
-            toastCmd(
-              `体检通过 ${passed}/${total}，已复制脱敏报告`,
-              `Doctor passed ${passed}/${total}, report copied`
-            );
-          }
-        },
-      },
-    ];
-    for (const c of cmds) {
-      try {
-        const off = host.commands.register(c);
-        if (typeof off === "function") cmdDisposers.push(off);
-      } catch {}
-    }
-  }
+  const cmdDisposers = registerQuotaCommands({
+    host, PANEL_VERSION, normalizeLangPref, readRawPref, readBoolPref,
+    writeRawPref, normalizeSummaryStyle, detectHostLangCode,
+    performSharedRefresh, callServerSafe, canServerCall,
+  });
 
   return function () {
     for (const off of cmdDisposers) { try { off(); } catch {} }
     try { if (typeof offApp === "function") offApp(); } catch {}
     removeAllDetailsSlots();
   };
+}

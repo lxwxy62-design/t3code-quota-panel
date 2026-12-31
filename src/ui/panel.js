@@ -1,3 +1,5 @@
+let jadeMountSeq = 0
+
 function jadeMount(host, refresh, usage, opts = {}) {
   const doc = host.ownerDocument, win = doc.defaultView
   const RESET_GRACE_MS = 300000
@@ -11,7 +13,7 @@ function jadeMount(host, refresh, usage, opts = {}) {
 
   const root = host.shadowRoot || host.attachShadow({ mode: "open" })
   root.replaceChildren()
-  const agUid = "jadeAg" + (jadeMount._seq = (jadeMount._seq || 0) + 1)
+  const agUid = "jadeAg" + (++jadeMountSeq)
   const { node, svgEl, svgPaths, jadeIcon, nextId } = jadeCreateIconHelpers(doc, agUid)
   node(root, "style", "", JADE_PANEL_CSS)
 

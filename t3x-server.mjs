@@ -1,4 +1,4 @@
-// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.1.3 (apiVersion 11, entries.server).
+// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.2.0 (apiVersion 11, entries.server).
 // Generated deterministically by scripts/build_bundle.py from src/shared/protocol_specs.json and src/t3x/server/{secrets,probes,scanner,self_heal,store,native_dsh,index}.mjs.
 import { spawn } from "node:child_process";
 import fsp from "node:fs/promises";
@@ -7,6 +7,7 @@ import path from "node:path";
 import fs from "node:fs";
 import http from "node:http";
 
+const JADE_SERVER_VERSION = "2.2.0";
 const PROTOCOL_SPECS = {
   "knownProtocols": [
     "auto",
@@ -1011,6 +1012,7 @@ export async function probeRelayLive(cfg, secretValue) {
     return rootUrl + ep;
   };
   const buildHeaders = (pKind) => {
+    /** @type {Record<string, string>} */
     const hdrs = { Accept: "application/json", ...extraHeaders };
     if (pKind === "anthropic_org") {
       if (!Object.keys(hdrs).some((k) => k.toLowerCase() === "x-api-key")) hdrs["x-api-key"] = token;
@@ -1040,7 +1042,7 @@ export async function probeRelayLive(cfg, secretValue) {
       }
       return await resp.json();
     } catch (err) {
-      if (err && err.name === "AbortError") {
+      if (err && typeof err === "object" && "name" in err && err.name === "AbortError") {
         lastErr = "请求超时";
         lastErrEn = "Request timed out";
       } else {
@@ -1306,6 +1308,8 @@ export async function ensureCollectorAlive(opts = {}) {
 
 const MAX_POINTS = 140;
 const RECENT_WINDOW_SEC = 7200;
+export const SERVER_VERSION =
+  typeof JADE_SERVER_VERSION === "string" && JADE_SERVER_VERSION ? JADE_SERVER_VERSION : "0.0.0-dev";
 const ROUTE_RE = /^[A-Za-z0-9_-]{8,128}$/;
 const PROVIDER_MAP = {
   codex: "codex",
@@ -1373,14 +1377,14 @@ export async function inspectJsonIntegrity(filePath) {
     JSON.parse(bakRaw.replace(/^\uFEFF/, ""));
     bakValid = true;
   } catch (err) {
-    if (err && err.code !== "ENOENT") hasBackup = true;
+    if (err && typeof err === "object" && "code" in err && err.code !== "ENOENT") hasBackup = true;
   }
   try {
     const raw = await fsp.readFile(filePath, "utf8");
     JSON.parse(raw.replace(/^\uFEFF/, ""));
     return { state: "ok", hasBackup };
   } catch (err) {
-    if (err && err.code === "ENOENT") {
+    if (err && typeof err === "object" && "code" in err && err.code === "ENOENT") {
       return { state: bakValid ? "recovered_bak" : "missing", hasBackup };
     }
     return { state: bakValid ? "recovered_bak" : "corrupt", hasBackup };
@@ -1787,7 +1791,7 @@ export async function exportDiagnostics(dir = quotaDir()) {
   } catch {}
   return {
     schemaVersion: 1,
-    version: "2.1.3",
+    version: SERVER_VERSION,
     generatedAt: new Date().toISOString(),
     platform: process.platform,
     arch: process.arch,
@@ -1809,7 +1813,7 @@ export async function exportDiagnostics(dir = quotaDir()) {
 }
 
 export async function runDoctorCheck(dir = quotaDir(), opts = {}) {
-  const serverVersion = "2.1.3";
+  const serverVersion = SERVER_VERSION;
   const webVersion = opts && typeof opts.webVersion === "string" ? opts.webVersion.trim() : "";
   const poller = opts && opts.poller ? opts.poller : null;
   const nowSec = Math.floor(Date.now() / 1000);
@@ -2322,7 +2326,7 @@ export function createNativePoller(dir, opts = {}) {
         const now = Date.now();
         for (const g of fresh) lastGood.set(g.id, { at: now, group: g });
         const all = snapshotGroups();
-        if (fresh.length) {
+        if (!stopped && fresh.length) {
           await atomicWritePrivateJson(cachePath, { at: now, groups: all }, { backup: true }).catch(() => {});
         }
         return all;
@@ -2338,7 +2342,8 @@ export function createNativePoller(dir, opts = {}) {
   const hydrated = hydrate();
   const ready = hydrated.then(() => { if (!stopped) void refreshNow(); });
   const timer = setInterval(() => { if (!stopped) void refreshNow(); }, pollMs);
-  if (timer && typeof timer.unref === "function") timer.unref();
+  const timerRef = /** @type {any} */ (timer);
+  if (timerRef && typeof timerRef.unref === "function") timerRef.unref();
 
   return {
     hydrated,
@@ -2349,16 +2354,16 @@ export function createNativePoller(dir, opts = {}) {
     stop() {
       stopped = true;
       clearInterval(timer);
+      return inFlight ? inFlight.catch(() => {}) : Promise.resolve();
     },
   };
 }
 
-// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.1.3 (apiVersion 11, entries.server).
+// Read-only + safe relay management T3X background bridge for T3 Quota Panel (apiVersion 11, entries.server).
 // Never prints, logs, or returns route tokens, plaintext API keys, or secret values. Cross-platform (Windows/macOS/Linux).
 
 
 const PORT = 48673;
-const SERVER_VERSION = "2.1.3";
 
 function triggerLoopbackRefresh() {
   return fsp
@@ -2580,5 +2585,5 @@ export async function activate(t3x) {
     const refreshedLocalSource = await triggerLoopbackRefresh();
     return { ok: true, config: next, refreshedLocalSource };
   });
-  return () => { poller.stop(); };
+  return async () => { await poller.stop(); };
 }

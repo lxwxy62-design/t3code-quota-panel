@@ -231,47 +231,64 @@ def hot_reload_t3x_server() -> None:
     )
 
 
+def _extract_changelog_notes(version: str) -> tuple[str, str]:
+    text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8").replace("\r\n", "\n")
+    pat = re.compile(rf"^##\s+{re.escape(version)}(?:\s+-\s+.*)?\s*$", re.M)
+    m = pat.search(text)
+    if not m:
+        raise SystemExit(f"[ship] CHANGELOG.md is missing section for version {version}")
+    start = m.end()
+    next_h = re.search(r"^##\s+", text[start:], re.M)
+    section = text[start : start + next_h.start()].strip() if next_h else text[start:].strip()
+    if not section:
+        raise SystemExit(f"[ship] CHANGELOG.md section for version {version} is empty")
+    first_line = next((ln.strip().lstrip("-* ").strip() for ln in section.splitlines() if ln.strip()), "")
+    short = re.sub(r"[`*]", "", first_line)
+    short = re.split(r"[。；;]", short, 1)[0].strip()
+    if len(short) > 64:
+        short = short[:63].rstrip() + "…"
+    title = f"v{version} — {short}" if short else f"v{version}"
+    notes = f"## T3 Quota Panel v{version}\n\n{section}\n"
+    return title, notes
+
+
 def publish_release(repo: str, *, skip_ui: bool = False) -> None:
     ver = run_gates(skip_ui=skip_ui, build_zip=True)
     tag = f"v{ver}"
+    rel_title, notes = _extract_changelog_notes(ver)
     dist_zip = ROOT / "dist" / f"t3code-quota-panel-{tag}.zip"
     sums_txt = ROOT / "dist" / "SHA256SUMS.txt"
-    tmp_root = Path(tempfile.mkdtemp(prefix="t3qp-pub-"))
-    clone_dir = tmp_root / "repo"
+    use_local_git = (ROOT / ".git").is_dir()
+    tmp_root = None if use_local_git else Path(tempfile.mkdtemp(prefix="t3qp-pub-"))
+    git_dir = ROOT if use_local_git else (tmp_root / "repo")
     try:
-        _run(["git", "clone", "--depth", "1", f"https://github.com/{repo}.git", str(clone_dir)])
-        _run(["git", "config", "core.autocrlf", "false"], cwd=clone_dir)
-        last_author = _run_capture(["git", "log", "-1", "--format=%an|%ae"], cwd=clone_dir).strip()
+        if not use_local_git:
+            _run(["git", "clone", "--depth", "1", f"https://github.com/{repo}.git", str(git_dir)])
+        _run(["git", "config", "core.autocrlf", "false"], cwd=git_dir)
+        last_author = _run_capture(["git", "log", "-1", "--format=%an|%ae"], cwd=git_dir).strip()
         if "|" in last_author:
             an, ae = last_author.split("|", 1)
         else:
             an, ae = repo.split("/", 1)[0], f"{repo.split('/', 1)[0]}@users.noreply.github.com"
-        _run(["git", "config", "user.name", an.strip() or repo.split("/", 1)[0]], cwd=clone_dir)
-        _run(["git", "config", "user.email", ae.strip() or f"{repo.split('/', 1)[0]}@users.noreply.github.com"], cwd=clone_dir)
-        for child in list(clone_dir.iterdir()):
-            if child.name == ".git":
-                continue
-            if child.is_dir():
-                shutil.rmtree(child)
-            else:
-                child.unlink()
-        _copy_clean_tree(ROOT, clone_dir)
-        _run(["git", "add", "-A"], cwd=clone_dir)
-        status = _run_capture(["git", "status", "--porcelain"], cwd=clone_dir).strip()
+        _run(["git", "config", "user.name", an.strip() or repo.split("/", 1)[0]], cwd=git_dir)
+        _run(["git", "config", "user.email", ae.strip() or f"{repo.split('/', 1)[0]}@users.noreply.github.com"], cwd=git_dir)
+        if not use_local_git:
+            for child in list(git_dir.iterdir()):
+                if child.name == ".git":
+                    continue
+                if child.is_dir():
+                    shutil.rmtree(child)
+                else:
+                    child.unlink()
+            _copy_clean_tree(ROOT, git_dir)
+        _run(["git", "add", "-A"], cwd=git_dir)
+        status = _run_capture(["git", "status", "--porcelain"], cwd=git_dir).strip()
         if status:
-            _run(["git", "commit", "-m", f"release({tag}): S1-S3 stability, V1-V3 polish, T1 doctor & T2 release automation"], cwd=clone_dir)
-        _run(["git", "tag", "-f", "-a", tag, "-m", f"Release {tag}"], cwd=clone_dir)
-        _run(["git", "push", "origin", "main"], cwd=clone_dir)
-        _run(["git", "push", "origin", tag, "--force"], cwd=clone_dir)
+            _run(["git", "commit", "-m", f"release({tag}): publish T3 Quota Panel {tag}"], cwd=git_dir)
+        _run(["git", "tag", "-f", "-a", tag, "-m", f"Release {tag}"], cwd=git_dir)
+        _run(["git", "push", "origin", "main"], cwd=git_dir)
+        _run(["git", "push", "origin", tag, "--force"], cwd=git_dir)
 
-        notes = (
-            f"## T3 Quota Panel {tag}\n\n"
-            "- **S1**: Flattened Antigravity `Claude / GPT` auxiliary rows directly into `section.group` (zero nested `subgrid` + animation layer drop) and added DOM diff signature skipping.\n"
-            "- **S2**: Per-source backoff circuit breaker, max 4 concurrent relay probes, atomic `.bak` backups with corruption recovery, and visibility-aware polling.\n"
-            "- **S3**: Per-carrier render isolation and RPC timeout guards.\n"
-            "- **V1–V3**: Higher-contrast auxiliary labels, slim track polish + narrow-width floor, and trend chart Y-axis gutter with crosshair scrub.\n"
-            "- **T1–T2**: Unified bilingual `doctor` (`Ctrl+K` + CLI) checking frontend/backend version sync & storage integrity, plus `scripts/ship_release.py` and CI checks.\n"
-        )
         # Wait for GitHub Actions release.yml to build and attest provenance for this tag.
         run_id = ""
         for _ in range(18):
@@ -292,12 +309,12 @@ def publish_release(repo: str, *, skip_ui: bool = False) -> None:
         if rel_check.returncode == 0:
             _run([
                 "gh", "release", "edit", tag,
-                "--repo", repo, "--title", f"{tag} — 扁平零闪隐附属池、退避熔断与备份自愈、doctor 体检及一键发版", "--notes", notes, "--latest",
+                "--repo", repo, "--title", rel_title, "--notes", notes, "--latest",
             ])
         else:
             _run([
                 "gh", "release", "create", tag, str(dist_zip), str(sums_txt),
-                "--repo", repo, "--title", f"{tag} — 扁平零闪隐附属池、退避熔断与备份自愈、doctor 体检及一键发版", "--notes", notes, "--latest",
+                "--repo", repo, "--title", rel_title, "--notes", notes, "--latest",
             ])
 
         existing = _run_capture(["gh", "release", "list", "--repo", repo, "--json", "tagName", "--limit", "50"])
@@ -307,7 +324,8 @@ def publish_release(repo: str, *, skip_ui: bool = False) -> None:
                 _run(["gh", "release", "delete", old_tag, "--yes", "--cleanup-tag", "--repo", repo])
                 print(f"[ship] Deleted superseded release & tag: {old_tag}", flush=True)
     finally:
-        shutil.rmtree(tmp_root, ignore_errors=True)
+        if tmp_root is not None:
+            shutil.rmtree(tmp_root, ignore_errors=True)
 
 
 def main() -> int:

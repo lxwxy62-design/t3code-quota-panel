@@ -4,14 +4,19 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "allowJs": true,
-    "checkJs": false,
+    "checkJs": true,
     "noEmit": true,
     "strict": false,
     "skipLibCheck": true,
     "types": []
   },
   "include": [
-    "types/contracts.d.ts",
-    "src/t3x/server/*.mjs"
+    "types/*.d.ts",
+    "src/t3x/server/*.mjs",
+    "src/ui/*.js",
+    "src/t3x/web/*.js"
+  ],
+  "exclude": [
+    "src/ui/stock_adapter.js"
   ]
 }

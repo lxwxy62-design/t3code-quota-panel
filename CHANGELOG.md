@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.2.0 - 2026-12-31
+
+完成 `A1 + A2 + A3 + A4` 架构精修：单源版本注入与动态发版说明、全仓零依赖 `tsc --checkJs` 静态类型门禁、三大核心模块拆解、本地 Git 仓直连发版，并根治 macOS `ENOTEMPTY` 测试竞态。
+
+- **单源版本注入与动态发版说明（`A1`）**：`VERSION` 作为唯一版本真相源，由 `scripts/build_bundle.py` 自动注入 `JADE_PANEL_VERSION` 与 `JADE_SERVER_VERSION`，`quota_cli.py`、`scripts/validate_schemas.py` 与全部测试动态读取 `VERSION`；`scripts/ship_release.py` 自动解析 `CHANGELOG.md` 最新版本段落作为 GitHub Release 标题与正文；`native_dsh.mjs` `stop()` 返回在途 promise 并在写盘前二次校验 `stopped`，`tests/test_t3x_server.mjs` 统一 `await dispose()` 与带重试 `rmDirSafe()`，彻底消除 macOS `ENOTEMPTY` 竞态。
+- **全仓零依赖静态类型门禁（`A2`）**：新增 `types/node-builtins.d.ts` 并补齐 `types/contracts.d.ts` 契约声明，`jsconfig.json` 开启 `"checkJs": true` 覆盖 `src/t3x/server/*.mjs`、`src/ui/*.js`（排除历史适配文件 `stock_adapter.js`）与 `src/t3x/web/*.js`，修复全部类型收窄问题，实现 `tsc --noEmit -p jsconfig.json` 零报错。
+- **模块化拆解（`A3`）**：零行为变化拆解三份 650+ 行核心文件——`src/ui/renderer.js` 拆出 `balance.js` 与 `renderer_bar.js`；`src/t3x/web/settings.js` 拆出 `settings_helpers.js` 与 `settings_form.js`；`src/t3x/web/host.js` 拆出 `alerts.js` 与 `commands.js` 并收敛为 `initT3xQuotaHost()` 函数入口。
+- **本地 Git 仓直连（`A4`）**：`t3code-quota-panel` 本地目录直连 `origin/main`（`.gitignore` 忽略 `dist/`、`.tmp/`、`*.bak`）；`scripts/ship_release.py --publish` 优先使用本地 `.git` 直接提交/打标/推送，并在非 Git 目录下保留临时克隆回退。
+
 ## 2.1.3 - 2026-12-31
 
 将 `WorkBuddy` 占位机器人图标替换为腾讯官方彩色矢量 logo（`#0ec8a9 → #01c886` 渐变圆角底 + 暖黄底晕 + 官方剪影与双目），并同步调整浅/深色品牌主色变量。

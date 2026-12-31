@@ -92,4 +92,12 @@ declare global {
     statusPriority: Record<string, number>;
     endpoints: Record<string, [string, string][]>;
   };
+  const JADE_PANEL_CSS: string;
+  const JADE_PANEL_VERSION: string;
+  const JADE_SERVER_VERSION: string;
+  const host: any;
+  interface Window {
+    __t3xCarrierPulse?: BridgeCarrierPulse;
+    __t3xQuotaSyncCount?: number;
+  }
 }

@@ -37,6 +37,13 @@ import {
   vaultBackendInfo,
 } from "../t3x-server.mjs";
 
+const REPO_ROOT = path.resolve(import.meta.dirname, "..");
+const PKG_VERSION = (await fs.readFile(path.join(REPO_ROOT, "VERSION"), "utf8")).trim();
+
+async function rmDirSafe(dir) {
+  await fs.rm(dir, { recursive: true, force: true, maxRetries: 6, retryDelay: 50 });
+}
+
 test("isValidRouteToken validates strict route format", () => {
   assert.equal(isValidRouteToken("abcDEF_123-xyz"), true);
   assert.equal(isValidRouteToken("short"), false);
@@ -152,29 +159,32 @@ test("activate serves history/health RPCs with corrupted JSON fallback and zero 
 
     const handlers = new Map();
     const dispose = await activate({ handle: (name, fn) => handlers.set(name, fn) });
-    const hist = await handlers.get("history")({ hours: 24 });
-    assert.equal(hist.samples.length, 2);
-    const agyEntry = hist.samples[0][1].find((x) => x[0] === "antigravity");
-    assert.deepEqual(agyEntry, ["antigravity", 19]);
-    assert.equal(hist.health.ok, true);
-    assert.equal(hist.relayStats["workbuddy-local"].latest, 5553);
-    assert.ok(!JSON.stringify(hist).includes(secretRoute), "route token must never leak");
+    try {
+      const hist = await handlers.get("history")({ hours: 24 });
+      assert.equal(hist.samples.length, 2);
+      const agyEntry = hist.samples[0][1].find((x) => x[0] === "antigravity");
+      assert.deepEqual(agyEntry, ["antigravity", 19]);
+      assert.equal(hist.health.ok, true);
+      assert.equal(hist.relayStats["workbuddy-local"].latest, 5553);
+      assert.ok(!JSON.stringify(hist).includes(secretRoute), "route token must never leak");
 
-    // Corrupt files on disk -> must gracefully return lastGood instead of throwing
-    await fs.writeFile(path.join(qDir, "samples.json"), "{broken", "utf8");
-    await fs.writeFile(path.join(qDir, "status.json"), "{broken", "utf8");
-    const histFallback = await handlers.get("history")({ hours: 24 });
-    assert.equal(histFallback.samples.length, 2);
-    const healthFallback = await handlers.get("health")();
-    assert.equal(healthFallback.ok, true);
-    assert.ok(!JSON.stringify(healthFallback).includes(secretRoute));
-    if (typeof dispose === "function") dispose();
+      // Corrupt files on disk -> must gracefully return lastGood instead of throwing
+      await fs.writeFile(path.join(qDir, "samples.json"), "{broken", "utf8");
+      await fs.writeFile(path.join(qDir, "status.json"), "{broken", "utf8");
+      const histFallback = await handlers.get("history")({ hours: 24 });
+      assert.equal(histFallback.samples.length, 2);
+      const healthFallback = await handlers.get("health")();
+      assert.equal(healthFallback.ok, true);
+      assert.ok(!JSON.stringify(healthFallback).includes(secretRoute));
+    } finally {
+      if (typeof dispose === "function") await dispose();
+    }
   } finally {
     if (oldHome === undefined) delete process.env.HOME;
     else process.env.HOME = oldHome;
     if (oldUserProfile === undefined) delete process.env.USERPROFILE;
     else process.env.USERPROFILE = oldUserProfile;
-    await fs.rm(tmpHome, { recursive: true, force: true });
+    await rmDirSafe(tmpHome);
   }
 });
 
@@ -263,57 +273,61 @@ test("v1.2.0 security guards and relay CRUD/test/scan RPCs never leak secrets", 
     assert.ok(p404.message.includes("账户模式"));
 
     const handlers = new Map();
-    await activate({ handle: (name, fn) => handlers.set(name, fn) });
-    const secret = "sk-ultra-secret-value-999";
-    const saved = await handlers.get("relaySave")({
-      label: "Demo NA",
-      baseURL: mockUrl,
-      protocol: "newapi-user",
-      carrier: "balances",
-      secretValue: secret,
-      userId: "42",
-      warnBelow: 5,
-      hotBelow: 1,
-    });
-    assert.equal(saved.ok, true);
-    assert.ok(!JSON.stringify(saved).includes(secret), "relaySave response must never leak secret");
-    const relaysDisk = await fs.readFile(path.join(tmpHome, ".t3", "dsh-go-quota", "relays.json"), "utf8");
-    const secretsDisk = await fs.readFile(path.join(tmpHome, ".t3", "dsh-go-quota", "secrets.json"), "utf8");
-    assert.ok(!relaysDisk.includes(secret), "relays.json must never store plaintext secret");
-    if (process.platform === "win32") {
-      assert.ok(!secretsDisk.includes(secret) && secretsDisk.includes("dpapi:"), "secrets.json must DPAPI-encrypt secrets on Windows");
-    } else {
-      assert.ok(secretsDisk.includes(secret), "secrets.json stores secret locally with 0600 on POSIX");
+    const dispose = await activate({ handle: (name, fn) => handlers.set(name, fn) });
+    try {
+      const secret = "sk-ultra-secret-value-999";
+      const saved = await handlers.get("relaySave")({
+        label: "Demo NA",
+        baseURL: mockUrl,
+        protocol: "newapi-user",
+        carrier: "balances",
+        secretValue: secret,
+        userId: "42",
+        warnBelow: 5,
+        hotBelow: 1,
+      });
+      assert.equal(saved.ok, true);
+      assert.ok(!JSON.stringify(saved).includes(secret), "relaySave response must never leak secret");
+      const relaysDisk = await fs.readFile(path.join(tmpHome, ".t3", "dsh-go-quota", "relays.json"), "utf8");
+      const secretsDisk = await fs.readFile(path.join(tmpHome, ".t3", "dsh-go-quota", "secrets.json"), "utf8");
+      assert.ok(!relaysDisk.includes(secret), "relays.json must never store plaintext secret");
+      if (process.platform === "win32") {
+        assert.ok(!secretsDisk.includes(secret) && secretsDisk.includes("dpapi:"), "secrets.json must DPAPI-encrypt secrets on Windows");
+      } else {
+        assert.ok(secretsDisk.includes(secret), "secrets.json stores secret locally with 0600 on POSIX");
+      }
+
+      const listed = await handlers.get("relaysList")();
+      assert.equal(listed.relays.length, 1);
+      assert.equal(listed.relays[0].hasSecret, true);
+      assert.ok(!JSON.stringify(listed).includes(secret), "relaysList must never leak secret");
+
+      const scanned = await handlers.get("scanLocalSources")();
+      assert.ok(scanned.candidates.some((c) => c.id === "demo-relay" && c.apiKeyEnv === "DEMO_RELAY_KEY"));
+
+      const cfgRes = await handlers.get("configSet")({ copilotProbe: false });
+      assert.equal(cfgRes.ok, true);
+      assert.equal(cfgRes.config.copilotProbe, false);
+
+      const hist = await handlers.get("history")({ hours: 24 });
+      assert.equal(hist.relayMeta["demo-na"].warnBelow, 5);
+      assert.equal(hist.relayMeta["demo-na"].hotBelow, 1);
+
+      const del = await handlers.get("relayDelete")({ slug: "demo-na" });
+      assert.equal(del.ok, true);
+      assert.equal(del.relays.length, 0);
+      const secretsAfter = JSON.parse(await fs.readFile(path.join(tmpHome, ".t3", "dsh-go-quota", "secrets.json"), "utf8"));
+      assert.deepEqual(secretsAfter, {});
+    } finally {
+      if (typeof dispose === "function") await dispose();
     }
-
-    const listed = await handlers.get("relaysList")();
-    assert.equal(listed.relays.length, 1);
-    assert.equal(listed.relays[0].hasSecret, true);
-    assert.ok(!JSON.stringify(listed).includes(secret), "relaysList must never leak secret");
-
-    const scanned = await handlers.get("scanLocalSources")();
-    assert.ok(scanned.candidates.some((c) => c.id === "demo-relay" && c.apiKeyEnv === "DEMO_RELAY_KEY"));
-
-    const cfgRes = await handlers.get("configSet")({ copilotProbe: false });
-    assert.equal(cfgRes.ok, true);
-    assert.equal(cfgRes.config.copilotProbe, false);
-
-    const hist = await handlers.get("history")({ hours: 24 });
-    assert.equal(hist.relayMeta["demo-na"].warnBelow, 5);
-    assert.equal(hist.relayMeta["demo-na"].hotBelow, 1);
-
-    const del = await handlers.get("relayDelete")({ slug: "demo-na" });
-    assert.equal(del.ok, true);
-    assert.equal(del.relays.length, 0);
-    const secretsAfter = JSON.parse(await fs.readFile(path.join(tmpHome, ".t3", "dsh-go-quota", "secrets.json"), "utf8"));
-    assert.deepEqual(secretsAfter, {});
   } finally {
     srv.close();
     if (oldHome === undefined) delete process.env.HOME;
     else process.env.HOME = oldHome;
     if (oldUserProfile === undefined) delete process.env.USERPROFILE;
     else process.env.USERPROFILE = oldUserProfile;
-    await fs.rm(tmpHome, { recursive: true, force: true });
+    await rmDirSafe(tmpHome);
   }
 });
 
@@ -378,23 +392,27 @@ test("v1.3.0 bilingual probes, error priority, self-heal, budget ledger, GLM Cod
 
     // B1: budget ledger save/test/history without any HTTP call or secret
     const handlers = new Map();
-    await activate({ handle: (name, fn) => handlers.set(name, fn) });
-    const bTest = await handlers.get("relayTest")({ protocol: "budget", budgetTotal: 50 });
-    assert.equal(bTest.ok, true);
-    assert.ok(bTest.messageEn && !cjkRe.test(bTest.messageEn), bTest.messageEn);
-    const bSave = await handlers.get("relaySave")({ label: "OpenAI Budget", protocol: "budget", carrier: "balances", budgetTotal: 50, budgetProvider: "openai", unit: "$" });
-    assert.equal(bSave.ok, true);
-    const hist = await handlers.get("history")({ hours: 24 });
-    assert.equal(hist.budgets.length, 1);
-    assert.equal(hist.budgets[0].budgetTotal, 50);
-    assert.equal(hist.budgets[0].budgetProvider, "openai");
+    const dispose = await activate({ handle: (name, fn) => handlers.set(name, fn) });
+    try {
+      const bTest = await handlers.get("relayTest")({ protocol: "budget", budgetTotal: 50 });
+      assert.equal(bTest.ok, true);
+      assert.ok(bTest.messageEn && !cjkRe.test(bTest.messageEn), bTest.messageEn);
+      const bSave = await handlers.get("relaySave")({ label: "OpenAI Budget", protocol: "budget", carrier: "balances", budgetTotal: 50, budgetProvider: "openai", unit: "$" });
+      assert.equal(bSave.ok, true);
+      const hist = await handlers.get("history")({ hours: 24 });
+      assert.equal(hist.budgets.length, 1);
+      assert.equal(hist.budgets[0].budgetTotal, 50);
+      assert.equal(hist.budgets[0].budgetProvider, "openai");
+    } finally {
+      if (typeof dispose === "function") await dispose();
+    }
   } finally {
     srv.close();
     if (oldHome === undefined) delete process.env.HOME;
     else process.env.HOME = oldHome;
     if (oldUserProfile === undefined) delete process.env.USERPROFILE;
     else process.env.USERPROFILE = oldUserProfile;
-    await fs.rm(tmpHome, { recursive: true, force: true });
+    await rmDirSafe(tmpHome);
   }
 });
 
@@ -442,19 +460,23 @@ test("v1.4.0 protocol contract fixtures, async batched DPAPI, cache, and relayEr
       relayErrors: { "bad-relay": { status: 401, code: "invalid_key", retryAfterSec: 540 } },
     }), "utf8");
     const handlers = new Map();
-    await activate({ handle: (name, fn) => handlers.set(name, fn) });
-    const list = await handlers.get("relaysList")();
-    assert.equal(list.relays.length, 1);
-    assert.deepEqual(list.relays[0].lastError, { status: 401, code: "invalid_key", retryAfterSec: 540 });
-    const health = await handlers.get("health")();
-    assert.equal(health.relayErrors["bad-relay"].status, 401);
+    const dispose = await activate({ handle: (name, fn) => handlers.set(name, fn) });
+    try {
+      const list = await handlers.get("relaysList")();
+      assert.equal(list.relays.length, 1);
+      assert.deepEqual(list.relays[0].lastError, { status: 401, code: "invalid_key", retryAfterSec: 540 });
+      const health = await handlers.get("health")();
+      assert.equal(health.relayErrors["bad-relay"].status, 401);
+    } finally {
+      if (typeof dispose === "function") await dispose();
+    }
   } finally {
     clearSecretsCache();
     if (oldHome === undefined) delete process.env.HOME;
     else process.env.HOME = oldHome;
     if (oldUserProfile === undefined) delete process.env.USERPROFILE;
     else process.env.USERPROFILE = oldUserProfile;
-    await fs.rm(tmpHome, { recursive: true, force: true });
+    await rmDirSafe(tmpHome);
   }
 });
 
@@ -526,13 +548,17 @@ test("v2.0.0 smart detect, export/import template scrubbing, diagnostics, localD
     assert.ok(!diagStr.includes("sk-9876543210") && !diagStr.includes("xyz123456789") && !diagStr.includes("me@example.com"));
 
     const handlers = new Map();
-    await activate({ handle: (name, fn) => handlers.set(name, fn) });
-    await handlers.get("relaySave")({ id: "lt-live", label: "LT Live", protocol: "litellm", baseURL: mockUrl, secretValue: "sk-lt-secret" });
-    const ret = await handlers.get("relayRetry")({ slug: "lt-live" });
-    assert.equal(ret.ok, true);
-    assert.equal(ret.balance, 87.5);
-    const exp = await handlers.get("relaysExport")();
-    assert.ok(!JSON.stringify(exp).includes("sk-lt-secret"));
+    const dispose = await activate({ handle: (name, fn) => handlers.set(name, fn) });
+    try {
+      await handlers.get("relaySave")({ id: "lt-live", label: "LT Live", protocol: "litellm", baseURL: mockUrl, secretValue: "sk-lt-secret" });
+      const ret = await handlers.get("relayRetry")({ slug: "lt-live" });
+      assert.equal(ret.ok, true);
+      assert.equal(ret.balance, 87.5);
+      const exp = await handlers.get("relaysExport")();
+      assert.ok(!JSON.stringify(exp).includes("sk-lt-secret"));
+    } finally {
+      if (typeof dispose === "function") await dispose();
+    }
   } finally {
     srv.close();
     clearSecretsCache();
@@ -540,7 +566,7 @@ test("v2.0.0 smart detect, export/import template scrubbing, diagnostics, localD
     else process.env.HOME = oldHome;
     if (oldUserProfile === undefined) delete process.env.USERPROFILE;
     else process.env.USERPROFILE = oldUserProfile;
-    await fs.rm(tmpHome, { recursive: true, force: true });
+    await rmDirSafe(tmpHome);
   }
 });
 
@@ -591,7 +617,7 @@ test("v2.0.1 native DSH poller hydrates t3x_live_cache, probes OpenCode Go + Wor
     await poller.ready;
     await poller.refreshNow();
     const groups = poller.getGroups();
-    poller.stop();
+    await poller.stop();
     assert.ok(groups.some((g) => g.id === "dsh-go"), JSON.stringify(groups));
     assert.ok(groups.some((g) => g.id === "dsh-relay-workbuddy-local" && g.windows[0].label.includes("6053")), JSON.stringify(groups));
     assert.ok(!JSON.stringify(groups).includes(secretKey), "secret must never leak in builtinGroups");
@@ -600,13 +626,16 @@ test("v2.0.1 native DSH poller hydrates t3x_live_cache, probes OpenCode Go + Wor
     assert.ok(Array.isArray(cacheDoc.groups) && cacheDoc.groups.length >= 2);
     const handlers = new Map();
     const dispose = await activate({ handle: (name, fn) => handlers.set(name, fn) });
-    await new Promise((r) => setTimeout(r, 80));
-    const live = await handlers.get("liveGroups")();
-    assert.ok(Array.isArray(live.groups) && live.groups.length >= 2);
-    const hist = await handlers.get("history")({ hours: 24 });
-    assert.ok(Array.isArray(hist.builtinGroups) && hist.builtinGroups.length >= 2);
-    assert.ok(!JSON.stringify(hist).includes(secretKey));
-    if (typeof dispose === "function") dispose();
+    try {
+      await new Promise((r) => setTimeout(r, 80));
+      const live = await handlers.get("liveGroups")();
+      assert.ok(Array.isArray(live.groups) && live.groups.length >= 2);
+      const hist = await handlers.get("history")({ hours: 24 });
+      assert.ok(Array.isArray(hist.builtinGroups) && hist.builtinGroups.length >= 2);
+      assert.ok(!JSON.stringify(hist).includes(secretKey));
+    } finally {
+      if (typeof dispose === "function") await dispose();
+    }
   } finally {
     srv.close();
     clearSecretsCache();
@@ -616,7 +645,7 @@ test("v2.0.1 native DSH poller hydrates t3x_live_cache, probes OpenCode Go + Wor
     else process.env.USERPROFILE = oldUserProfile;
     if (oldKey === undefined) delete process.env.OPENCODE_API_KEY;
     else process.env.OPENCODE_API_KEY = oldKey;
-    await fs.rm(tmpHome, { recursive: true, force: true });
+    await rmDirSafe(tmpHome);
   }
 });
 
@@ -652,7 +681,7 @@ test("v2.1.1 atomicWritePrivateJson backup + corruption recovery & inspectJsonIn
     const badInfo = await inspectJsonIntegrity(target);
     assert.equal(badInfo.state, "corrupt");
   } finally {
-    await fs.rm(tmpDir, { recursive: true, force: true });
+    await rmDirSafe(tmpDir);
   }
 });
 
@@ -713,8 +742,8 @@ test("v2.1.1 circuit breaker backoff, concurrency cap <= 4, force bypass, and do
     const failHitsForced = [...hitCounts.entries()].filter(([k]) => String(k).startsWith("/fail")).reduce((s, [, v]) => s + v, 0);
     assert.ok(failHitsForced > failHitsBefore, "force refresh must bypass cooldown");
 
-    const docMatch = await runDoctorCheck(qDir, { webVersion: "2.1.3", poller });
-    assert.equal(docMatch.version, "2.1.3");
+    const docMatch = await runDoctorCheck(qDir, { webVersion: PKG_VERSION, poller });
+    assert.equal(docMatch.version, PKG_VERSION);
     assert.equal(docMatch.checks.versionSync.ok, true);
     assert.equal(docMatch.total, 6);
     assert.ok(!JSON.stringify(docMatch).includes(secretKey), "doctor output must never leak secrets");
@@ -726,14 +755,17 @@ test("v2.1.1 circuit breaker backoff, concurrency cap <= 4, force bypass, and do
     // Also confirm activate() wires doctor RPC and history returns serverVersion
     const handlers = new Map();
     const dispose = await activate({ handle: (name, fn) => handlers.set(name, fn) });
-    assert.equal(typeof handlers.get("doctor"), "function");
-    const rpcDoc = await handlers.get("doctor")({ webVersion: "2.1.3" });
-    assert.equal(rpcDoc.version, "2.1.3");
-    assert.equal(rpcDoc.checks.versionSync.ok, true);
-    const histDoc = await handlers.get("history")({ hours: 24 });
-    assert.equal(histDoc.serverVersion, "2.1.3");
-    if (typeof dispose === "function") dispose();
-    poller.stop();
+    try {
+      assert.equal(typeof handlers.get("doctor"), "function");
+      const rpcDoc = await handlers.get("doctor")({ webVersion: PKG_VERSION });
+      assert.equal(rpcDoc.version, PKG_VERSION);
+      assert.equal(rpcDoc.checks.versionSync.ok, true);
+      const histDoc = await handlers.get("history")({ hours: 24 });
+      assert.equal(histDoc.serverVersion, PKG_VERSION);
+    } finally {
+      if (typeof dispose === "function") await dispose();
+      await poller.stop();
+    }
   } finally {
     srv.close();
     clearSecretsCache();
@@ -743,6 +775,6 @@ test("v2.1.1 circuit breaker backoff, concurrency cap <= 4, force bypass, and do
     else process.env.USERPROFILE = oldUserProfile;
     if (oldKey === undefined) delete process.env.T3QP_TEST_KEY;
     else process.env.T3QP_TEST_KEY = oldKey;
-    await fs.rm(tmpHome, { recursive: true, force: true });
+    await rmDirSafe(tmpHome);
   }
 });

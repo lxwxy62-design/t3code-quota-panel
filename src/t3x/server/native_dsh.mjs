@@ -400,7 +400,7 @@ export function createNativePoller(dir, opts = {}) {
         const now = Date.now();
         for (const g of fresh) lastGood.set(g.id, { at: now, group: g });
         const all = snapshotGroups();
-        if (fresh.length) {
+        if (!stopped && fresh.length) {
           await atomicWritePrivateJson(cachePath, { at: now, groups: all }, { backup: true }).catch(() => {});
         }
         return all;
@@ -416,7 +416,8 @@ export function createNativePoller(dir, opts = {}) {
   const hydrated = hydrate();
   const ready = hydrated.then(() => { if (!stopped) void refreshNow(); });
   const timer = setInterval(() => { if (!stopped) void refreshNow(); }, pollMs);
-  if (timer && typeof timer.unref === "function") timer.unref();
+  const timerRef = /** @type {any} */ (timer);
+  if (timerRef && typeof timerRef.unref === "function") timerRef.unref();
 
   return {
     hydrated,
@@ -427,6 +428,7 @@ export function createNativePoller(dir, opts = {}) {
     stop() {
       stopped = true;
       clearInterval(timer);
+      return inFlight ? inFlight.catch(() => {}) : Promise.resolve();
     },
   };
 }

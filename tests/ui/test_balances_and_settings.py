@@ -2,9 +2,13 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
+
+_ROOT = Path(__file__).resolve().parent.parent.parent
 
 
 def run_balances_and_settings_tests(page, t3x_web_js: str) -> None:
+    pkg_version = (_ROOT / "VERSION").read_text(encoding="utf-8").strip()
     out = page.evaluate(
         r"""async ([t3xWebSrc]) => {
           const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -289,7 +293,7 @@ def run_balances_and_settings_tests(page, t3x_web_js: str) -> None:
 
     # O3 (low-quota one-time desktop alerts) + O4 (Ctrl+K command palette registration & execution)
     o34 = page.evaluate(
-        r"""async ([t3xWebSrc]) => {
+        r"""async ([t3xWebSrc, pkgVersion]) => {
           const wait = (ms) => new Promise((r) => setTimeout(r, ms));
           const store = new Map();
           const subs = new Map();
@@ -323,8 +327,8 @@ def run_balances_and_settings_tests(page, t3x_web_js: str) -> None:
             agent: { useLimits: () => curLimits, useUsage: () => null },
             server: { call: async (n) => {
               if (n === "refresh") { refreshCalls++; return { ok: true, history: { health: { ok: true, statusAt: Date.now() }, relayMeta: {} } }; }
-              if (n === "exportDiagnostics") return { schemaVersion: 1, version: "2.1.3", ok: true };
-              if (n === "doctor") return { schemaVersion: 1, version: "2.1.3", ok: true, passed: 6, total: 6, hints: [] };
+              if (n === "exportDiagnostics") return { schemaVersion: 1, version: pkgVersion, ok: true };
+              if (n === "doctor") return { schemaVersion: 1, version: pkgVersion, ok: true, passed: 6, total: 6, hints: [] };
               if (n === "history") return { health: { ok: true, statusAt: Date.now() }, relayMeta: {} };
               return null;
             } },
@@ -386,11 +390,11 @@ def run_balances_and_settings_tests(page, t3x_web_js: str) -> None:
             toastCount: toasts.length, cmdCountAfterDispose,
           };
         }""",
-        [t3x_web_js],
+        [t3x_web_js, pkg_version],
     )
     assert o34["hasNotifySetting"] is True, o34
     assert o34["alertsWhenOff"] == 0 and o34["alertsFirstOn"] == 2 and o34["alertsDedup"] == 2, o34
     assert o34["cmdIds"] == ["quota-doctor", "quota-export-diagnostics", "quota-refresh", "quota-toggle-mode", "quota-toggle-summary"], o34
     assert o34["refreshCalls"] == 1 and o34["remAfterToggle"] is False and o34["sumAfterToggle"] == "ring", o34
-    assert o34["copiedDiag"] == "2.1.3" and o34["copiedDoctor"] == 6 and o34["toastCount"] == 5 and o34["cmdCountAfterDispose"] == 0, o34
+    assert o34["copiedDiag"] == pkg_version and o34["copiedDoctor"] == 6 and o34["toastCount"] == 5 and o34["cmdCountAfterDispose"] == 0, o34
     print("O3_O4_ALERTS_AND_COMMANDS_OK:", json.dumps(o34, ensure_ascii=False))

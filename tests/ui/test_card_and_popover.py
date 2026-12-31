@@ -3,9 +3,13 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
+
+_ROOT = Path(__file__).resolve().parent.parent.parent
 
 
 def run_card_and_popover_tests(page, t3x_web_js: str) -> None:
+    pkg_version = (_ROOT / "VERSION").read_text(encoding="utf-8").strip()
     res = page.evaluate(
         r"""async ([t3xWebSrc]) => {
           function makeReactHost(initLimits, locale = "zh") {
@@ -429,7 +433,7 @@ def run_card_and_popover_tests(page, t3x_web_js: str) -> None:
 
     # S1 + S3 regression: 10 repeated identical updates keep exact expanded aux DOM identity, opacity===1, zero clip, and isolate malformed rows
     s13 = page.evaluate(
-        r"""async () => {
+        r"""async ([pkgVersion]) => {
           const wait = (ms) => new Promise((r) => setTimeout(r, ms));
           const now = new Date().toISOString();
           const t = (h) => new Date(Date.now() + h * 3600000).toISOString();
@@ -449,12 +453,12 @@ def run_card_and_popover_tests(page, t3x_web_js: str) -> None:
           card.appendChild(m);
           document.body.appendChild(card);
           const v = jadeMount(m, async () => {}, () => {}, { persist: false, open: true });
-          v.update(providers, [], null, { hydrated: true, panelVersion: "2.1.1", history: { serverVersion: "2.1.3" } });
+          v.update(providers, [], null, { hydrated: true, panelVersion: "2.1.1", history: { serverVersion: pkgVersion } });
           m.shadowRoot.querySelector(".aux-toggle-btn").click();
           await wait(200);
           const auxHead0 = m.shadowRoot.querySelector(".aux-head");
           const auxLines0 = [...m.shadowRoot.querySelectorAll(".line.aux-line")];
-          for (let i = 0; i < 10; i++) v.update(providers, [], null, { hydrated: true, panelVersion: "2.1.1", history: { serverVersion: "2.1.3" } });
+          for (let i = 0; i < 10; i++) v.update(providers, [], null, { hydrated: true, panelVersion: "2.1.1", history: { serverVersion: pkgVersion } });
           const auxHead1 = m.shadowRoot.querySelector(".aux-head");
           const auxLines1 = [...m.shadowRoot.querySelectorAll(".line.aux-line")];
           const sameIdentity = auxHead0 === auxHead1 && auxLines0.length === 2 && auxLines0[0] === auxLines1[0] && auxLines0[1] === auxLines1[1];
@@ -471,7 +475,7 @@ def run_card_and_popover_tests(page, t3x_web_js: str) -> None:
           await wait(40);
           const mismatchHint = m.shadowRoot.querySelector(".pop-ver-hint")?.textContent || "";
           m.shadowRoot.querySelector(".more-pop").hidePopover?.();
-          v.update(providers, [], null, { hydrated: true, panelVersion: "2.1.3", history: { serverVersion: "2.1.3" } });
+          v.update(providers, [], null, { hydrated: true, panelVersion: pkgVersion, history: { serverVersion: pkgVersion } });
           m.shadowRoot.querySelector(".menu-btn").click();
           await wait(40);
           const matchedHintCount = m.shadowRoot.querySelectorAll(".pop-ver-hint").length;
@@ -496,7 +500,8 @@ def run_card_and_popover_tests(page, t3x_web_js: str) -> None:
           v.dispose();
           card.remove();
           return { sameIdentity, opacities, unusedStamp, cappedCls, cappedTitle, mismatchHint, matchedHintCount, zeroClip, renderThrow, groupErrCount, survivingGroups };
-        }"""
+        }""",
+        [pkg_version],
     )
     assert s13["sameIdentity"] is True and s13["opacities"] == ["1", "1", "1"] and s13["unusedStamp"] == "未消耗" and s13["zeroClip"] is True, s13
     assert s13["cappedCls"] is True and "周额已用尽" in s13["cappedTitle"], s13

@@ -356,6 +356,7 @@ export async function probeRelayLive(cfg, secretValue) {
     return rootUrl + ep;
   };
   const buildHeaders = (pKind) => {
+    /** @type {Record<string, string>} */
     const hdrs = { Accept: "application/json", ...extraHeaders };
     if (pKind === "anthropic_org") {
       if (!Object.keys(hdrs).some((k) => k.toLowerCase() === "x-api-key")) hdrs["x-api-key"] = token;
@@ -385,7 +386,7 @@ export async function probeRelayLive(cfg, secretValue) {
       }
       return await resp.json();
     } catch (err) {
-      if (err && err.name === "AbortError") {
+      if (err && typeof err === "object" && "name" in err && err.name === "AbortError") {
         lastErr = "请求超时";
         lastErrEn = "Request timed out";
       } else {

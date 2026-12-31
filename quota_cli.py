@@ -34,7 +34,14 @@ from all_quota_source import (
 )
 from legacy import install
 
-CLI_VERSION = "2.1.3"
+def _read_cli_version() -> str:
+    try:
+        return (Path(__file__).resolve().parent / "VERSION").read_text(encoding="utf-8").strip() or "0.0.0-dev"
+    except OSError:
+        return "0.0.0-dev"
+
+
+CLI_VERSION = _read_cli_version()
 SCHEMA_VERSION = 1
 LOCAL_TZ = datetime.now().astimezone().tzinfo
 

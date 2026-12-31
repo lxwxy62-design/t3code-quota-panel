@@ -4,7 +4,7 @@
 
 简体中文 | [English](README.en.md) | [在线演示](https://lxwxy62-design.github.io/t3code-quota-panel/docs/demo.html)（[源码](docs/demo.html)） | [安全策略](SECURITY.md)
 
-一个嵌在 [T3 Code](https://t3.codes) 会话详情卡最底部的企业级极简跨平台额度面板（**`v2.1.3`**）：**扁平零闪隐附属池（根治 `Claude / GPT` 展开空白）+ DOM 签名防抖**、**零截断自适应列宽与三向零遮挡菜单**、**后台退避熔断（并发 ≤ 4）与 `.bak` 原子备份自愈**、**单源渲染隔离**、**前后端一键体检 `doctor`（`Ctrl+K` + CLI）**、**`scripts/ship_release.py` 单命令发版与热更**；**DSH（OpenCode Go / WorkBuddy）与全部中转原生常驻在 `t3x-server` 后端，零 `spawnSync` / 零热路径同步阻塞 I/O**；打通官方组织账单、LiteLLM 及主流中转生态，支持可选低额度提醒、细横条/圆环切换、本机时区与双语 Skill。
+一个嵌在 [T3 Code](https://t3.codes) 会话详情卡最底部的企业级极简跨平台额度面板（**`v2.2.0`**）：**单源版本注入 + 全仓零依赖 `checkJs` 静态类型门禁 + 模块化架构**、**扁平零闪隐附属池（根治 `Claude / GPT` 展开空白）+ DOM 签名防抖**、**零截断自适应列宽与三向零遮挡菜单**、**后台退避熔断（并发 ≤ 4）与 `.bak` 原子备份自愈**、**单源渲染隔离**、**前后端一键体检 `doctor`（`Ctrl+K` + CLI）**、**`scripts/ship_release.py` 单命令发版与热更**；**DSH（OpenCode Go / WorkBuddy）与全部中转原生常驻在 `t3x-server` 后端，零 `spawnSync` / 零热路径同步阻塞 I/O**；打通官方组织账单、LiteLLM 及主流中转生态，支持可选低额度提醒、细横条/圆环切换、本机时区与双语 Skill。
 
 ![收起与展开卡片（浅色）](screenshots/card-light.png)
 ![收起与展开卡片（深色）](screenshots/card-dark.png)

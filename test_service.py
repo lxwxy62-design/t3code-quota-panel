@@ -676,7 +676,7 @@ class Service(unittest.TestCase):
         # CLI v2 schemaVersion + export-diagnostics scrubbing + relay-probe SSRF guard
         doc = cli.doctor()
         self.assertEqual(doc["schemaVersion"], 1)
-        self.assertEqual(doc["version"], "2.1.3")
+        self.assertEqual(doc["version"], (Path(__file__).resolve().parent / "VERSION").read_text(encoding="utf-8").strip())
         self.assertIn("storageIntegrity", doc)
         self.assertIn("versionSync", doc)
         self.assertIn("vaultBackend", doc)
