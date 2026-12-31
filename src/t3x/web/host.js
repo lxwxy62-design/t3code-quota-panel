@@ -4,6 +4,9 @@
   const SLOT_ATTR = "data-t3x-quota-slot";
   const ITEMS_SELECTOR = ".group\\/details-items";
   const HISTORY_POLL_MS = 60000;
+  const PANEL_VERSION = "2.1.1";
+  const EMPTY_ARR = [];
+  const SERVER_CALL_TIMEOUT_MS = 8000;
 
   let knownNames = [];
   let knownCatalog = [];
@@ -39,16 +42,28 @@
   }
 
   let sharedHistory = null;
+  let lastHistoryFetchAt = 0;
   const historyListeners = new Set();
   const canServerCall = () => !!(host.server && typeof host.server.call === "function");
+  function callServerSafe(method, params, timeoutMs = SERVER_CALL_TIMEOUT_MS) {
+    if (!canServerCall()) return Promise.reject(new Error("server unavailable"));
+    let timer = null;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`RPC timeout: ${method}`)), timeoutMs);
+    });
+    return Promise.race([Promise.resolve().then(() => host.server.call(method, params)), timeout]).finally(() => {
+      if (timer) clearTimeout(timer);
+    });
+  }
   function setSharedHistory(next) {
     sharedHistory = next || null;
     for (const fn of historyListeners) { try { fn(sharedHistory); } catch {} }
   }
   async function fetchSharedHistory() {
     if (!canServerCall()) return null;
+    lastHistoryFetchAt = Date.now();
     try {
-      const hData = await host.server.call("history", { hours: 168 });
+      const hData = await callServerSafe("history", { hours: 168 });
       if (hData && typeof hData === "object") setSharedHistory(hData);
       return hData;
     } catch { return null; }
@@ -59,8 +74,9 @@
     if (!canServerCall()) return;
     if (refreshInFlight) return refreshInFlight;
     refreshInFlight = (async () => {
-      const res = await host.server.call("refresh");
+      const res = await callServerSafe("refresh");
       lastManualRefreshAt = Date.now();
+      lastHistoryFetchAt = lastManualRefreshAt;
       if (res && res.history && typeof res.history === "object") setSharedHistory(res.history);
       else await fetchSharedHistory();
     })();
@@ -72,8 +88,26 @@
       historyListeners.add(setHist);
       setHist(sharedHistory);
       if (canServerCall()) fetchSharedHistory();
-      const id = setInterval(() => { if (canServerCall()) fetchSharedHistory(); }, HISTORY_POLL_MS);
-      return () => { historyListeners.delete(setHist); clearInterval(id); };
+      const id = setInterval(() => {
+        if (!canServerCall()) return;
+        if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+        fetchSharedHistory();
+      }, HISTORY_POLL_MS);
+      const onVis = () => {
+        if (typeof document !== "undefined" && document.visibilityState === "visible" && canServerCall() && Date.now() - lastHistoryFetchAt > 15000) {
+          fetchSharedHistory();
+        }
+      };
+      if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+        document.addEventListener("visibilitychange", onVis);
+      }
+      return () => {
+        historyListeners.delete(setHist);
+        clearInterval(id);
+        if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
+          document.removeEventListener("visibilitychange", onVis);
+        }
+      };
     }, []);
     return hist;
   }
@@ -238,10 +272,10 @@
     if (!sentAlertsRef.current) sentAlertsRef.current = new Set(normalizeHiddenNames(readRawPref("notifiedAlerts", [])));
     const [refreshTick, bumpRefresh] = React.useReducer((n) => n + 1, 0);
     const usageBundle = React.useMemo(() => (u24 || u7d || u30d ? { "24h": u24, "7d": u7d, "30d": u30d } : null), [u24, u7d, u30d]);
-    const builtinGroups = (history && Array.isArray(history.builtinGroups)) ? history.builtinGroups : [];
+    const builtinGroups = (history && Array.isArray(history.builtinGroups)) ? history.builtinGroups : EMPTY_ARR;
     const mergedState = React.useMemo(() => mergeBuiltinGroups(state, builtinGroups), [state, builtinGroups]);
     const rawData = quotaDataFromHost(mergedState);
-    const budgets = (history && Array.isArray(history.budgets)) ? history.budgets : [];
+    const budgets = (history && Array.isArray(history.budgets)) ? history.budgets : EMPTY_ARR;
     const nextData = React.useMemo(() => ({
       ...rawData,
       providers: applyBudgetLedgers(rawData.providers, budgets, usageBundle),
@@ -575,11 +609,39 @@
         order: 40,
         run: async () => {
           if (!canServerCall()) return;
-          const diag = await host.server.call("exportDiagnostics");
+          const diag = await callServerSafe("exportDiagnostics");
           const text = JSON.stringify(diag || {}, null, 2);
           if (host.system && typeof host.system.copy === "function") await host.system.copy(text);
           else if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") await navigator.clipboard.writeText(text);
           toastCmd("已复制脱敏诊断 JSON", "Copied sanitized diagnostics JSON");
+        },
+      },
+      {
+        id: "quota-doctor",
+        title: () => tCmd("额度面板一键体检", "Run Quota Panel Doctor"),
+        description: () => tCmd("检查前后端版本同步、数据源连通与存储完整性并复制报告", "Check version sync, source connectivity & storage integrity and copy report"),
+        keywords: ["quota", "doctor", "health", "check", "体检", "诊断", "版本"],
+        order: 50,
+        run: async () => {
+          if (!canServerCall()) return;
+          const report = await callServerSafe("doctor", { webVersion: PANEL_VERSION });
+          const text = JSON.stringify(report || {}, null, 2);
+          if (host.system && typeof host.system.copy === "function") await host.system.copy(text);
+          else if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") await navigator.clipboard.writeText(text);
+          const passed = report && Number.isFinite(report.passed) ? report.passed : 0;
+          const total = report && Number.isFinite(report.total) ? report.total : 0;
+          const firstHint = report && Array.isArray(report.hints) && report.hints[0] ? report.hints[0] : null;
+          if (firstHint) {
+            toastCmd(
+              `体检 ${passed}/${total}：${firstHint.zh}（已复制报告）`,
+              `Doctor ${passed}/${total}: ${firstHint.en} (copied)`
+            );
+          } else {
+            toastCmd(
+              `体检通过 ${passed}/${total}，已复制脱敏报告`,
+              `Doctor passed ${passed}/${total}, report copied`
+            );
+          }
         },
       },
     ];

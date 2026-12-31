@@ -1,4 +1,4 @@
-// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.1.0 (apiVersion 11, entries.server).
+// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.1.1 (apiVersion 11, entries.server).
 // Generated deterministically by scripts/build_bundle.py from src/shared/protocol_specs.json and src/t3x/server/{secrets,probes,scanner,self_heal,store,native_dsh,index}.mjs.
 import { spawn } from "node:child_process";
 import fsp from "node:fs/promises";
@@ -364,12 +364,21 @@ export function hostSummary(rawUrl) {
   }
 }
 
-export async function atomicWritePrivateJson(filePath, obj) {
+export async function atomicWritePrivateJson(filePath, obj, opts = {}) {
   await fsp.mkdir(path.dirname(filePath), { recursive: true });
   const tmp = path.join(path.dirname(filePath), `.${path.basename(filePath)}.${process.pid}.${Date.now()}.tmp`);
   const payload = JSON.stringify(obj, null, 2) + "\n";
   try {
     await fsp.writeFile(tmp, payload, { encoding: "utf8", mode: 0o600 });
+    if (opts && opts.backup === true) {
+      const bakPath = `${filePath}.bak`;
+      try {
+        await fsp.copyFile(filePath, bakPath);
+        if (process.platform !== "win32") {
+          try { await fsp.chmod(bakPath, 0o600); } catch {}
+        }
+      } catch {}
+    }
     await fsp.rename(tmp, filePath);
     if (process.platform !== "win32") {
       try { await fsp.chmod(filePath, 0o600); } catch {}
@@ -384,7 +393,12 @@ export async function readJsonFile(filePath, fallback) {
     const raw = await fsp.readFile(filePath, "utf8");
     return JSON.parse(raw.replace(/^\uFEFF/, ""));
   } catch {
-    return fallback;
+    try {
+      const bakRaw = await fsp.readFile(`${filePath}.bak`, "utf8");
+      return JSON.parse(bakRaw.replace(/^\uFEFF/, ""));
+    } catch {
+      return fallback;
+    }
   }
 }
 
@@ -1323,19 +1337,53 @@ export function localDayKey(tsMs) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+function recordLastGood(lastGoodKey, parsed) {
+  if (lastGoodKey === "samples" && Array.isArray(parsed)) lastGoodSamples = parsed;
+  else if (lastGoodKey === "relays" && parsed && typeof parsed === "object" && !Array.isArray(parsed)) lastGoodRelays = parsed;
+  else if (lastGoodKey === "status" && parsed && typeof parsed === "object" && !Array.isArray(parsed)) lastGoodStatus = parsed;
+}
+
 export async function readJsonSafe(filePath, fallback, lastGoodKey) {
   try {
     const raw = await fsp.readFile(filePath, "utf8");
     const parsed = JSON.parse(raw.replace(/^\uFEFF/, ""));
-    if (lastGoodKey === "samples" && Array.isArray(parsed)) lastGoodSamples = parsed;
-    else if (lastGoodKey === "relays" && parsed && typeof parsed === "object" && !Array.isArray(parsed)) lastGoodRelays = parsed;
-    else if (lastGoodKey === "status" && parsed && typeof parsed === "object" && !Array.isArray(parsed)) lastGoodStatus = parsed;
+    recordLastGood(lastGoodKey, parsed);
     return parsed;
   } catch {
+    try {
+      const bakRaw = await fsp.readFile(`${filePath}.bak`, "utf8");
+      const bakParsed = JSON.parse(bakRaw.replace(/^\uFEFF/, ""));
+      recordLastGood(lastGoodKey, bakParsed);
+      return bakParsed;
+    } catch {}
     if (lastGoodKey === "samples" && lastGoodSamples !== null) return lastGoodSamples;
     if (lastGoodKey === "relays" && lastGoodRelays !== null) return lastGoodRelays;
     if (lastGoodKey === "status" && lastGoodStatus !== null) return lastGoodStatus;
     return fallback;
+  }
+}
+
+export async function inspectJsonIntegrity(filePath) {
+  const bakPath = `${filePath}.bak`;
+  let hasBackup = false;
+  let bakValid = false;
+  try {
+    const bakRaw = await fsp.readFile(bakPath, "utf8");
+    hasBackup = true;
+    JSON.parse(bakRaw.replace(/^\uFEFF/, ""));
+    bakValid = true;
+  } catch (err) {
+    if (err && err.code !== "ENOENT") hasBackup = true;
+  }
+  try {
+    const raw = await fsp.readFile(filePath, "utf8");
+    JSON.parse(raw.replace(/^\uFEFF/, ""));
+    return { state: "ok", hasBackup };
+  } catch (err) {
+    if (err && err.code === "ENOENT") {
+      return { state: bakValid ? "recovered_bak" : "missing", hasBackup };
+    }
+    return { state: bakValid ? "recovered_bak" : "corrupt", hasBackup };
   }
 }
 
@@ -1739,7 +1787,7 @@ export async function exportDiagnostics(dir = quotaDir()) {
   } catch {}
   return {
     schemaVersion: 1,
-    version: "2.1.0",
+    version: "2.1.1",
     generatedAt: new Date().toISOString(),
     platform: process.platform,
     arch: process.arch,
@@ -1760,10 +1808,141 @@ export async function exportDiagnostics(dir = quotaDir()) {
   };
 }
 
+export async function runDoctorCheck(dir = quotaDir(), opts = {}) {
+  const serverVersion = "2.1.1";
+  const webVersion = opts && typeof opts.webVersion === "string" ? opts.webVersion.trim() : "";
+  const poller = opts && opts.poller ? opts.poller : null;
+  const nowSec = Math.floor(Date.now() / 1000);
+  const storageFiles = ["samples.json", "relay_balances.json", "relays.json", "status.json", "t3x_live_cache.json"];
+  const [rawStatus, items, secrets, vaultBackend, integrityEntries] = await Promise.all([
+    readJsonSafe(path.join(dir, "status.json"), null, "status"),
+    readJsonFile(path.join(dir, "relays.json"), { relays: [] }).then((raw) =>
+      Array.isArray(raw) ? raw.filter((x) => x && typeof x === "object") : (raw && Array.isArray(raw.relays) ? raw.relays.filter((x) => x && typeof x === "object") : [])
+    ),
+    loadSecretsMap(dir),
+    vaultBackendInfo(),
+    Promise.all(storageFiles.map(async (fn) => [fn, await inspectJsonIntegrity(path.join(dir, fn))])),
+  ]);
+  const storage = Object.fromEntries(integrityEntries);
+  const corruptFiles = storageFiles.filter((fn) => storage[fn].state === "corrupt");
+  const recoveredFiles = storageFiles.filter((fn) => storage[fn].state === "recovered_bak");
+
+  const relayErrors = sanitizeRelayErrors(rawStatus && rawStatus.relayErrors);
+  const relayMetrics = sanitizeRelayMetrics(rawStatus && rawStatus.relayMetrics);
+  const health = buildHealthSummary(rawStatus, items.length, nowSec, vaultBackend);
+  const uiRelays = items.map((it) => sanitizeRelayForUi(it, secrets, relayErrors, relayMetrics));
+  const budgetCount = uiRelays.filter((r) => r.protocol === "budget").length;
+  const missingSecretCount = uiRelays.filter((r) => r.protocol !== "budget" && !r.hasSecret).length;
+
+  const groups = poller && typeof poller.getGroups === "function" ? poller.getGroups() : [];
+  const circuits = poller && typeof poller.getCircuitState === "function" ? poller.getCircuitState() : {};
+  const openCircuits = Object.entries(circuits).filter(([, c]) => c && c.openUntilMs > Date.now()).map(([k]) => k);
+
+  const versionSyncOk = !webVersion || webVersion === serverVersion;
+  const checks = {
+    versionSync: {
+      ok: versionSyncOk,
+      serverVersion,
+      webVersion: webVersion || null,
+    },
+    nativePoller: {
+      ok: groups.length > 0 || openCircuits.length === 0,
+      groupCount: groups.length,
+      groupIds: groups.map((g) => String(g.id || "")).filter(Boolean),
+      circuits,
+    },
+    collector: {
+      ok: Boolean(health.ok),
+      ageSec: health.ageSec,
+      stale: health.stale,
+      sources: health.sources,
+      staleFallback: health.staleFallback,
+    },
+    relays: {
+      ok: missingSecretCount === 0 && Object.keys(relayErrors).length === 0,
+      configuredCount: uiRelays.length,
+      budgetCount,
+      missingSecretCount,
+      relayErrors,
+      relayMetrics,
+    },
+    vault: {
+      ok: Boolean(vaultBackend),
+      backend: vaultBackend,
+    },
+    storage: {
+      ok: corruptFiles.length === 0,
+      files: storage,
+      corruptFiles,
+      recoveredFiles,
+    },
+  };
+
+  const hints = [];
+  if (!versionSyncOk) {
+    hints.push({
+      code: "version_mismatch",
+      zh: `前后端版本不一致（前端 v${webVersion} / 后台 v${serverVersion}），请在 T3 Code 扩展页更新或重载 T3 额度面板`,
+      en: `Frontend/backend version mismatch (web v${webVersion} / server v${serverVersion}). Update or reload T3 Quota Panel in Extensions.`,
+    });
+  }
+  if (corruptFiles.length) {
+    hints.push({
+      code: "storage_corrupt",
+      zh: `检测到损坏的本地数据文件：${corruptFiles.join(", ")}`,
+      en: `Corrupted local data files detected: ${corruptFiles.join(", ")}`,
+    });
+  }
+  if (missingSecretCount > 0) {
+    hints.push({
+      code: "missing_secret",
+      zh: `有 ${missingSecretCount} 个中转/官方源缺少可用密钥或环境变量`,
+      en: `${missingSecretCount} relay/official source(s) are missing a usable secret or env var.`,
+    });
+  }
+  if (Object.keys(relayErrors).length > 0) {
+    hints.push({
+      code: "relay_errors",
+      zh: `部分中转源最近探测失败：${Object.keys(relayErrors).join(", ")}`,
+      en: `Recent probe errors on relay source(s): ${Object.keys(relayErrors).join(", ")}`,
+    });
+  }
+  if (openCircuits.length > 0) {
+    hints.push({
+      code: "circuit_open",
+      zh: `以下来源处于退避熔断中：${openCircuits.join(", ")}`,
+      en: `Source(s) currently in backoff cooldown: ${openCircuits.join(", ")}`,
+    });
+  }
+  if (health.stale) {
+    hints.push({
+      code: "collector_stale",
+      zh: "本地采集器状态偏旧或未运行，可通过刷新触发自愈",
+      en: "Local collector status is stale or stopped; click Refresh to trigger self-heal.",
+    });
+  }
+
+  const checkList = Object.values(checks);
+  const passed = checkList.filter((c) => c.ok).length;
+  return {
+    schemaVersion: 1,
+    version: serverVersion,
+    generatedAt: new Date().toISOString(),
+    ok: corruptFiles.length === 0 && versionSyncOk,
+    passed,
+    total: checkList.length,
+    checks,
+    hints,
+  };
+}
+
 const NATIVE_OPENCODE_URL = "https://opencode.ai/zen/go/v1/usage";
 const NATIVE_CACHE_FILE = "t3x_live_cache.json";
 const NATIVE_TTL_MS = 1800 * 1000;
 const NATIVE_POLL_MS = 60 * 1000;
+const MAX_RELAY_CONCURRENCY = 4;
+const CIRCUIT_BASE_MS = 60 * 1000;
+const CIRCUIT_MAX_MS = 15 * 60 * 1000;
 const NATIVE_CARRIER_LABELS = {
   dsh: "DSH",
   claude: "Claude",
@@ -1954,10 +2133,56 @@ function nativeTodayBurn(rawBalStore, slug, curBal, nowSec) {
   return spent > 0 ? spent : 0;
 }
 
+async function mapWithConcurrency(items, limit, fn) {
+  const list = Array.isArray(items) ? items : [];
+  if (!list.length) return [];
+  const cap = Math.max(1, Math.min(limit, list.length));
+  const results = new Array(list.length);
+  let cursor = 0;
+  const workers = Array.from({ length: cap }, async () => {
+    while (true) {
+      const idx = cursor++;
+      if (idx >= list.length) break;
+      results[idx] = await fn(list[idx], idx);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+
+function recordCircuitOk(circuits, key, nowMs, latencyMs = 0) {
+  if (!circuits || !key) return;
+  circuits.set(key, { fails: 0, nextRetryAt: 0, lastError: "", lastOkAt: nowMs, latencyMs: Math.max(0, Math.round(latencyMs)) });
+}
+
+function recordCircuitFail(circuits, key, nowMs, errCode = "unreachable") {
+  if (!circuits || !key) return;
+  const prev = circuits.get(key);
+  const fails = (prev && prev.fails ? prev.fails : 0) + 1;
+  const base = Math.min(CIRCUIT_MAX_MS, CIRCUIT_BASE_MS * (2 ** Math.min(fails - 1, 6)));
+  const jitter = Math.round(base * (0.05 + Math.random() * 0.1));
+  circuits.set(key, {
+    fails,
+    nextRetryAt: nowMs + base + jitter,
+    lastError: String(errCode || "unreachable").slice(0, 32),
+    lastOkAt: prev && prev.lastOkAt ? prev.lastOkAt : 0,
+    latencyMs: prev && prev.latencyMs ? prev.latencyMs : 0,
+  });
+}
+
+function isCircuitOpen(circuits, key, nowMs, force) {
+  if (force || !circuits || !key) return false;
+  const c = circuits.get(key);
+  return Boolean(c && c.nextRetryAt > nowMs);
+}
+
 export async function probeBuiltinsOnce(dir, opts = {}) {
   const nowMs = Date.now();
   const nowSec = Math.floor(nowMs / 1000);
   const checkedAt = new Date(nowMs).toISOString();
+  const circuits = opts.circuits instanceof Map ? opts.circuits : null;
+  const force = Boolean(opts.force);
+  const concurrency = Math.max(1, Math.min(MAX_RELAY_CONCURRENCY, Number(opts.concurrency || MAX_RELAY_CONCURRENCY)));
   const [rawRelaysDoc, secrets, rawBalStore] = await Promise.all([
     readJsonFile(path.join(dir, "relays.json"), { relays: [] }),
     loadSecretsMap(dir),
@@ -1966,19 +2191,44 @@ export async function probeBuiltinsOnce(dir, opts = {}) {
   const existingRelays = Array.isArray(rawRelaysDoc) ? rawRelaysDoc : (Array.isArray(rawRelaysDoc && rawRelaysDoc.relays) ? rawRelaysDoc.relays : []);
   const relayCfgs = await discoverDshRelaysNative(existingRelays);
 
+  const probeGo = async () => {
+    if (isCircuitOpen(circuits, "dsh-go", nowMs, force)) return null;
+    const t0 = Date.now();
+    try {
+      const wins = await fetchOpenCodeGoNative(opts.goOpts || {});
+      if (wins && wins.length) {
+        recordCircuitOk(circuits, "dsh-go", Date.now(), Date.now() - t0);
+        return wins;
+      }
+      recordCircuitFail(circuits, "dsh-go", Date.now(), "empty_or_auth");
+      return null;
+    } catch {
+      recordCircuitFail(circuits, "dsh-go", Date.now(), "unreachable");
+      return null;
+    }
+  };
+
   const [goWins, relayResults] = await Promise.all([
-    fetchOpenCodeGoNative(opts.goOpts || {}).catch(() => null),
-    Promise.all(relayCfgs.map(async (cfg) => {
+    probeGo(),
+    mapWithConcurrency(relayCfgs, concurrency, async (cfg) => {
+      const cKey = cfg.slug;
+      if (isCircuitOpen(circuits, cKey, nowMs, force)) return null;
+      const t0 = Date.now();
       try {
         const secret = await resolveSecretForRelay(cfg, secrets);
         if (!secret) return null;
         const probe = await probeRelayLive(cfg, secret);
-        if (!probe || !probe.ok) return null;
+        if (!probe || !probe.ok) {
+          recordCircuitFail(circuits, cKey, Date.now(), (probe && probe.code) || "probe_failed");
+          return null;
+        }
+        recordCircuitOk(circuits, cKey, Date.now(), Number(probe.latencyMs) || (Date.now() - t0));
         return { cfg, probe };
       } catch {
+        recordCircuitFail(circuits, cKey, Date.now(), "unreachable");
         return null;
       }
-    })),
+    }),
   ]);
 
   const groups = [];
@@ -2020,8 +2270,22 @@ export function createNativePoller(dir, opts = {}) {
   const cachePath = path.join(dir, NATIVE_CACHE_FILE);
   const pollMs = Number(opts.pollMs || NATIVE_POLL_MS);
   const lastGood = new Map();
+  const circuits = new Map();
   let inFlight = null;
   let stopped = false;
+
+  const getCircuitState = () => {
+    const out = {};
+    for (const [k, c] of circuits.entries()) {
+      out[k] = {
+        fails: c.fails || 0,
+        openUntilMs: c.nextRetryAt || 0,
+        lastOkAt: c.lastOkAt || 0,
+        latencyMs: c.latencyMs || 0,
+      };
+    }
+    return out;
+  };
 
   const snapshotGroups = () => {
     const now = Date.now();
@@ -2045,17 +2309,21 @@ export function createNativePoller(dir, opts = {}) {
     }
   };
 
-  const refreshNow = async () => {
+  const refreshNow = async (refreshOpts = {}) => {
     if (stopped) return snapshotGroups();
-    if (inFlight) return inFlight;
+    if (inFlight && !(refreshOpts && refreshOpts.force)) return inFlight;
+    if (inFlight && refreshOpts && refreshOpts.force) {
+      await inFlight;
+      if (stopped) return snapshotGroups();
+    }
     inFlight = (async () => {
       try {
-        const fresh = await probeBuiltinsOnce(dir, opts);
+        const fresh = await probeBuiltinsOnce(dir, { ...opts, circuits, force: Boolean(refreshOpts && refreshOpts.force) });
         const now = Date.now();
         for (const g of fresh) lastGood.set(g.id, { at: now, group: g });
         const all = snapshotGroups();
         if (fresh.length) {
-          await atomicWritePrivateJson(cachePath, { at: now, groups: all }).catch(() => {});
+          await atomicWritePrivateJson(cachePath, { at: now, groups: all }, { backup: true }).catch(() => {});
         }
         return all;
       } catch {
@@ -2076,6 +2344,7 @@ export function createNativePoller(dir, opts = {}) {
     hydrated,
     ready,
     getGroups: snapshotGroups,
+    getCircuitState,
     refreshNow,
     stop() {
       stopped = true;
@@ -2084,7 +2353,7 @@ export function createNativePoller(dir, opts = {}) {
   };
 }
 
-// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.1.0 (apiVersion 11, entries.server).
+// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.1.1 (apiVersion 11, entries.server).
 // Never prints, logs, or returns route tokens, plaintext API keys, or secret values. Cross-platform (Windows/macOS/Linux).
 
 
@@ -2135,7 +2404,7 @@ export async function activate(t3x) {
   });
   t3x.handle("health", async () => loadHealth());
   t3x.handle("refresh", async () => {
-    const [refreshedLocalSource] = await Promise.all([triggerLoopbackRefresh(), poller.refreshNow()]);
+    const [refreshedLocalSource] = await Promise.all([triggerLoopbackRefresh(), poller.refreshNow({ force: true })]);
     const history = await loadHistory(168);
     return { ok: true, refreshedLocalSource, at: Date.now(), health: history.health, history: { ...history, builtinGroups: poller.getGroups() } };
   });
@@ -2232,8 +2501,8 @@ export async function activate(t3x) {
     if (hb !== null) entry.hotBelow = hb;
     const next = items.filter((it) => slugifyRelayId(it.id || it.slug || it.label || "") !== slug);
     next.push(entry);
-    await atomicWritePrivateJson(path.join(dir, "relays.json"), { relays: next });
-    const [refreshedLocalSource] = isBudget ? [true] : await Promise.all([triggerLoopbackRefresh(), poller.refreshNow()]);
+    await atomicWritePrivateJson(path.join(dir, "relays.json"), { relays: next }, { backup: true });
+    const [refreshedLocalSource] = isBudget ? [true] : await Promise.all([triggerLoopbackRefresh(), poller.refreshNow({ force: true })]);
     return { ok: true, refreshedLocalSource, relays: next.map((it) => sanitizeRelayForUi(it, secrets)) };
   });
   t3x.handle("relayDelete", async (params) => {
@@ -2243,7 +2512,7 @@ export async function activate(t3x) {
     const [items, secrets] = await Promise.all([readRelaysDoc(), loadSecretsMap(dir)]);
     const removed = items.filter((it) => slugifyRelayId(it.id || it.slug || it.label || "") === slug);
     const next = items.filter((it) => slugifyRelayId(it.id || it.slug || it.label || "") !== slug);
-    await atomicWritePrivateJson(path.join(dir, "relays.json"), { relays: next });
+    await atomicWritePrivateJson(path.join(dir, "relays.json"), { relays: next }, { backup: true });
     let secChanged = false;
     for (const r of removed) {
       const ref = String(r.secretRef || "");
@@ -2253,7 +2522,7 @@ export async function activate(t3x) {
       }
     }
     if (secChanged) await saveSecretsMap(secrets, dir);
-    const [refreshedLocalSource] = await Promise.all([triggerLoopbackRefresh(), poller.refreshNow()]);
+    const [refreshedLocalSource] = await Promise.all([triggerLoopbackRefresh(), poller.refreshNow({ force: true })]);
     return { ok: true, refreshedLocalSource, relays: next.map((it) => sanitizeRelayForUi(it, secrets)) };
   });
   t3x.handle("relayTest", async (params) => {
@@ -2276,7 +2545,7 @@ export async function activate(t3x) {
     if (!target) return { ok: false, error: "未找到来源", errorEn: "Source not found" };
     const secret = await resolveSecretForRelay(target, secrets);
     const probe = await probeRelayLive(target, secret);
-    const [refreshedLocalSource] = await Promise.all([triggerLoopbackRefresh(), poller.refreshNow()]);
+    const [refreshedLocalSource] = await Promise.all([triggerLoopbackRefresh(), poller.refreshNow({ force: true })]);
     return { ...probe, refreshedLocalSource };
   });
   t3x.handle("relaysExport", async () => exportRelaysTemplate(await readRelaysDoc()));
@@ -2286,12 +2555,18 @@ export async function activate(t3x) {
     const res = importRelaysTemplate(params && params.template, items);
     if (!res.ok) return res;
     if (res.added > 0) {
-      await atomicWritePrivateJson(path.join(dir, "relays.json"), { relays: res.relays });
-      await Promise.all([triggerLoopbackRefresh(), poller.refreshNow()]);
+      await atomicWritePrivateJson(path.join(dir, "relays.json"), { relays: res.relays }, { backup: true });
+      await Promise.all([triggerLoopbackRefresh(), poller.refreshNow({ force: true })]);
     }
     return { ok: true, added: res.added, skipped: res.skipped, rejected: res.rejected, relays: res.relays.map((it) => sanitizeRelayForUi(it, secrets)) };
   });
   t3x.handle("exportDiagnostics", async () => exportDiagnostics(quotaDir()));
+  t3x.handle("doctor", async (params) =>
+    runDoctorCheck(quotaDir(), {
+      webVersion: params && typeof params.webVersion === "string" ? params.webVersion : "",
+      poller,
+    })
+  );
   t3x.handle("scanLocalSources", async () => {
     const items = await readRelaysDoc();
     return { candidates: await scanLocalConfigSources(items) };
@@ -2300,7 +2575,7 @@ export async function activate(t3x) {
     const cur = await readCollectorConfig();
     const next = { ...cur };
     if (params && typeof params.copilotProbe === "boolean") next.copilotProbe = params.copilotProbe;
-    await atomicWritePrivateJson(path.join(quotaDir(), "config.json"), next);
+    await atomicWritePrivateJson(path.join(quotaDir(), "config.json"), next, { backup: true });
     const refreshedLocalSource = await triggerLoopbackRefresh();
     return { ok: true, config: next, refreshedLocalSource };
   });

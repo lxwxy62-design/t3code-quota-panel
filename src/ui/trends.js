@@ -133,8 +133,9 @@ function jadeCreateTrendsModule(ctx) {
     svg.setAttribute("aria-roledescription", tr("趋势图，按左右方向键查看采样点", "Chart, use Left/Right arrows to inspect points"))
     readBadge.setAttribute("aria-live", "polite")
     const sLine = svgEl("line", { class:"scrub-line", x1:0, y1:4, x2:0, y2:36, stroke:color, "stroke-width":1, "stroke-opacity":"0.55", "stroke-dasharray":"2 2", visibility:"hidden" })
+    const sHLine = svgEl("line", { class:"scrub-hline", x1:0, y1:0, x2:240, y2:0, stroke:"var(--sub)", "stroke-width":"0.75", "stroke-opacity":"0.32", "stroke-dasharray":"2 2", visibility:"hidden" })
     const sDot = svgEl("circle", { class:"scrub-dot", cx:0, cy:0, r:2.8, fill:color, stroke:"var(--pop-bg)", "stroke-width":"1.4", visibility:"hidden" })
-    svg.append(sLine, sDot)
+    svg.append(sLine, sHLine, sDot)
     let activeIdx = -1
     const showIdx = (idx) => {
       activeIdx = Math.max(0, Math.min(pts.length - 1, idx))
@@ -143,17 +144,23 @@ function jadeCreateTrendsModule(ctx) {
       sLine.setAttribute("x1", best.x.toFixed(1))
       sLine.setAttribute("x2", best.x.toFixed(1))
       sLine.setAttribute("visibility", "visible")
+      sHLine.setAttribute("y1", best.y.toFixed(1))
+      sHLine.setAttribute("y2", best.y.toFixed(1))
+      sHLine.setAttribute("visibility", "visible")
       sDot.setAttribute("cx", best.x.toFixed(1))
       sDot.setAttribute("cy", best.y.toFixed(1))
       sDot.setAttribute("visibility", "visible")
       readBadge.textContent = best.label
+      readBadge.classList.add("scrubbing")
     }
     const clearScrub = () => {
       activeIdx = -1
       if (endDot) endDot.setAttribute("visibility", "visible")
       sLine.setAttribute("visibility", "hidden")
+      sHLine.setAttribute("visibility", "hidden")
       sDot.setAttribute("visibility", "hidden")
       readBadge.textContent = defaultText
+      readBadge.classList.remove("scrubbing")
     }
     svg.addEventListener("pointermove", (ev) => {
       const rect = svg.getBoundingClientRect()
@@ -276,12 +283,17 @@ function jadeCreateTrendsModule(ctx) {
         node(div,"div","note",points.length?tr("等待更多采样","Waiting for samples"):tr("暂无采样","No samples yet"))
         continue
       }
+      const plotWrap=node(div,"div","plot-wrap")
+      const axes=node(plotWrap,"div","plot-axes")
+      node(axes,"span","plot-axis top","100%")
+      node(axes,"span","plot-axis bot","0%")
       const svg=svgEl("svg",{class:"plot",viewBox:"0 0 240 40",preserveAspectRatio:"none",role:"img","aria-label":rowDisp(r)+" "+modeTag+" "+tr("趋势","trend")})
-      div.append(svg)
+      plotWrap.append(svg)
       const color=lineColor(r)
       for(const y of [4,20,36]){
         const attrs = {d:"M0 "+y+"H240",stroke:"var(--edge-soft)","stroke-width":1}
         if(y===20) attrs["stroke-dasharray"]="2 3"
+        else if(y===4) attrs["stroke-dasharray"]="1 3"
         svg.append(svgEl("path",attrs))
       }
       const defs=svgEl("defs")
@@ -352,12 +364,17 @@ function jadeCreateTrendsModule(ctx) {
       const pad=Math.max(1,(maxV-minV)*0.15)
       const lo=Math.max(0,minV-pad), hi=maxV+pad
       const span=Math.max(1,hi-lo)
+      const plotWrap=node(div,"div","plot-wrap")
+      const axes=node(plotWrap,"div","plot-axes")
+      node(axes,"span","plot-axis top",fmtWithUnit(hi, unit))
+      node(axes,"span","plot-axis bot",fmtWithUnit(lo, unit))
       const svg=svgEl("svg",{class:"plot",viewBox:"0 0 240 40",preserveAspectRatio:"none",role:"img","aria-label":pretty+tr(" 余额走势"," balance trend")})
-      div.append(svg)
+      plotWrap.append(svg)
       const color = ownerRow && ownerRow.key !== "balances" ? lineColor(ownerRow) : (matchedCh ? "var(--line-balances)" : "var(--line-dsh)")
       for(const y of [4,20,36]){
         const attrs = {d:"M0 "+y+"H240",stroke:"var(--edge-soft)","stroke-width":1}
         if(y===20) attrs["stroke-dasharray"]="2 3"
+        else if(y===4) attrs["stroke-dasharray"]="1 3"
         svg.append(svgEl("path",attrs))
       }
       const defs=svgEl("defs")

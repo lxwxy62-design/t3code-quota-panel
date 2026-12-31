@@ -676,7 +676,11 @@ class Service(unittest.TestCase):
         # CLI v2 schemaVersion + export-diagnostics scrubbing + relay-probe SSRF guard
         doc = cli.doctor()
         self.assertEqual(doc["schemaVersion"], 1)
-        self.assertEqual(doc["version"], "2.1.0")
+        self.assertEqual(doc["version"], "2.1.1")
+        self.assertIn("storageIntegrity", doc)
+        self.assertIn("versionSync", doc)
+        self.assertIn("vaultBackend", doc)
+        self.assertIn("hints", doc)
         (q.ROOT / "failures.log").write_text("Bearer secret123 sk-1234567890 /quota/abcdefghijkl user@example.com\n", encoding="utf-8")
         diag = cli.export_diagnostics()
         self.assertEqual(diag["schemaVersion"], 1)
@@ -686,6 +690,21 @@ class Service(unittest.TestCase):
         bad_probe = cli.relay_probe("http://evil.example.com/v1", env_name="NOPE")
         self.assertFalse(bad_probe["ok"])
         self.assertEqual(bad_probe["code"], "unsafe_url")
+
+    def test_v211_atomic_bak_recovery_and_doctor_integrity(self):
+        state_file = q.ROOT / "samples.json"
+        q._atomic_write_json(state_file, [[1, {"codex": [1, []]}]], compact=True)
+        q._atomic_write_json(state_file, [[2, {"codex": [2, []]}]], compact=True)
+        bak_file = q.ROOT / "samples.json.bak"
+        self.assertTrue(bak_file.is_file())
+        # Corrupt primary JSON -> _safe_read_json must transparently recover from .bak
+        state_file.write_text("{corrupt", encoding="utf-8")
+        recovered = q._safe_read_json(state_file, [])
+        self.assertEqual(recovered, [[1, {"codex": [1, []]}]])
+        doc = cli.doctor(lang="en")
+        self.assertEqual(doc["storageIntegrity"]["samples.json"], "recovered_bak")
+        self.assertIn(doc["vaultBackend"], ("dpapi", "keychain", "libsecret", "file-0600"))
+        self.assertIsInstance(doc["versionSync"]["ok"], bool)
 
     def test_v201_last_payload_preload_zero_503(self):
         q._reset_runtime_state()
@@ -730,7 +749,24 @@ class Service(unittest.TestCase):
             self.assertEqual(st_doc["relayErrors"]["bad-auth"]["status"], 401)
             self.assertNotIn("bad.example.com", json.dumps(st_doc))
 
-    @unittest.skipUnless(install.target.is_file(), "Requires local stock T3 Code server.asar")
+    def test_legacy_unknown_build_rejected(self):
+        with self.assertRaises(RuntimeError):
+            install.require_compatible(b"unknown build")
+
+    @staticmethod
+    def _has_compatible_legacy_asar() -> bool:
+        if not install.target.is_file():
+            return False
+        try:
+            raw_sha = install.sha(install.target.read_bytes())
+            if raw_sha == install.stock_sha:
+                return True
+            bak = install.backup / (raw_sha + ".original.asar")
+            return bak.is_file() and install.sha(bak.read_bytes()) == install.stock_sha
+        except OSError:
+            return False
+
+    @unittest.skipUnless(_has_compatible_legacy_asar.__func__(), "Requires matching legacy stock T3 Code server.asar")
     def test_version(self):
         with self.assertRaises(RuntimeError):
             install.require_compatible(b"unknown build")

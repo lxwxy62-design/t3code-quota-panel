@@ -28,6 +28,10 @@ def _read_lf(path: Path) -> str:
     return path.read_text(encoding="utf-8").replace("\r\n", "\n").replace("\r", "\n")
 
 
+def _read_version() -> str:
+    return _read_lf(ROOT / "VERSION").strip()
+
+
 def _load_protocol_specs() -> dict:
     return json.loads(_read_lf(ROOT / "src" / "shared" / "protocol_specs.json"))
 
@@ -175,8 +179,9 @@ def _check_or_write(path: Path, expected: str, check: bool) -> bool:
 
 def build_t3x_web_js() -> str:
     web = ROOT / "src" / "t3x" / "web"
+    ver = _read_version()
     hdr = (
-        "// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v2.1.0.\n"
+        f"// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v{ver}.\n"
         "// Generated deterministically by scripts/build_bundle.py from src/t3x/web/{identity,settings,host}.js.\n"
         "return (function () {\n"
     )
@@ -260,8 +265,9 @@ def build_t3x_server_mjs() -> str:
         bodies.append(body)
     merged_imports = _merge_node_imports(raw_imports)
     specs_js = "const PROTOCOL_SPECS = " + json.dumps(_load_protocol_specs(), ensure_ascii=False, indent=2) + ";"
+    ver = _read_version()
     hdr = [
-        "// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.1.0 (apiVersion 11, entries.server).",
+        f"// Read-only + safe relay management T3X background bridge for T3 Quota Panel v{ver} (apiVersion 11, entries.server).",
         "// Generated deterministically by scripts/build_bundle.py from src/shared/protocol_specs.json and src/t3x/server/{secrets,probes,scanner,self_heal,store,native_dsh,index}.mjs.",
         *merged_imports,
         "",

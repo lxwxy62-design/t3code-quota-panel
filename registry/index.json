@@ -5,21 +5,21 @@
     {
       "id": "t3-quota-panel",
       "name": "T3 额度面板",
-      "version": "2.1.0",
-      "description": "T3 Code 跨平台企业级额度面板：零截断自适应列宽与三向零遮挡菜单；常驻零掉线 Codex / Antigravity / DSH 与官方账单、LiteLLM 及多中转余额；可选低额度桌面提醒、Ctrl+K 快捷命令、细横条/圆环切换、智能探测/预算账本 2.0、中英跟随与本机时区及双语 Skill。",
+      "version": "2.1.1",
+      "description": "T3 Code 跨平台企业级额度面板：扁平零闪隐附属池与零截断自适应列宽、三向零遮挡菜单；常驻零掉线 Codex / Antigravity / DSH 与官方账单、LiteLLM 及多中转余额；退避熔断与原子备份恢复、单源隔离、一键体检 doctor、可选低额度提醒、Ctrl+K 命令、横条/圆环切换与双语 Skill。",
       "author": "lxwxy62-design",
       "locales": {
         "en": {
           "name": "T3 Quota Panel",
-          "description": "Cross-platform quota panel for T3 Code: zero-clip adaptive grid, 3-way non-overlapping menu, always-on DSH, OpenAI/Anthropic Org, LiteLLM & relays. Optional low-quota alerts, Ctrl+K commands, bar/ring toggle, smart detect, Budget 2.0, local TZ & bilingual Skill."
+          "description": "Cross-platform T3 Code quota panel: flat zero-flicker aux rows, adaptive grid, 3-way menu, always-on DSH, OpenAI/Anthropic Org, LiteLLM & relays. Backoff circuit breaker, .bak recovery, doctor CLI/command, optional alerts, Ctrl+K actions, bar/ring toggle & bilingual Skill."
         }
       },
       "manifest": "../plugin.json",
       "sha256": {
-        "plugin.json": "73a2c8d1dc27c9e3d3d165f52d991816ee1a6094dba81f1429d2aa7bde507871",
-        "quota.js": "59b4d78ed65972719662e55ba9b92a3cd301cd05c4ea4387ef89fdac32521d23",
-        "t3x-web.js": "31721767e633d895555f28b28350af2cedac60d51fffe43f4a34c55bf12789f2",
-        "t3x-server.mjs": "81fe76ded2ef2743c1eed6efd51852e27fb4db84047652db71a93e07dba86fed"
+        "plugin.json": "cfdb448fa3e21c7d45843155e902899cff3e3b236bdc05c64c88a02ea78749a1",
+        "quota.js": "522b940c0ebe0564f86eeac98f9ce2bee37cbdf1d313b2560b79a3cc777a9818",
+        "t3x-web.js": "ea9ac22bbbff93a50fe4ab8e2e2f265cac52e143df61bbba02e734a6088a8f4c",
+        "t3x-server.mjs": "671bf24f56adf091556afa05bad2f37c42ff6d711415f7c8842f18c041c18c07"
       }
     }
   ]

@@ -8,6 +8,7 @@ import {
   hostSummary,
   isSafeRelPath,
   isSafeRelayUrl,
+  loadSecretsMap,
   quotaDir,
   readJsonFile,
   sanitizeHeaders,
@@ -48,19 +49,53 @@ export function localDayKey(tsMs) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+function recordLastGood(lastGoodKey, parsed) {
+  if (lastGoodKey === "samples" && Array.isArray(parsed)) lastGoodSamples = parsed;
+  else if (lastGoodKey === "relays" && parsed && typeof parsed === "object" && !Array.isArray(parsed)) lastGoodRelays = parsed;
+  else if (lastGoodKey === "status" && parsed && typeof parsed === "object" && !Array.isArray(parsed)) lastGoodStatus = parsed;
+}
+
 export async function readJsonSafe(filePath, fallback, lastGoodKey) {
   try {
     const raw = await fsp.readFile(filePath, "utf8");
     const parsed = JSON.parse(raw.replace(/^\uFEFF/, ""));
-    if (lastGoodKey === "samples" && Array.isArray(parsed)) lastGoodSamples = parsed;
-    else if (lastGoodKey === "relays" && parsed && typeof parsed === "object" && !Array.isArray(parsed)) lastGoodRelays = parsed;
-    else if (lastGoodKey === "status" && parsed && typeof parsed === "object" && !Array.isArray(parsed)) lastGoodStatus = parsed;
+    recordLastGood(lastGoodKey, parsed);
     return parsed;
   } catch {
+    try {
+      const bakRaw = await fsp.readFile(`${filePath}.bak`, "utf8");
+      const bakParsed = JSON.parse(bakRaw.replace(/^\uFEFF/, ""));
+      recordLastGood(lastGoodKey, bakParsed);
+      return bakParsed;
+    } catch {}
     if (lastGoodKey === "samples" && lastGoodSamples !== null) return lastGoodSamples;
     if (lastGoodKey === "relays" && lastGoodRelays !== null) return lastGoodRelays;
     if (lastGoodKey === "status" && lastGoodStatus !== null) return lastGoodStatus;
     return fallback;
+  }
+}
+
+export async function inspectJsonIntegrity(filePath) {
+  const bakPath = `${filePath}.bak`;
+  let hasBackup = false;
+  let bakValid = false;
+  try {
+    const bakRaw = await fsp.readFile(bakPath, "utf8");
+    hasBackup = true;
+    JSON.parse(bakRaw.replace(/^\uFEFF/, ""));
+    bakValid = true;
+  } catch (err) {
+    if (err && err.code !== "ENOENT") hasBackup = true;
+  }
+  try {
+    const raw = await fsp.readFile(filePath, "utf8");
+    JSON.parse(raw.replace(/^\uFEFF/, ""));
+    return { state: "ok", hasBackup };
+  } catch (err) {
+    if (err && err.code === "ENOENT") {
+      return { state: bakValid ? "recovered_bak" : "missing", hasBackup };
+    }
+    return { state: bakValid ? "recovered_bak" : "corrupt", hasBackup };
   }
 }
 
@@ -464,7 +499,7 @@ export async function exportDiagnostics(dir = quotaDir()) {
   } catch {}
   return {
     schemaVersion: 1,
-    version: "2.1.0",
+    version: "2.1.1",
     generatedAt: new Date().toISOString(),
     platform: process.platform,
     arch: process.arch,
@@ -482,5 +517,133 @@ export async function exportDiagnostics(dir = quotaDir()) {
       headerKeys: Object.keys(sanitizeHeaders(it.headers)),
     })),
     failuresTail,
+  };
+}
+
+export async function runDoctorCheck(dir = quotaDir(), opts = {}) {
+  const serverVersion = "2.1.1";
+  const webVersion = opts && typeof opts.webVersion === "string" ? opts.webVersion.trim() : "";
+  const poller = opts && opts.poller ? opts.poller : null;
+  const nowSec = Math.floor(Date.now() / 1000);
+  const storageFiles = ["samples.json", "relay_balances.json", "relays.json", "status.json", "t3x_live_cache.json"];
+  const [rawStatus, items, secrets, vaultBackend, integrityEntries] = await Promise.all([
+    readJsonSafe(path.join(dir, "status.json"), null, "status"),
+    readJsonFile(path.join(dir, "relays.json"), { relays: [] }).then((raw) =>
+      Array.isArray(raw) ? raw.filter((x) => x && typeof x === "object") : (raw && Array.isArray(raw.relays) ? raw.relays.filter((x) => x && typeof x === "object") : [])
+    ),
+    loadSecretsMap(dir),
+    vaultBackendInfo(),
+    Promise.all(storageFiles.map(async (fn) => [fn, await inspectJsonIntegrity(path.join(dir, fn))])),
+  ]);
+  const storage = Object.fromEntries(integrityEntries);
+  const corruptFiles = storageFiles.filter((fn) => storage[fn].state === "corrupt");
+  const recoveredFiles = storageFiles.filter((fn) => storage[fn].state === "recovered_bak");
+
+  const relayErrors = sanitizeRelayErrors(rawStatus && rawStatus.relayErrors);
+  const relayMetrics = sanitizeRelayMetrics(rawStatus && rawStatus.relayMetrics);
+  const health = buildHealthSummary(rawStatus, items.length, nowSec, vaultBackend);
+  const uiRelays = items.map((it) => sanitizeRelayForUi(it, secrets, relayErrors, relayMetrics));
+  const budgetCount = uiRelays.filter((r) => r.protocol === "budget").length;
+  const missingSecretCount = uiRelays.filter((r) => r.protocol !== "budget" && !r.hasSecret).length;
+
+  const groups = poller && typeof poller.getGroups === "function" ? poller.getGroups() : [];
+  const circuits = poller && typeof poller.getCircuitState === "function" ? poller.getCircuitState() : {};
+  const openCircuits = Object.entries(circuits).filter(([, c]) => c && c.openUntilMs > Date.now()).map(([k]) => k);
+
+  const versionSyncOk = !webVersion || webVersion === serverVersion;
+  const checks = {
+    versionSync: {
+      ok: versionSyncOk,
+      serverVersion,
+      webVersion: webVersion || null,
+    },
+    nativePoller: {
+      ok: groups.length > 0 || openCircuits.length === 0,
+      groupCount: groups.length,
+      groupIds: groups.map((g) => String(g.id || "")).filter(Boolean),
+      circuits,
+    },
+    collector: {
+      ok: Boolean(health.ok),
+      ageSec: health.ageSec,
+      stale: health.stale,
+      sources: health.sources,
+      staleFallback: health.staleFallback,
+    },
+    relays: {
+      ok: missingSecretCount === 0 && Object.keys(relayErrors).length === 0,
+      configuredCount: uiRelays.length,
+      budgetCount,
+      missingSecretCount,
+      relayErrors,
+      relayMetrics,
+    },
+    vault: {
+      ok: Boolean(vaultBackend),
+      backend: vaultBackend,
+    },
+    storage: {
+      ok: corruptFiles.length === 0,
+      files: storage,
+      corruptFiles,
+      recoveredFiles,
+    },
+  };
+
+  const hints = [];
+  if (!versionSyncOk) {
+    hints.push({
+      code: "version_mismatch",
+      zh: `前后端版本不一致（前端 v${webVersion} / 后台 v${serverVersion}），请在 T3 Code 扩展页更新或重载 T3 额度面板`,
+      en: `Frontend/backend version mismatch (web v${webVersion} / server v${serverVersion}). Update or reload T3 Quota Panel in Extensions.`,
+    });
+  }
+  if (corruptFiles.length) {
+    hints.push({
+      code: "storage_corrupt",
+      zh: `检测到损坏的本地数据文件：${corruptFiles.join(", ")}`,
+      en: `Corrupted local data files detected: ${corruptFiles.join(", ")}`,
+    });
+  }
+  if (missingSecretCount > 0) {
+    hints.push({
+      code: "missing_secret",
+      zh: `有 ${missingSecretCount} 个中转/官方源缺少可用密钥或环境变量`,
+      en: `${missingSecretCount} relay/official source(s) are missing a usable secret or env var.`,
+    });
+  }
+  if (Object.keys(relayErrors).length > 0) {
+    hints.push({
+      code: "relay_errors",
+      zh: `部分中转源最近探测失败：${Object.keys(relayErrors).join(", ")}`,
+      en: `Recent probe errors on relay source(s): ${Object.keys(relayErrors).join(", ")}`,
+    });
+  }
+  if (openCircuits.length > 0) {
+    hints.push({
+      code: "circuit_open",
+      zh: `以下来源处于退避熔断中：${openCircuits.join(", ")}`,
+      en: `Source(s) currently in backoff cooldown: ${openCircuits.join(", ")}`,
+    });
+  }
+  if (health.stale) {
+    hints.push({
+      code: "collector_stale",
+      zh: "本地采集器状态偏旧或未运行，可通过刷新触发自愈",
+      en: "Local collector status is stale or stopped; click Refresh to trigger self-heal.",
+    });
+  }
+
+  const checkList = Object.values(checks);
+  const passed = checkList.filter((c) => c.ok).length;
+  return {
+    schemaVersion: 1,
+    version: serverVersion,
+    generatedAt: new Date().toISOString(),
+    ok: corruptFiles.length === 0 && versionSyncOk,
+    passed,
+    total: checkList.length,
+    checks,
+    hints,
   };
 }

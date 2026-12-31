@@ -129,12 +129,21 @@ export function hostSummary(rawUrl) {
   }
 }
 
-export async function atomicWritePrivateJson(filePath, obj) {
+export async function atomicWritePrivateJson(filePath, obj, opts = {}) {
   await fsp.mkdir(path.dirname(filePath), { recursive: true });
   const tmp = path.join(path.dirname(filePath), `.${path.basename(filePath)}.${process.pid}.${Date.now()}.tmp`);
   const payload = JSON.stringify(obj, null, 2) + "\n";
   try {
     await fsp.writeFile(tmp, payload, { encoding: "utf8", mode: 0o600 });
+    if (opts && opts.backup === true) {
+      const bakPath = `${filePath}.bak`;
+      try {
+        await fsp.copyFile(filePath, bakPath);
+        if (process.platform !== "win32") {
+          try { await fsp.chmod(bakPath, 0o600); } catch {}
+        }
+      } catch {}
+    }
     await fsp.rename(tmp, filePath);
     if (process.platform !== "win32") {
       try { await fsp.chmod(filePath, 0o600); } catch {}
@@ -149,7 +158,12 @@ export async function readJsonFile(filePath, fallback) {
     const raw = await fsp.readFile(filePath, "utf8");
     return JSON.parse(raw.replace(/^\uFEFF/, ""));
   } catch {
-    return fallback;
+    try {
+      const bakRaw = await fsp.readFile(`${filePath}.bak`, "utf8");
+      return JSON.parse(bakRaw.replace(/^\uFEFF/, ""));
+    } catch {
+      return fallback;
+    }
   }
 }
 

@@ -113,7 +113,7 @@ def run_card_and_popover_tests(page, t3x_web_js: str) -> None:
             exists: !!auxToggleBtn,
             text: auxToggleBtn.textContent.trim(),
             expanded: auxToggleBtn.getAttribute('aria-expanded'),
-            lines: agyGrp.querySelectorAll('.sub-aux-body .line').length,
+            lines: agyGrp.querySelectorAll('.line.aux-line').length,
           };
 
           // U1: open popover -> sits to LEFT of card with ZERO overlap, zero .pop-dot, 3 pref strips + 3 pure actions
@@ -135,15 +135,19 @@ def run_card_and_popover_tests(page, t3x_web_js: str) -> None:
           if (morePop.matches(':popover-open')) morePop.hidePopover();
           await wait(30);
 
-          // Expand left-hugging Antigravity extra pool chevron
-          auxToggleBtn.click(); await wait(40);
+          // Expand left-hugging Antigravity extra pool chevron (S1: flattened direct children, zero .sub-aux-body)
+          auxToggleBtn.click(); await wait(180);
           const agyGrpExp = Array.from(openSR.querySelectorAll('section.group'))[1];
-          const auxBodyCs = getComputedStyle(agyGrpExp.querySelector('.sub-aux-body'));
+          const auxHeadEl = agyGrpExp.querySelector('.aux-head');
+          const auxHeadCs = getComputedStyle(auxHeadEl);
           const auxExpInfo = {
             expanded: agyGrpExp.querySelector('.aux-toggle-btn')?.getAttribute('aria-expanded'),
-            lines: agyGrpExp.querySelectorAll('.sub-aux-body .line').length,
-            loudVals: agyGrpExp.querySelectorAll('.sub-aux-body .val.warn, .sub-aux-body .val.hot').length,
-            borderTop: auxBodyCs.borderTopWidth,
+            nestedSubAuxCount: agyGrpExp.querySelectorAll('.sub-aux-body').length,
+            directAuxHead: auxHeadEl?.parentElement === agyGrpExp,
+            lines: agyGrpExp.querySelectorAll(':scope > .line.aux-line').length,
+            loudVals: agyGrpExp.querySelectorAll('.line.aux-line .val.warn, .line.aux-line .val.hot').length,
+            borderTop: auxHeadCs.borderTopWidth,
+            opacity: auxHeadCs.opacity,
           };
           const allTracks = Array.from(openSR.querySelectorAll('section.group .line .track'));
           const tL = allTracks.map((t) => Math.round(t.getBoundingClientRect().left * 10) / 10);
@@ -170,9 +174,15 @@ def run_card_and_popover_tests(page, t3x_web_js: str) -> None:
           const trendCaptionUsed = openSR.querySelector('.trend-caption')?.textContent || '';
           openSR.querySelector('.trend-caption').click(); await wait(30);
           const firstPlot = openSR.querySelector('.series .plot');
+          const plotWrap = firstPlot?.closest('.plot-wrap');
+          const axisTop = plotWrap?.querySelector('.plot-axis.top')?.textContent || '';
+          const axisBot = plotWrap?.querySelector('.plot-axis.bot')?.textContent || '';
           const pr = firstPlot.getBoundingClientRect();
           firstPlot.dispatchEvent(new PointerEvent('pointermove', { clientX: pr.left + pr.width * 0.5, clientY: pr.top + 10, bubbles: true }));
-          const scrubActive = openSR.querySelector('.series .series-head small')?.textContent || '';
+          const scrubBadgeEl = openSR.querySelector('.series .series-head small');
+          const scrubActive = scrubBadgeEl?.textContent || '';
+          const scrubHLineVis = firstPlot.querySelector('.scrub-hline')?.getAttribute('visibility') || '';
+          const scrubClsOn = Boolean(scrubBadgeEl?.classList.contains('scrubbing'));
           firstPlot.dispatchEvent(new PointerEvent('pointerleave', { bubbles: true }));
           const scrubRestored = openSR.querySelector('.series .series-head small')?.textContent || '';
           // Keyboard scrub check
@@ -282,7 +292,7 @@ def run_card_and_popover_tests(page, t3x_web_js: str) -> None:
           return {
             headActionButtons, healthyDotHidden, noMenuRole, tiles, auxGapFromName, auxCollapsedInfo,
             u1Pop, popChkLabels, auxExpInfo, alignSpreads,
-            modeUsedPressed, backArrowVisible, trendCaptionRem, trendCaptionUsed, defaultBadge, scrubActive, scrubRestored, kbLeft, kbEsc,
+            modeUsedPressed, backArrowVisible, trendCaptionRem, trendCaptionUsed, defaultBadge, axisTop, axisBot, scrubActive, scrubHLineVis, scrubClsOn, scrubRestored, kbLeft, kbEsc,
             grpAfterHideCodex, restoredGroups, settingsRowKeys, carrierColors, balInfo,
             collapsedChCount, expandedChCount, auxLowTiles, auxLowUrgentCount,
             defSummary, afterRing, truncChecks, syncDelta, fuzzErr,
@@ -300,10 +310,11 @@ def run_card_and_popover_tests(page, t3x_web_js: str) -> None:
     assert u1["dotCount"] == 0 and u1["selectedCount"] == 0, u1
     assert u1["prefRows"] == ["mode", "summary", "lang"] and u1["actions"] == ["trends", "refresh", "usage"], u1
     assert u1["defaultPopResetCount"] == 0 and u1["popFootZh"].startswith("更新于 "), u1
-    assert res["auxExpInfo"]["expanded"] == "true" and res["auxExpInfo"]["lines"] == 2 and res["auxExpInfo"]["loudVals"] == 0, res["auxExpInfo"]
+    assert res["auxExpInfo"]["expanded"] == "true" and res["auxExpInfo"]["nestedSubAuxCount"] == 0 and res["auxExpInfo"]["directAuxHead"] is True and res["auxExpInfo"]["lines"] == 2 and res["auxExpInfo"]["loudVals"] == 0 and res["auxExpInfo"]["opacity"] == "1", res["auxExpInfo"]
     al = res["alignSpreads"]
     assert al["trackCount"] >= 8 and al["trackLeft"] <= 1.5 and al["trackRight"] <= 1.5 and al["valRight"] <= 1.5, al
     assert res["modeUsedPressed"] == "true" and res["backArrowVisible"] is True and res["trendCaptionRem"] == "剩余" and res["trendCaptionUsed"] == "已用", res
+    assert res["axisTop"] == "100%" and res["axisBot"] == "0%" and res["scrubHLineVis"] == "visible" and res["scrubClsOn"] is True, res
     assert res["scrubActive"] != "" and res["scrubRestored"] == res["defaultBadge"] and res["kbLeft"] != "" and res["kbEsc"] == res["defaultBadge"], res
     assert res["grpAfterHideCodex"] == ["Antigravity", "DSH"] and res["restoredGroups"] == ["Codex", "Antigravity", "DSH"], res
     assert "langPref" in res["settingsRowKeys"] and "health" in res["settingsRowKeys"] and "summaryRing" in res["settingsRowKeys"] and "copilotProbe" in res["settingsRowKeys"] and "relayActions" in res["settingsRowKeys"], res["settingsRowKeys"]
@@ -410,3 +421,66 @@ def run_card_and_popover_tests(page, t3x_web_js: str) -> None:
     assert all(len(c["bad"]) == 0 and c["lineCount"] >= 5 for c in o1["checks"]), o1
     assert o1["rightSide"] == "right" and o1["zeroOverlapRight"] is True, o1
     print("O1_ADAPTIVE_GRID_AND_RIGHT_POPOVER_OK:", json.dumps(o1, ensure_ascii=False))
+
+    # S1 + S3 regression: 10 repeated identical updates keep exact expanded aux DOM identity, opacity===1, zero clip, and isolate malformed rows
+    s13 = page.evaluate(
+        r"""async () => {
+          const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+          const now = new Date().toISOString();
+          const t = (h) => new Date(Date.now() + h * 3600000).toISOString();
+          const boomTs = Date.now() + 999 * 3600000;
+          const providers = [
+            { instanceId: "codex", driver: "codex", enabled: true, displayName: "Codex", plan: "Pro 200", usageLimits: { checkedAt: now, windows: [{ id: "seven_day", kind: "weekly", label: "Weekly", usedPercent: 21, resetsAt: t(140) }] } },
+            { instanceId: "antigravity", driver: "antigravity", enabled: true, displayName: "Antigravity", usageLimits: { checkedAt: now, windows: [
+              { id: "gemini-5h", kind: "session", label: "Gemini 5h", usedPercent: 15, resetsAt: t(1) },
+              { id: "gemini-weekly", kind: "weekly", label: "Gemini 周", usedPercent: 44, resetsAt: t(120) },
+              { id: "3p-5h", kind: "session", label: "Claude and GPT session", usedPercent: 0, resetsAt: null },
+              { id: "3p-weekly", kind: "weekly", label: "Claude and GPT weekly", usedPercent: 0, resetsAt: t(124) },
+            ] } },
+          ];
+          const card = document.createElement("div");
+          card.style.cssText = "width:292px;padding:0 10px 8px;border:1px solid #ddd;border-radius:12px;";
+          const m = document.createElement("div");
+          card.appendChild(m);
+          document.body.appendChild(card);
+          const v = jadeMount(m, async () => {}, () => {}, { persist: false, open: true });
+          v.update(providers, [], null, { hydrated: true });
+          m.shadowRoot.querySelector(".aux-toggle-btn").click();
+          await wait(200);
+          const auxHead0 = m.shadowRoot.querySelector(".aux-head");
+          const auxLines0 = [...m.shadowRoot.querySelectorAll(".line.aux-line")];
+          for (let i = 0; i < 10; i++) v.update(providers, [], null, { hydrated: true });
+          const auxHead1 = m.shadowRoot.querySelector(".aux-head");
+          const auxLines1 = [...m.shadowRoot.querySelectorAll(".line.aux-line")];
+          const sameIdentity = auxHead0 === auxHead1 && auxLines0.length === 2 && auxLines0[0] === auxLines1[0] && auxLines0[1] === auxLines1[1];
+          const opacities = [auxHead1, ...auxLines1].map((el) => getComputedStyle(el).opacity);
+          const unusedStamp = auxLines1[0]?.querySelector(".stamp")?.textContent || "";
+          const zeroClip = auxLines1.every((l) => {
+            const st = l.querySelector(".stamp"), val = l.querySelector(".val");
+            return st.scrollWidth <= st.clientWidth + 0.5 && val.scrollWidth <= val.clientWidth + 0.5 && l.getBoundingClientRect().height >= 16;
+          });
+          // S3: inject a malformed provider that throws only during details() rendering of its unique reset timestamp
+          const throwingAfterNorm = [
+            ...providers,
+            { instanceId: "boom2", driver: "relay", enabled: true, displayName: "Boom2", usageLimits: { checkedAt: now, windows: [{ id: "w2", kind: "weekly", label: "Weekly", usedPercent: 10, resetsAt: new Date(boomTs).toISOString() }] } },
+          ];
+          let renderThrow = false;
+          try {
+            const origToLoc = Date.prototype.toLocaleString;
+            Date.prototype.toLocaleString = function(...a) {
+              if (Math.abs(this.getTime() - boomTs) < 5) throw new Error("isolated boom");
+              return origToLoc.apply(this, a);
+            };
+            try { v.update(throwingAfterNorm, [], null, { hydrated: true }); }
+            finally { Date.prototype.toLocaleString = origToLoc; }
+          } catch { renderThrow = true; }
+          const groupErrCount = m.shadowRoot.querySelectorAll("section.group.group-err").length;
+          const survivingGroups = m.shadowRoot.querySelectorAll("section.group:not(.group-err)").length;
+          v.dispose();
+          card.remove();
+          return { sameIdentity, opacities, unusedStamp, zeroClip, renderThrow, groupErrCount, survivingGroups };
+        }"""
+    )
+    assert s13["sameIdentity"] is True and s13["opacities"] == ["1", "1", "1"] and s13["unusedStamp"] == "未消耗" and s13["zeroClip"] is True, s13
+    assert s13["renderThrow"] is False and s13["groupErrCount"] == 1 and s13["survivingGroups"] == 2, s13
+    print("S1_S3_FLATTEN_DIFF_ISOLATION_OK:", json.dumps(s13, ensure_ascii=False))

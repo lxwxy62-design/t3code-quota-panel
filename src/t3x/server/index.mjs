@@ -1,4 +1,4 @@
-// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.1.0 (apiVersion 11, entries.server).
+// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.1.1 (apiVersion 11, entries.server).
 // Never prints, logs, or returns route tokens, plaintext API keys, or secret values. Cross-platform (Windows/macOS/Linux).
 import http from "node:http";
 import fsp from "node:fs/promises";
@@ -30,6 +30,7 @@ import {
   exportDiagnostics,
   exportRelaysTemplate,
   importRelaysTemplate,
+  inspectJsonIntegrity,
   isAuxiliaryWindow,
   isValidRouteToken,
   loadHealth,
@@ -39,6 +40,7 @@ import {
   readCollectorConfig,
   readJsonSafe,
   readRelaysDoc,
+  runDoctorCheck,
   sanitizeRelayErrors,
   sanitizeRelayForUi,
   sanitizeRelayMetrics,
@@ -91,7 +93,7 @@ export async function activate(t3x) {
   });
   t3x.handle("health", async () => loadHealth());
   t3x.handle("refresh", async () => {
-    const [refreshedLocalSource] = await Promise.all([triggerLoopbackRefresh(), poller.refreshNow()]);
+    const [refreshedLocalSource] = await Promise.all([triggerLoopbackRefresh(), poller.refreshNow({ force: true })]);
     const history = await loadHistory(168);
     return { ok: true, refreshedLocalSource, at: Date.now(), health: history.health, history: { ...history, builtinGroups: poller.getGroups() } };
   });
@@ -188,8 +190,8 @@ export async function activate(t3x) {
     if (hb !== null) entry.hotBelow = hb;
     const next = items.filter((it) => slugifyRelayId(it.id || it.slug || it.label || "") !== slug);
     next.push(entry);
-    await atomicWritePrivateJson(path.join(dir, "relays.json"), { relays: next });
-    const [refreshedLocalSource] = isBudget ? [true] : await Promise.all([triggerLoopbackRefresh(), poller.refreshNow()]);
+    await atomicWritePrivateJson(path.join(dir, "relays.json"), { relays: next }, { backup: true });
+    const [refreshedLocalSource] = isBudget ? [true] : await Promise.all([triggerLoopbackRefresh(), poller.refreshNow({ force: true })]);
     return { ok: true, refreshedLocalSource, relays: next.map((it) => sanitizeRelayForUi(it, secrets)) };
   });
   t3x.handle("relayDelete", async (params) => {
@@ -199,7 +201,7 @@ export async function activate(t3x) {
     const [items, secrets] = await Promise.all([readRelaysDoc(), loadSecretsMap(dir)]);
     const removed = items.filter((it) => slugifyRelayId(it.id || it.slug || it.label || "") === slug);
     const next = items.filter((it) => slugifyRelayId(it.id || it.slug || it.label || "") !== slug);
-    await atomicWritePrivateJson(path.join(dir, "relays.json"), { relays: next });
+    await atomicWritePrivateJson(path.join(dir, "relays.json"), { relays: next }, { backup: true });
     let secChanged = false;
     for (const r of removed) {
       const ref = String(r.secretRef || "");
@@ -209,7 +211,7 @@ export async function activate(t3x) {
       }
     }
     if (secChanged) await saveSecretsMap(secrets, dir);
-    const [refreshedLocalSource] = await Promise.all([triggerLoopbackRefresh(), poller.refreshNow()]);
+    const [refreshedLocalSource] = await Promise.all([triggerLoopbackRefresh(), poller.refreshNow({ force: true })]);
     return { ok: true, refreshedLocalSource, relays: next.map((it) => sanitizeRelayForUi(it, secrets)) };
   });
   t3x.handle("relayTest", async (params) => {
@@ -232,7 +234,7 @@ export async function activate(t3x) {
     if (!target) return { ok: false, error: "未找到来源", errorEn: "Source not found" };
     const secret = await resolveSecretForRelay(target, secrets);
     const probe = await probeRelayLive(target, secret);
-    const [refreshedLocalSource] = await Promise.all([triggerLoopbackRefresh(), poller.refreshNow()]);
+    const [refreshedLocalSource] = await Promise.all([triggerLoopbackRefresh(), poller.refreshNow({ force: true })]);
     return { ...probe, refreshedLocalSource };
   });
   t3x.handle("relaysExport", async () => exportRelaysTemplate(await readRelaysDoc()));
@@ -242,12 +244,18 @@ export async function activate(t3x) {
     const res = importRelaysTemplate(params && params.template, items);
     if (!res.ok) return res;
     if (res.added > 0) {
-      await atomicWritePrivateJson(path.join(dir, "relays.json"), { relays: res.relays });
-      await Promise.all([triggerLoopbackRefresh(), poller.refreshNow()]);
+      await atomicWritePrivateJson(path.join(dir, "relays.json"), { relays: res.relays }, { backup: true });
+      await Promise.all([triggerLoopbackRefresh(), poller.refreshNow({ force: true })]);
     }
     return { ok: true, added: res.added, skipped: res.skipped, rejected: res.rejected, relays: res.relays.map((it) => sanitizeRelayForUi(it, secrets)) };
   });
   t3x.handle("exportDiagnostics", async () => exportDiagnostics(quotaDir()));
+  t3x.handle("doctor", async (params) =>
+    runDoctorCheck(quotaDir(), {
+      webVersion: params && typeof params.webVersion === "string" ? params.webVersion : "",
+      poller,
+    })
+  );
   t3x.handle("scanLocalSources", async () => {
     const items = await readRelaysDoc();
     return { candidates: await scanLocalConfigSources(items) };
@@ -256,7 +264,7 @@ export async function activate(t3x) {
     const cur = await readCollectorConfig();
     const next = { ...cur };
     if (params && typeof params.copilotProbe === "boolean") next.copilotProbe = params.copilotProbe;
-    await atomicWritePrivateJson(path.join(quotaDir(), "config.json"), next);
+    await atomicWritePrivateJson(path.join(quotaDir(), "config.json"), next, { backup: true });
     const refreshedLocalSource = await triggerLoopbackRefresh();
     return { ok: true, config: next, refreshedLocalSource };
   });
@@ -280,6 +288,7 @@ export {
   fetchOpenCodeGoNative,
   importRelaysTemplate,
   inferProtocol,
+  inspectJsonIntegrity,
   isAuxiliaryWindow,
   isSafeRelPath,
   isSafeRelayUrl,
@@ -290,6 +299,7 @@ export {
   probeBuiltinsOnce,
   probeRelayLive,
   resolveSecretForRelay,
+  runDoctorCheck,
   sanitizeHeaders,
   scanLocalConfigSources,
   slugifyRelayId,

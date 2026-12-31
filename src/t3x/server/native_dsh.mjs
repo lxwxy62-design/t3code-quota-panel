@@ -18,6 +18,9 @@ const NATIVE_OPENCODE_URL = "https://opencode.ai/zen/go/v1/usage";
 const NATIVE_CACHE_FILE = "t3x_live_cache.json";
 const NATIVE_TTL_MS = 1800 * 1000;
 const NATIVE_POLL_MS = 60 * 1000;
+const MAX_RELAY_CONCURRENCY = 4;
+const CIRCUIT_BASE_MS = 60 * 1000;
+const CIRCUIT_MAX_MS = 15 * 60 * 1000;
 const NATIVE_CARRIER_LABELS = {
   dsh: "DSH",
   claude: "Claude",
@@ -208,10 +211,56 @@ function nativeTodayBurn(rawBalStore, slug, curBal, nowSec) {
   return spent > 0 ? spent : 0;
 }
 
+async function mapWithConcurrency(items, limit, fn) {
+  const list = Array.isArray(items) ? items : [];
+  if (!list.length) return [];
+  const cap = Math.max(1, Math.min(limit, list.length));
+  const results = new Array(list.length);
+  let cursor = 0;
+  const workers = Array.from({ length: cap }, async () => {
+    while (true) {
+      const idx = cursor++;
+      if (idx >= list.length) break;
+      results[idx] = await fn(list[idx], idx);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+
+function recordCircuitOk(circuits, key, nowMs, latencyMs = 0) {
+  if (!circuits || !key) return;
+  circuits.set(key, { fails: 0, nextRetryAt: 0, lastError: "", lastOkAt: nowMs, latencyMs: Math.max(0, Math.round(latencyMs)) });
+}
+
+function recordCircuitFail(circuits, key, nowMs, errCode = "unreachable") {
+  if (!circuits || !key) return;
+  const prev = circuits.get(key);
+  const fails = (prev && prev.fails ? prev.fails : 0) + 1;
+  const base = Math.min(CIRCUIT_MAX_MS, CIRCUIT_BASE_MS * (2 ** Math.min(fails - 1, 6)));
+  const jitter = Math.round(base * (0.05 + Math.random() * 0.1));
+  circuits.set(key, {
+    fails,
+    nextRetryAt: nowMs + base + jitter,
+    lastError: String(errCode || "unreachable").slice(0, 32),
+    lastOkAt: prev && prev.lastOkAt ? prev.lastOkAt : 0,
+    latencyMs: prev && prev.latencyMs ? prev.latencyMs : 0,
+  });
+}
+
+function isCircuitOpen(circuits, key, nowMs, force) {
+  if (force || !circuits || !key) return false;
+  const c = circuits.get(key);
+  return Boolean(c && c.nextRetryAt > nowMs);
+}
+
 export async function probeBuiltinsOnce(dir, opts = {}) {
   const nowMs = Date.now();
   const nowSec = Math.floor(nowMs / 1000);
   const checkedAt = new Date(nowMs).toISOString();
+  const circuits = opts.circuits instanceof Map ? opts.circuits : null;
+  const force = Boolean(opts.force);
+  const concurrency = Math.max(1, Math.min(MAX_RELAY_CONCURRENCY, Number(opts.concurrency || MAX_RELAY_CONCURRENCY)));
   const [rawRelaysDoc, secrets, rawBalStore] = await Promise.all([
     readJsonFile(path.join(dir, "relays.json"), { relays: [] }),
     loadSecretsMap(dir),
@@ -220,19 +269,44 @@ export async function probeBuiltinsOnce(dir, opts = {}) {
   const existingRelays = Array.isArray(rawRelaysDoc) ? rawRelaysDoc : (Array.isArray(rawRelaysDoc && rawRelaysDoc.relays) ? rawRelaysDoc.relays : []);
   const relayCfgs = await discoverDshRelaysNative(existingRelays);
 
+  const probeGo = async () => {
+    if (isCircuitOpen(circuits, "dsh-go", nowMs, force)) return null;
+    const t0 = Date.now();
+    try {
+      const wins = await fetchOpenCodeGoNative(opts.goOpts || {});
+      if (wins && wins.length) {
+        recordCircuitOk(circuits, "dsh-go", Date.now(), Date.now() - t0);
+        return wins;
+      }
+      recordCircuitFail(circuits, "dsh-go", Date.now(), "empty_or_auth");
+      return null;
+    } catch {
+      recordCircuitFail(circuits, "dsh-go", Date.now(), "unreachable");
+      return null;
+    }
+  };
+
   const [goWins, relayResults] = await Promise.all([
-    fetchOpenCodeGoNative(opts.goOpts || {}).catch(() => null),
-    Promise.all(relayCfgs.map(async (cfg) => {
+    probeGo(),
+    mapWithConcurrency(relayCfgs, concurrency, async (cfg) => {
+      const cKey = cfg.slug;
+      if (isCircuitOpen(circuits, cKey, nowMs, force)) return null;
+      const t0 = Date.now();
       try {
         const secret = await resolveSecretForRelay(cfg, secrets);
         if (!secret) return null;
         const probe = await probeRelayLive(cfg, secret);
-        if (!probe || !probe.ok) return null;
+        if (!probe || !probe.ok) {
+          recordCircuitFail(circuits, cKey, Date.now(), (probe && probe.code) || "probe_failed");
+          return null;
+        }
+        recordCircuitOk(circuits, cKey, Date.now(), Number(probe.latencyMs) || (Date.now() - t0));
         return { cfg, probe };
       } catch {
+        recordCircuitFail(circuits, cKey, Date.now(), "unreachable");
         return null;
       }
-    })),
+    }),
   ]);
 
   const groups = [];
@@ -274,8 +348,22 @@ export function createNativePoller(dir, opts = {}) {
   const cachePath = path.join(dir, NATIVE_CACHE_FILE);
   const pollMs = Number(opts.pollMs || NATIVE_POLL_MS);
   const lastGood = new Map();
+  const circuits = new Map();
   let inFlight = null;
   let stopped = false;
+
+  const getCircuitState = () => {
+    const out = {};
+    for (const [k, c] of circuits.entries()) {
+      out[k] = {
+        fails: c.fails || 0,
+        openUntilMs: c.nextRetryAt || 0,
+        lastOkAt: c.lastOkAt || 0,
+        latencyMs: c.latencyMs || 0,
+      };
+    }
+    return out;
+  };
 
   const snapshotGroups = () => {
     const now = Date.now();
@@ -299,17 +387,21 @@ export function createNativePoller(dir, opts = {}) {
     }
   };
 
-  const refreshNow = async () => {
+  const refreshNow = async (refreshOpts = {}) => {
     if (stopped) return snapshotGroups();
-    if (inFlight) return inFlight;
+    if (inFlight && !(refreshOpts && refreshOpts.force)) return inFlight;
+    if (inFlight && refreshOpts && refreshOpts.force) {
+      await inFlight;
+      if (stopped) return snapshotGroups();
+    }
     inFlight = (async () => {
       try {
-        const fresh = await probeBuiltinsOnce(dir, opts);
+        const fresh = await probeBuiltinsOnce(dir, { ...opts, circuits, force: Boolean(refreshOpts && refreshOpts.force) });
         const now = Date.now();
         for (const g of fresh) lastGood.set(g.id, { at: now, group: g });
         const all = snapshotGroups();
         if (fresh.length) {
-          await atomicWritePrivateJson(cachePath, { at: now, groups: all }).catch(() => {});
+          await atomicWritePrivateJson(cachePath, { at: now, groups: all }, { backup: true }).catch(() => {});
         }
         return all;
       } catch {
@@ -330,6 +422,7 @@ export function createNativePoller(dir, opts = {}) {
     hydrated,
     ready,
     getGroups: snapshotGroups,
+    getCircuitState,
     refreshNow,
     stop() {
       stopped = true;

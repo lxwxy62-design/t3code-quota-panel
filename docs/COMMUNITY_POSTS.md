@@ -1,4 +1,4 @@
-# 发布文案（`v2.1.0`）
+# 发布文案（`v2.1.1`）
 
 仓库：<https://github.com/lxwxy62-design/t3code-quota-panel>
 最新版本：<https://github.com/lxwxy62-design/t3code-quota-panel/releases/latest>
@@ -20,16 +20,16 @@ T3X 签名注册表：`https://raw.githubusercontent.com/lxwxy62-design/t3code-q
 
 `https://lxwxy62-design.github.io/t3code-quota-panel/docs/demo.html`
 
-## 二、GitHub Release `v2.1.0` 文案
+## 二、GitHub Release `v2.1.1` 文案
 
 **标题**：
 
-> v2.1.0 — 零截断自适应列宽、三向零遮挡菜单、低额度提醒与 Ctrl+K 快捷命令
+> v2.1.1 — 扁平零闪隐附属池、退避熔断与备份自愈、统一体检 doctor 及一键发版
 
 **正文**：
 
 ```markdown
-T3 额度面板 `v2.1.0` 正式发布：彻底根治窄宽/缩放下 `100%` 与重置时间列挤压截断（`O1`），升级 `⋯` 菜单为「左展 → 右展 → 卡外上/下方」三向零遮挡定位；新增默认关闭的可选低额度一次性桌面提醒（`O3`）以及 4 条 `Ctrl+K` 命令面板快捷指令（`O4`）。
+T3 额度面板 `v2.1.1` 正式发布：根治 `Antigravity` 展开区 `Claude / GPT` 空白丢绘与流式闪烁（`S1`），补齐后台退避熔断与 `.bak` 原子备份自愈（`S2`）、单源渲染隔离（`S3`）、对比度/细轨道/趋势图十字准星精修（`V1`–`V3`）、前后端一键体检 `doctor`（`T1`）及零依赖单命令发版器 `scripts/ship_release.py`（`T2`）。
 
 ![收起与展开卡片（浅色）](https://raw.githubusercontent.com/lxwxy62-design/t3code-quota-panel/main/screenshots/card-light.png)
 ![收起与展开卡片（深色）](https://raw.githubusercontent.com/lxwxy62-design/t3code-quota-panel/main/screenshots/card-dark.png)
@@ -58,7 +58,7 @@ T3 额度面板 `v2.1.0` 正式发布：彻底根治窄宽/缩放下 `100%` 与�
 发布地址：<https://github.com/pingdotgg/t3code/discussions/new?category=ideas>
 
 ```markdown
-Sharing a community cross-platform quota panel for T3 Code: **T3 Quota Panel (`v2.1.0`)** — docks cleanly at the bottom of the right thread details card and ships both as a T3X extension (`apiVersion: 11`, zero-clip adaptive columns, zero blocking `spawnSync` / `existsSync` in `t3x-server`, optional low-quota alerts, `Ctrl+K` commands) and a bilingual Agent Skill (`skills/t3-quota/SKILL.md`).
+Sharing a community cross-platform quota panel for T3 Code: **T3 Quota Panel (`v2.1.1`)** — docks cleanly at the bottom of the right thread details card and ships both as a T3X extension (`apiVersion: 11`, flat zero-flicker aux rows, backoff circuit breaker, `.bak` recovery, `doctor` command/CLI, zero blocking `spawnSync` / `existsSync` in `t3x-server`) and a bilingual Agent Skill (`skills/t3-quota/SKILL.md`).
 
 - Always-on zero-vanish DSH (`OpenCode Go` / `WorkBuddy`) and relay polling directly inside `t3x-server`
 - Official org billing & enterprise gateways (`openai_org`, `anthropic_org`, `litellm`), New-API/One-API/Veloera/Sub2API, OpenRouter, DeepSeek, GLM, Kimi, Qwen, MiniMax, plus monthly calibrated Budget Ledgers

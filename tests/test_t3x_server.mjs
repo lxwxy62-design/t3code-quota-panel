@@ -7,6 +7,7 @@ import test from "node:test";
 
 import {
   activate,
+  atomicWritePrivateJson,
   buildHealthSummary,
   clearSecretsCache,
   computeRelaySeries,
@@ -21,6 +22,7 @@ import {
   exportRelaysTemplate,
   fetchOpenCodeGoNative,
   importRelaysTemplate,
+  inspectJsonIntegrity,
   isAuxiliaryWindow,
   isSafeRelPath,
   isSafeRelayUrl,
@@ -30,6 +32,7 @@ import {
   parseProbePayload,
   probeBuiltinsOnce,
   probeRelayLive,
+  runDoctorCheck,
   sanitizeHeaders,
   vaultBackendInfo,
 } from "../t3x-server.mjs";
@@ -629,4 +632,115 @@ test("v2.0.4 bundled t3x-server.mjs contains zero sync subprocess/fs-exists call
   const b2 = await vaultBackendInfo();
   assert.equal(b1, b2);
   assert.ok(["dpapi", "keychain", "libsecret", "file-0600"].includes(b1));
+});
+
+test("v2.1.1 atomicWritePrivateJson backup + corruption recovery & inspectJsonIntegrity", async () => {
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "t3qp-bak-"));
+  try {
+    const target = path.join(tmpDir, "relays.json");
+    await atomicWritePrivateJson(target, { relays: [{ id: "first" }] }, { backup: true });
+    await atomicWritePrivateJson(target, { relays: [{ id: "second" }] }, { backup: true });
+    const okInfo = await inspectJsonIntegrity(target);
+    assert.equal(okInfo.state, "ok");
+    assert.equal(okInfo.hasBackup, true);
+
+    await fs.writeFile(target, "{broken-json", "utf8");
+    const recInfo = await inspectJsonIntegrity(target);
+    assert.equal(recInfo.state, "recovered_bak");
+
+    await fs.unlink(`${target}.bak`);
+    const badInfo = await inspectJsonIntegrity(target);
+    assert.equal(badInfo.state, "corrupt");
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("v2.1.1 circuit breaker backoff, concurrency cap <= 4, force bypass, and doctor RPC", async () => {
+  const secretKey = "sk-v211-secret-never-leak";
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const hitCounts = new Map();
+  const srv = http.createServer(async (req, res) => {
+    const id = req.headers["x-relay-id"] || req.url;
+    hitCounts.set(id, (hitCounts.get(id) || 0) + 1);
+    inFlight++;
+    if (inFlight > maxInFlight) maxInFlight = inFlight;
+    await new Promise((r) => setTimeout(r, 40));
+    inFlight--;
+    res.setHeader("Content-Type", "application/json");
+    if (String(id).startsWith("/fail")) {
+      res.statusCode = 500;
+      return res.end("{}");
+    }
+    return res.end(JSON.stringify({ code: true, data: { total_granted: 100, total_used: 0, total_available: 100, pool_available: true } }));
+  });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const tmpHome = await fs.mkdtemp(path.join(os.tmpdir(), "t3qp-v211-"));
+  const oldHome = process.env.HOME;
+  const oldUserProfile = process.env.USERPROFILE;
+  const oldKey = process.env.T3QP_TEST_KEY;
+  try {
+    process.env.HOME = tmpHome;
+    process.env.USERPROFILE = tmpHome;
+    process.env.T3QP_TEST_KEY = secretKey;
+    const qDir = path.join(tmpHome, ".t3", "dsh-go-quota");
+    await fs.mkdir(qDir, { recursive: true });
+    const relays = [
+      { id: "r1", label: "R1", baseURL: `${base}/ok1`, protocol: "oneapi", carrier: "balances", apiKeyEnv: "T3QP_TEST_KEY" },
+      { id: "r2", label: "R2", baseURL: `${base}/ok2`, protocol: "oneapi", carrier: "balances", apiKeyEnv: "T3QP_TEST_KEY" },
+      { id: "r3", label: "R3", baseURL: `${base}/ok3`, protocol: "oneapi", carrier: "balances", apiKeyEnv: "T3QP_TEST_KEY" },
+      { id: "r4", label: "R4", baseURL: `${base}/ok4`, protocol: "oneapi", carrier: "balances", apiKeyEnv: "T3QP_TEST_KEY" },
+      { id: "r5", label: "R5", baseURL: `${base}/ok5`, protocol: "oneapi", carrier: "balances", apiKeyEnv: "T3QP_TEST_KEY" },
+      { id: "rfail", label: "RFail", baseURL: `${base}/fail`, protocol: "oneapi", carrier: "balances", apiKeyEnv: "T3QP_TEST_KEY" },
+    ];
+    await atomicWritePrivateJson(path.join(qDir, "relays.json"), { relays });
+
+    const poller = createNativePoller(qDir, { pollMs: 600000 });
+    await poller.ready;
+    await poller.refreshNow();
+    assert.ok(maxInFlight <= 4, `concurrency exceeded 4: ${maxInFlight}`);
+    const circuits = poller.getCircuitState();
+    assert.ok(circuits.rfail && circuits.rfail.fails >= 1 && circuits.rfail.openUntilMs > Date.now(), JSON.stringify(circuits));
+    const failHitsBefore = [...hitCounts.entries()].filter(([k]) => String(k).startsWith("/fail")).reduce((s, [, v]) => s + v, 0);
+    // Normal refresh respects circuit breaker cooldown
+    await poller.refreshNow();
+    const failHitsCooldown = [...hitCounts.entries()].filter(([k]) => String(k).startsWith("/fail")).reduce((s, [, v]) => s + v, 0);
+    assert.equal(failHitsCooldown, failHitsBefore, "cooldown must skip failing relay");
+    // Forced refresh bypasses circuit breaker cooldown
+    await poller.refreshNow({ force: true });
+    const failHitsForced = [...hitCounts.entries()].filter(([k]) => String(k).startsWith("/fail")).reduce((s, [, v]) => s + v, 0);
+    assert.ok(failHitsForced > failHitsBefore, "force refresh must bypass cooldown");
+
+    const docMatch = await runDoctorCheck(qDir, { webVersion: "2.1.1", poller });
+    assert.equal(docMatch.version, "2.1.1");
+    assert.equal(docMatch.checks.versionSync.ok, true);
+    assert.equal(docMatch.total, 6);
+    assert.ok(!JSON.stringify(docMatch).includes(secretKey), "doctor output must never leak secrets");
+
+    const docMismatch = await runDoctorCheck(qDir, { webVersion: "2.0.1", poller });
+    assert.equal(docMismatch.checks.versionSync.ok, false);
+    assert.ok(docMismatch.hints.some((h) => h.code === "version_mismatch"), JSON.stringify(docMismatch.hints));
+
+    // Also confirm activate() wires doctor RPC
+    const handlers = new Map();
+    const dispose = await activate({ handle: (name, fn) => handlers.set(name, fn) });
+    assert.equal(typeof handlers.get("doctor"), "function");
+    const rpcDoc = await handlers.get("doctor")({ webVersion: "2.1.1" });
+    assert.equal(rpcDoc.version, "2.1.1");
+    assert.equal(rpcDoc.checks.versionSync.ok, true);
+    if (typeof dispose === "function") dispose();
+    poller.stop();
+  } finally {
+    srv.close();
+    clearSecretsCache();
+    if (oldHome === undefined) delete process.env.HOME;
+    else process.env.HOME = oldHome;
+    if (oldUserProfile === undefined) delete process.env.USERPROFILE;
+    else process.env.USERPROFILE = oldUserProfile;
+    if (oldKey === undefined) delete process.env.T3QP_TEST_KEY;
+    else process.env.T3QP_TEST_KEY = oldKey;
+    await fs.rm(tmpHome, { recursive: true, force: true });
+  }
 });

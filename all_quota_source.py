@@ -145,21 +145,39 @@ _FORBIDDEN_HEADER_NAMES = frozenset({
 
 
 def _safe_read_json(path: Path, default):
-    try:
-        if not path.is_file():
-            return default
-        raw = path.read_text(encoding="utf-8-sig")
-        return json.loads(raw)
-    except (OSError, ValueError):
-        return default
+    for candidate in (path, path.with_name(path.name + ".bak")):
+        try:
+            if not candidate.is_file():
+                continue
+            raw = candidate.read_text(encoding="utf-8-sig")
+            return json.loads(raw)
+        except (OSError, ValueError):
+            continue
+    return default
 
 
-def _atomic_write_json(path: Path, obj, *, compact: bool = False) -> None:
+def _atomic_write_json(path: Path, obj, *, compact: bool = False, backup: bool = True) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     text = json.dumps(obj, separators=(",", ":") if compact else None, ensure_ascii=False)
     tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     try:
         tmp.write_text(text, encoding="utf-8")
+        if backup and path.name not in ("route", "secrets.json"):
+            try:
+                if path.is_file() and path.stat().st_size > 0:
+                    bak = path.with_name(path.name + ".bak")
+                    bak_tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.bak.tmp")
+                    try:
+                        bak_tmp.write_bytes(path.read_bytes())
+                        bak_tmp.replace(bak)
+                    finally:
+                        if bak_tmp.exists():
+                            try:
+                                bak_tmp.unlink()
+                            except OSError:
+                                pass
+            except OSError:
+                pass
         last_exc = None
         for attempt in range(3):
             try:

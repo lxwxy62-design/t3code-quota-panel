@@ -6,6 +6,7 @@ import json
 import os
 import platform
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -33,7 +34,7 @@ from all_quota_source import (
 )
 from legacy import install
 
-CLI_VERSION = "2.1.0"
+CLI_VERSION = "2.1.1"
 SCHEMA_VERSION = 1
 LOCAL_TZ = datetime.now().astimezone().tzinfo
 
@@ -148,7 +149,49 @@ def _antigravity_pool_stats(account: dict, lang: str = "zh") -> tuple[float | No
     return g_peak, t_peak, ""
 
 
-def doctor():
+def _inspect_json_file(path: Path) -> str:
+    bak = path.with_name(path.name + ".bak")
+    bak_ok = False
+    if bak.is_file():
+        try:
+            json.loads(bak.read_text(encoding="utf-8-sig"))
+            bak_ok = True
+        except (OSError, ValueError):
+            bak_ok = False
+    if not path.is_file():
+        return "recovered_bak" if bak_ok else "missing"
+    try:
+        json.loads(path.read_text(encoding="utf-8-sig"))
+        return "ok"
+    except (OSError, ValueError):
+        return "recovered_bak" if bak_ok else "corrupt"
+
+
+def _detect_vault_backend() -> str:
+    if sys.platform == "win32":
+        return "dpapi"
+    if sys.platform == "darwin":
+        return "keychain" if shutil.which("security") else "file-0600"
+    if sys.platform.startswith("linux"):
+        return "libsecret" if shutil.which("secret-tool") else "file-0600"
+    return "file-0600"
+
+
+def _read_t3x_server_version() -> str | None:
+    st_path = Path.home() / ".t3" / "userdata" / "t3x-server" / "status.json"
+    doc = _safe_read_json(st_path, None)
+    if not isinstance(doc, dict):
+        return None
+    exts = doc.get("extensions")
+    if not isinstance(exts, dict):
+        return None
+    entry = exts.get("t3-quota-panel")
+    if isinstance(entry, dict) and isinstance(entry.get("version"), str):
+        return entry["version"].strip() or None
+    return None
+
+
+def doctor(lang: str = "zh"):
     status = read("status.json", {})
     version = read("version.json", {})
     frontend = "unknown"
@@ -166,6 +209,46 @@ def doctor():
         verified_backup = bak.exists() and install.sha(bak.read_bytes()) == install.stock_sha
 
     relay_summary = _compute_relay_stats(read("relay_balances.json", {}), int(time.time()))
+    storage_integrity = {
+        name: _inspect_json_file(ROOT / name)
+        for name in ("samples.json", "relay_balances.json", "relays.json", "status.json", "t3x_live_cache.json")
+    }
+    t3x_srv_ver = _read_t3x_server_version()
+    version_sync = {
+        "cli": CLI_VERSION,
+        "t3xServer": t3x_srv_ver,
+        "ok": (not t3x_srv_ver) or (t3x_srv_ver == CLI_VERSION),
+    }
+    stale = time.time() > status.get("nextAt", 0) + 90
+    relay_errors = status.get("relayErrors", {}) or {}
+    hints: list[str] = []
+    if not version_sync["ok"]:
+        hints.append(
+            f"CLI (v{CLI_VERSION}) and running t3x-server (v{t3x_srv_ver}) differ; hot-reload t3x-server."
+            if lang == "en"
+            else f"CLI (v{CLI_VERSION}) 与运行中 t3x-server (v{t3x_srv_ver}) 版本不一致，请热更 t3x-server。"
+        )
+    if stale:
+        hints.append(
+            "Local collector status is stale or stopped."
+            if lang == "en"
+            else "本地采集器状态偏旧或未运行。"
+        )
+    if relay_errors:
+        keys = ", ".join(sorted(relay_errors.keys()))
+        hints.append(
+            f"Recent probe error(s) on relay source(s): {keys}"
+            if lang == "en"
+            else f"部分中转源最近探测失败：{keys}"
+        )
+    corrupt = [k for k, v in storage_integrity.items() if v == "corrupt"]
+    if corrupt:
+        names = ", ".join(corrupt)
+        hints.append(
+            f"Corrupted storage file(s): {names}"
+            if lang == "en"
+            else f"检测到损坏的本地数据文件：{names}"
+        )
     return _with_meta(
         dict(
             frontend=frontend,
@@ -175,15 +258,20 @@ def doctor():
             compatibility=status.get("compatibility", "unknown"),
             last=when(status.get("at")),
             next=when(status.get("nextAt")),
-            stale=time.time() > status.get("nextAt", 0) + 90,
+            stale=stale,
             sources=status.get("sources", []),
             staleFallback=status.get("staleFallback", []),
-            relayErrors=status.get("relayErrors", {}),
+            relayErrors=relay_errors,
             relayMetrics=status.get("relayMetrics", {}),
             detail=status.get("detail", ""),
             dshAttempts=status.get("dshAttempts", 1),
             samples=len(read("samples.json", [])),
             relays=relay_summary,
+            storageIntegrity=storage_integrity,
+            t3xServerVersion=t3x_srv_ver,
+            versionSync=version_sync,
+            vaultBackend=_detect_vault_backend(),
+            hints=hints,
         )
     )
 
@@ -451,7 +539,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     cmd = args.command
     if cmd == "doctor":
-        data = doctor()
+        data = doctor(lang=args.lang)
     elif cmd == "relays":
         data = relays_report(lang=args.lang)
     elif cmd == "relay-probe":

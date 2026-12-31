@@ -11,6 +11,8 @@ function jadeCreateRenderer(ctx) {
   const levels = new Map()
   const previousPercent = new Map()
   let jumpClearTimer = null
+  let lastDetailsSig = ""
+  let auxJustOpenedKey = ""
 
   const isUnlimited = w => /^(不限额|unlimited)$/i.test(String(w?.label || "").trim())
   const spentAmount = w => {
@@ -121,9 +123,68 @@ function jadeCreateRenderer(ctx) {
     return rowLabel(r) + (cleanPl ? " · " + cleanPl : "") + (w ? " · " + trFullLabel(w) + " · " + tr("已用 ", "Used ") + pct(w.value) + " · " + tr("剩余 ", "Left ") + pct(100 - w.value) + " · " + countdown(w.reset) : tr(" · 暂不可用", " · Unavailable")) + note
   }
 
-  function details() {
+  function computeDetailsSig(vRows, refreshingNow, syncedFlashActive) {
+    const rowSigs = vRows.map(r => {
+      const items = (Array.isArray(r.items) ? r.items : []).map(w => [
+        w?.wid || "", w?.label || "", Number.isFinite(w?.value) ? w.value : "NaN",
+        Number.isFinite(w?.reset) ? Math.round(w.reset) : "",
+        Array.isArray(w?.accounts) ? w.accounts.length : 0,
+      ])
+      const chs = (Array.isArray(r.channels) ? r.channels : []).map(ch => [
+        ch?.id || "", ch?.name || "", ch?.auxiliary ? 1 : 0,
+        (Array.isArray(ch?.items) ? ch.items : []).map(w => [
+          w?.wid || "", w?.label || "", Number.isFinite(w?.value) ? w.value : "NaN",
+          Number.isFinite(w?.reset) ? Math.round(w.reset) : "",
+        ]),
+      ])
+      return [r.key, r.name, r.plan, r.cached ? 1 : 0, Number.isFinite(r.value) ? r.value : "NaN", groupStale(r) ? 1 : 0, items, chs]
+    })
+    const relayMetrics = st.extraData?.history?.relayMetrics || null
+    const relayStats = st.extraData?.history?.relayStats || null
+    const relayMeta = st.extraData?.history?.relayMeta || null
+    const parts = [
+      st.open ? 1 : 0, st.extra, st.remaining ? 1 : 0, st.hideZero ? 1 : 0, st.showAux ? 1 : 0,
+      st.langPref, isEnNow() ? 1 : 0, st.hours, st.lowBalanceFirst ? 1 : 0, st.jumpedKey,
+      refreshingNow ? 1 : 0, syncedFlashActive ? 1 : 0,
+      Array.from(st.expandedAux).sort(), Array.from(st.expandedCarriers).sort(),
+      Array.isArray(st.relayOrder) ? st.relayOrder : [],
+      Array.isArray(st.hidden) ? st.hidden : [],
+      Array.isArray(st.hiddenChannels) ? st.hiddenChannels : [],
+      st.extraData?.hydrated === false ? 0 : 1,
+      rowSigs,
+      relayMetrics,
+      relayStats,
+      relayMeta,
+    ]
+    if (st.extra === "分析") {
+      const rb = st.extraData?.history?.relayBalances || {}
+      const rbKeys = Object.keys(rb).sort().map(k => [k, Array.isArray(rb[k]) ? rb[k].length : 0])
+      const u = st.usageData || {}
+      const uCounts = ["24h", "7d", "30d"].map(k => Array.isArray(u[k]?.summary?.buckets) ? u[k].summary.buckets.length : 0)
+      parts.push([
+        st.extraData?.lastSyncAt || 0,
+        st.extraData?.health?.statusAt || 0,
+        Array.isArray(st.extraData?.history?.samples) ? st.extraData.history.samples.length : 0,
+        rbKeys,
+        Array.isArray(st.extraData?.history?.budgets) ? st.extraData.history.budgets.length : 0,
+        uCounts,
+      ])
+    }
+    try { return JSON.stringify(parts) } catch { return "" }
+  }
+
+  function details(force = false) {
     const { fmtSimpleNum, matchRelaySlug, trends } = trendsMod()
     const { advice } = adviceMod()
+    const vRowsEarly = visibleRows()
+    const refreshingNow = isRefreshing()
+    const syncedFlashActive = Date.now() < getSyncedFlashUntil()
+    const nextSig = computeDetailsSig(vRowsEarly, refreshingNow, syncedFlashActive)
+    if (!force && nextSig && lastDetailsSig === nextSig && body.childElementCount > 0) {
+      syncHead()
+      return
+    }
+    lastDetailsSig = nextSig
     body.replaceChildren()
     syncHead()
 
@@ -169,6 +230,7 @@ function jadeCreateRenderer(ctx) {
     const groups = node(body, "div", "groups")
     for (const r of vRows) {
       const group = node(groups, "section", "group")
+      try {
       if (st.jumpedKey && st.jumpedKey === r.key) {
         group.dataset.jumped = "true"
         clearTimeout(jumpClearTimer)
@@ -287,21 +349,22 @@ function jadeCreateRenderer(ctx) {
       function renderWindowLine(container, w, barBrandKey, barDriver, barName, relayStatHint, isAux = false, relaySlugHint = null) {
         if (balanceAmount(w) || spentAmount(w) || isUnlimited(w)) {
           renderBalanceRow(container, w, barBrandKey, barDriver, barName, "", relayStatHint, relaySlugHint)
-          return
+          return null
         }
-        const line = node(container, "div", "line")
+        const safeVal = Number.isFinite(w?.value) ? w.value : null
+        const line = node(container, "div", isAux ? "line aux-line" : "line")
         const cap = cappedRatio(w)
         const dispLabel = cap ? tr("额度", "Quota") : trPeriod(w.label)
         const lbl = node(line, "span", "label", dispLabel)
         lbl.title = cap ? tr("配额已用比例", "Quota usage ratio") : trFullLabel(w)
-        const cls = isAux ? "" : levelClass(w.value)
+        const cls = isAux ? "" : levelClass(safeVal)
         const track = node(line, "div", "track")
-        const shown = display(w.value)
+        const shown = safeVal != null ? display(safeVal) : 0
         const fill = node(track, "div", "fill" + (shown > 0 ? " nonzero" : ""))
         fill.style.setProperty("--level", String(shown))
-        fill.style.setProperty("--tone", isAux ? "var(--bar-claude)" : toneVar(w.value, barBrandKey, barDriver, barName))
+        fill.style.setProperty("--tone", isAux ? "var(--bar-claude)" : toneVar(safeVal, barBrandKey, barDriver, barName))
         const barKind = jadeBrandKind(barBrandKey, barDriver, barName)
-        if (!isAux && w.value < 70 && (barKind === "antigravity" || barKind === "dsh")) {
+        if (!isAux && safeVal != null && safeVal < 70 && (barKind === "antigravity" || barKind === "dsh")) {
           fill.style.setProperty("--tone-grad", barKind === "antigravity" ? "var(--grad-ag)" : "var(--grad-dsh)")
         }
         const id = JSON.stringify([r.key, barName, w.fullLabel, w.label])
@@ -310,11 +373,11 @@ function jadeCreateRenderer(ctx) {
         if (prev != null && prev !== shown && !reduced.matches) {
           fill.animate([prev, shown].map(v => ({ width: v > 0 ? "max(8px," + v + "%)" : "0px" })), { duration: 250, easing: "ease-out" })
         }
-        const value = node(line, "button", "val" + (cls ? " " + cls : ""), pct(shown))
+        const value = node(line, "button", "val" + (cls ? " " + cls : ""), safeVal != null ? pct(shown) : "--")
         value.onclick = flip
         value.title = tr("切换已用和剩余", "Toggle used and remaining")
 
-        const isUnusedPool = !Number.isFinite(w.reset) && w.value === 0 && jadeIsDistinctPoolWindow(w)
+        const isUnusedPool = !Number.isFinite(w.reset) && safeVal === 0 && jadeIsDistinctPoolWindow(w)
         const resetElapsed = Number.isFinite(w.reset) ? Date.now() - w.reset : NaN
         const isResetting = !isUnusedPool && !(cap && !Number.isFinite(w.reset)) && Number.isFinite(resetElapsed) && resetElapsed >= 0 && resetElapsed <= resetGraceMs
         const isPastDue = !isUnusedPool && !(cap && !Number.isFinite(w.reset)) && Number.isFinite(resetElapsed) && resetElapsed > resetGraceMs
@@ -341,16 +404,17 @@ function jadeCreateRenderer(ctx) {
           stamp.title = isPastDue
             ? full + " · " + countdown(w.reset) + tr("（点击刷新本地源；原生源可在 ⋯ → 打开用量页 同步）", " (click to refresh local feed; sync native limits via ⋯ → Usage page)")
             : full + " · " + countdown(w.reset)
-          line.title = trFullLabel(w) + tr(" · 已用 ", " · Used ") + pct(w.value) + " · " + full + " · " + countdown(w.reset)
+          line.title = trFullLabel(w) + tr(" · 已用 ", " · Used ") + (safeVal != null ? pct(safeVal) : "--") + " · " + full + " · " + countdown(w.reset)
         } else if (isUnusedPool) {
           stamp.title = trFullLabel(w) + tr(" · 已用 0% · 尚未触发周期计时（100% 可用）", " · 0% used · cycle timer inactive (100% left)")
           line.title = stamp.title
         } else if (cap) {
           stamp.title = tr("剩余 / 总额：", "Left / Total: ") + cap
-          line.title = tr("已用 ", "Used ") + pct(w.value) + tr(" · 剩余/总额 ", " · Left/Total ") + cap
+          line.title = tr("已用 ", "Used ") + (safeVal != null ? pct(safeVal) : "--") + tr(" · 剩余/总额 ", " · Left/Total ") + cap
         } else {
-          line.title = trFullLabel(w) + tr(" · 已用 ", " · Used ") + pct(w.value)
+          line.title = trFullLabel(w) + tr(" · 已用 ", " · Used ") + (safeVal != null ? pct(safeVal) : "--")
         }
+        return line
       }
 
       if (Array.isArray(r.channels) && r.channels.length) {
@@ -364,13 +428,17 @@ function jadeCreateRenderer(ctx) {
             toggleBtn.type = "button"
             toggleBtn.setAttribute("aria-expanded", String(isOpenAux))
             toggleBtn.setAttribute("aria-label", isOpenAux ? tr("收起 " + ch.name, "Collapse " + ch.name) : tr("展开 " + ch.name, "Expand " + ch.name))
-            const tipParts = ch.items.map(w => trPeriod(w.label) + " " + (st.remaining ? tr("剩 ", "left ") : tr("用 ", "used ")) + pct(display(w.value)))
+            const tipParts = ch.items.map(w => trPeriod(w.label) + " " + (st.remaining ? tr("剩 ", "left ") : tr("用 ", "used ")) + (Number.isFinite(w?.value) ? pct(display(w.value)) : "--"))
             toggleBtn.title = ch.name + " · " + tipParts.join(" · ") + tr(isOpenAux ? "（点击收起）" : "（点击展开）", isOpenAux ? " (click to collapse)" : " (click to expand)")
             svgPaths(toggleBtn, "aux-toggle-chev", ["m6 9 6 6 6-6"], 11, 2)
             toggleBtn.onclick = () => {
-              if (st.expandedAux.has(auxKey)) st.expandedAux.delete(auxKey)
-              else st.expandedAux.add(auxKey)
-              details()
+              if (st.expandedAux.has(auxKey)) {
+                st.expandedAux.delete(auxKey)
+              } else {
+                auxJustOpenedKey = auxKey
+                st.expandedAux.add(auxKey)
+              }
+              details(true)
             }
           }
           for (const ch of r.channels.filter(c => !c.auxiliary)) {
@@ -382,12 +450,21 @@ function jadeCreateRenderer(ctx) {
           for (const ch of auxChannels) {
             const auxKey = r.key + ":" + ch.id
             if (!st.expandedAux.has(auxKey)) continue
-            const auxBody = node(group, "div", "sub-aux-body")
-            const auxHead = node(auxBody, "div", "aux-head")
+            const auxHead = node(group, "div", "aux-head")
             jadeIcon(auxHead, ch.brand || "claude", ch.name, ch.brand || "claude", 10.5)
             node(auxHead, "span", "sub-name", ch.name)
             const chBarBrand = ch.brand === "gemini" ? "antigravity" : ch.brand
-            for (const w of ch.items) renderWindowLine(auxBody, w, chBarBrand, chBarBrand, ch.name, null, true)
+            const auxLines = []
+            for (const w of ch.items) {
+              const ln = renderWindowLine(group, w, chBarBrand, chBarBrand, ch.name, null, true)
+              if (ln) auxLines.push(ln)
+            }
+            if (auxJustOpenedKey === auxKey && !reduced.matches) {
+              for (const el of [auxHead, ...auxLines]) {
+                try { el.animate([{ opacity: 0.45 }, { opacity: 1 }], { duration: 130, easing: "ease-out" }) } catch {}
+              }
+            }
+            if (auxJustOpenedKey === auxKey) auxJustOpenedKey = ""
           }
         } else {
           const MAX_CH_VISIBLE = 4
@@ -455,7 +532,15 @@ function jadeCreateRenderer(ctx) {
         const relayStat = relaySlug ? st.extraData?.history?.relayStats?.[relaySlug] : null
         for (const w of visibleItems) renderWindowLine(group, w, r.key, r.driver, r.name, relayStat, false, relaySlug)
       }
+      } catch {
+        group.replaceChildren()
+        group.classList.add("group-err")
+        const errHead = node(group, "div", "group-head")
+        node(errHead, "span", "group-name", String(r?.name || r?.key || "?"))
+        node(errHead, "span", "badge", tr("渲染异常，已隔离", "Render error isolated"))
+      }
     }
+    auxJustOpenedKey = ""
   }
 
   function renderBar() {
@@ -474,7 +559,9 @@ function jadeCreateRenderer(ctx) {
       for (const [, r] of visible) nameCounts.set(r.name, (nameCounts.get(r.name) || 0) + 1)
       const sevRank = { ok: 0, warn: 1, hot: 2, empty: 3 }
       for (const [index, r] of visible) {
-        const item = node(itemsWrap, "button", "item")
+        let item = null
+        try {
+        item = node(itemsWrap, "button", "item")
         item.type = "button"
         item.dataset.index = String(index)
         const singleUnlim = r.items.length === 1 && isUnlimited(r.items[0])
@@ -552,6 +639,9 @@ function jadeCreateRenderer(ctx) {
           st.extra = ""
           setOpen(!st.open)
         }
+        } catch {
+          if (item) { try { item.remove() } catch {} }
+        }
       }
     } else {
       bar.classList.add("empty")
@@ -565,5 +655,5 @@ function jadeCreateRenderer(ctx) {
     syncOpen()
   }
 
-  return { isPoolRow, balanceAmount, lineColor, accessible, details, renderBar, dispose() { clearTimeout(jumpClearTimer) } }
+  return { isPoolRow, balanceAmount, lineColor, accessible, details, renderBar, dispose() { clearTimeout(jumpClearTimer); lastDetailsSig = ""; auxJustOpenedKey = "" } }
 }
