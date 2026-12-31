@@ -188,9 +188,7 @@ function jadeCreateRenderer(ctx) {
         if (!r.items.length) {
           node(head, "span", "badge", tr("暂不可用", "Unavailable"))
         } else if (groupStale(r)) {
-          const dot = node(head, "span", "stale-dot")
-          dot.title = r.cached ? tr("额度接口暂不可用，显示 " + bjTime(r.stamp) + " 的上次成功读数", "Source unavailable; showing last reading from " + bjTime(r.stamp)) : tr("数据偏旧或采集异常，请刷新", "Data stale or missing — refresh")
-          dot.setAttribute("aria-label", dot.title)
+          head.title = r.cached ? tr("额度接口暂不可用，显示 " + bjTime(r.stamp) + " 的上次成功读数", "Source unavailable; showing last reading from " + bjTime(r.stamp)) : tr("数据偏旧或采集异常，请刷新", "Data stale or missing — refresh")
         }
 
         const activeItems = r.items.filter(w => !isZeroPlaceholder(w))
@@ -363,10 +361,6 @@ function jadeCreateRenderer(ctx) {
                 : ""
               toggleBtn.title = ch.name + " · " + tipParts.join(" · ") + auxStateNote + tr(isOpenAux ? "（点击收起）" : "（点击展开）", isOpenAux ? " (click to collapse)" : " (click to expand)")
               svgPaths(toggleBtn, "aux-toggle-chev", ["m6 9 6 6 6-6"], 11, 2)
-              if (!isOpenAux && (auxHot || auxWarn)) {
-                const aDot = node(toggleBtn, "span", "aux-alert-dot " + (auxHot ? "hot" : "warn"))
-                aDot.setAttribute("aria-hidden", "true")
-              }
               toggleBtn.onclick = () => {
                 if (st.expandedAux.has(auxKey)) {
                   st.expandedAux.delete(auxKey)

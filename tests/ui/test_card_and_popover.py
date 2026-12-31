@@ -102,7 +102,7 @@ def run_card_and_popover_tests(page, t3x_web_js: str) -> None:
           await wait(80);
 
           const headActionButtons = Array.from(openSR.querySelectorAll('.head-actions > button')).map((b) => b.className);
-          const healthyDotHidden = openSR.querySelector('.health-dot').hidden === true;
+          const noStatusDots = openSR.querySelectorAll('.health-dot, .stale-dot, .aux-alert-dot').length === 0;
           const menuBtn = openSR.querySelector('.menu-btn');
           const morePop = openSR.querySelector('.more-pop');
           const noMenuRole = !menuBtn.hasAttribute('aria-haspopup') && !morePop.hasAttribute('role');
@@ -295,7 +295,7 @@ def run_card_and_popover_tests(page, t3x_web_js: str) -> None:
           fzv.dispose(); fzBox.remove();
 
           return {
-            headActionButtons, healthyDotHidden, noMenuRole, tiles, auxGapFromName, auxCollapsedInfo,
+            headActionButtons, noStatusDots, noMenuRole, tiles, auxGapFromName, auxCollapsedInfo,
             u1Pop, popChkLabels, auxExpInfo, alignSpreads,
             modeUsedPressed, backArrowVisible, trendHeadTitle, trendCaptionRem, trendCaptionUsed, defaultBadge, axisTop, axisBot, scrubActive, scrubHLineVis, scrubClsOn, scrubRestored, kbLeft, kbEsc,
             grpAfterHideCodex, restoredGroups, settingsRowKeys, carrierColors, balInfo,
@@ -306,7 +306,7 @@ def run_card_and_popover_tests(page, t3x_web_js: str) -> None:
         [t3x_web_js],
     )
     assert res["headActionButtons"] == ["icon-act menu-btn", "icon-act chev-btn"], res["headActionButtons"]
-    assert res["healthyDotHidden"] is True and res["noMenuRole"] is True, res
+    assert res["noStatusDots"] is True and res["noMenuRole"] is True, res
     assert [t["pct"] for t in res["tiles"]] == ["88%", "62%", "87%"], res["tiles"]
     assert 0 <= res["auxGapFromName"] <= 12, f"Antigravity chevron must hug name on left: {res['auxGapFromName']}"
     assert res["auxCollapsedInfo"] == {"exists": True, "text": "", "expanded": "false", "lines": 0}, res["auxCollapsedInfo"]
@@ -455,7 +455,7 @@ def run_card_and_popover_tests(page, t3x_web_js: str) -> None:
           document.body.appendChild(card);
           const v = jadeMount(m, async () => {}, () => {}, { persist: false, open: true });
           v.update(providers, [], null, { hydrated: true, panelVersion: "2.1.1", history: { serverVersion: pkgVersion } });
-          const auxDotCollapsed = Boolean(m.shadowRoot.querySelector(".aux-toggle-btn .aux-alert-dot.hot"));
+          const auxDotCollapsed = m.shadowRoot.querySelectorAll(".health-dot, .stale-dot, .aux-alert-dot").length === 0;
           const pillInit = m.shadowRoot.querySelector(".mode-pill")?.textContent || "";
           const firstVal = m.shadowRoot.querySelector(".line .val");
           const valTitleRem = firstVal?.title || "";
@@ -469,7 +469,7 @@ def run_card_and_popover_tests(page, t3x_web_js: str) -> None:
           const pillAfterPillClick = m.shadowRoot.querySelector(".mode-pill")?.textContent || "";
           m.shadowRoot.querySelector(".aux-toggle-btn").click();
           await wait(200);
-          const auxDotExpanded = Boolean(m.shadowRoot.querySelector(".aux-toggle-btn .aux-alert-dot"));
+          const auxDotExpanded = m.shadowRoot.querySelectorAll(".health-dot, .stale-dot, .aux-alert-dot").length === 0;
           const auxHead0 = m.shadowRoot.querySelector(".aux-head");
           const auxLines0 = [...m.shadowRoot.querySelectorAll(".line.aux-line")];
           for (let i = 0; i < 10; i++) v.update(providers, [], null, { hydrated: true, panelVersion: "2.1.1", history: { serverVersion: pkgVersion } });
@@ -517,7 +517,7 @@ def run_card_and_popover_tests(page, t3x_web_js: str) -> None:
         }""",
         [pkg_version],
     )
-    assert s13["auxDotCollapsed"] is True and s13["auxDotExpanded"] is False, s13
+    assert s13["auxDotCollapsed"] is True and s13["auxDotExpanded"] is True, s13
     assert s13["pillInit"] == "剩余" and s13["pillAfterValClick"] == "已切为已用" and s13["pillFlashKind"] == "mode" and s13["pillAfterPillClick"] == "已切为剩余", s13
     assert "剩余" in s13["valTitleRem"] and "已用" in s13["valTitleRem"] and "已用" in s13["valTitleUsed"] and "剩余" in s13["valTitleUsed"], s13
     assert s13["sameIdentity"] is True and s13["opacities"] == ["1", "1", "1"] and s13["unusedStamp"] == "未消耗" and s13["zeroClip"] is True, s13

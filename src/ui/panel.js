@@ -27,8 +27,6 @@ function jadeMount(host, refresh, usage, opts = {}) {
   barToggle.type = "button"
   const backIcon = svgPaths(barToggle, "back-icon", ["M19 12H5", "m12 19-7-7 7-7"], 12, 2)
   backIcon.setAttribute("hidden", "")
-  const healthDot = node(barToggle, "span", "health-dot")
-  healthDot.hidden = true
   const barTitle = node(barToggle, "span", "bar-title", tr("额度", "Quota"))
   const modePill = node(barLead, "button", "mode-pill", tr("剩余", "Left"))
   modePill.type = "button"
@@ -111,7 +109,11 @@ function jadeMount(host, refresh, usage, opts = {}) {
     chevBtn.setAttribute("aria-label", st.open ? tr("收起额度", "Collapse quota") : tr("展开额度", "Expand quota"))
     chevBtn.title = st.open ? tr("收起额度", "Collapse quota") : tr("展开额度", "Expand quota")
     barToggle.setAttribute("aria-expanded", String(st.open))
-    barToggle.title = inAnalysis ? tr("返回明细", "Back to details") : chevBtn.title
+    const hasStaleVisible = visibleRows().some(r => !r.items.length || stale(r))
+    const baseToggleTitle = inAnalysis ? tr("返回明细", "Back to details") : chevBtn.title
+    barToggle.title = (lastRefreshErr || hasStaleVisible)
+      ? baseToggleTitle + " · " + (lastRefreshErr || tr("部分显示来源数据偏旧，可点击刷新", "Some visible sources are stale — refresh"))
+      : baseToggleTitle
     menuBtn.setAttribute("aria-expanded", String(popover ? popover.isMenuOpen() : false))
     const hidePill = !st.rows.length && !refreshingManual && !headFlash
     modePill.hidden = hidePill
@@ -133,15 +135,6 @@ function jadeMount(host, refresh, usage, opts = {}) {
       : tr("当前按「已用 %」显示 · 点击切换为「剩余 %」", "Showing Used % · Click to switch to Remaining %")
     modePill.title = modeTip
     modePill.setAttribute("aria-label", modeTip)
-    const hasStaleVisible = visibleRows().some(r => !r.items.length || stale(r))
-    if (lastRefreshErr || hasStaleVisible) {
-      healthDot.hidden = false
-      healthDot.className = "health-dot warn"
-      healthDot.title = lastRefreshErr || tr("部分显示来源数据偏旧，可点击刷新", "Some visible sources are stale — refresh")
-    } else {
-      healthDot.hidden = true
-      healthDot.title = ""
-    }
   }
   function syncOpen() {
     shell.dataset.open = String(st.open)
