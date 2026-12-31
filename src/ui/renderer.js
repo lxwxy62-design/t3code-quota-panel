@@ -287,7 +287,13 @@ function jadeCreateRenderer(ctx) {
           }
           const value = node(line, "button", "val" + (cls ? " " + cls : ""), safeVal != null ? pct(shown) : "--")
           value.onclick = flip
-          value.title = tr("切换已用和剩余", "Toggle used and remaining")
+          const valTip = safeVal != null
+            ? (st.remaining
+              ? tr("当前：剩余 " + pct(100 - safeVal) + "（已用 " + pct(safeVal) + "）· 点击切换为「已用 %」", "Showing: " + pct(100 - safeVal) + " left (" + pct(safeVal) + " used) · Click to switch to Used %")
+              : tr("当前：已用 " + pct(safeVal) + "（剩余 " + pct(100 - safeVal) + "）· 点击切换为「剩余 %」", "Showing: " + pct(safeVal) + " used (" + pct(100 - safeVal) + " left) · Click to switch to Left %"))
+            : tr("暂无数据", "No data")
+          value.title = valTip
+          value.setAttribute("aria-label", valTip)
 
           const isUnusedPool = !Number.isFinite(w.reset) && safeVal === 0 && jadeIsDistinctPoolWindow(w)
           const resetElapsed = Number.isFinite(w.reset) ? Date.now() - w.reset : NaN
@@ -350,8 +356,17 @@ function jadeCreateRenderer(ctx) {
               toggleBtn.setAttribute("aria-expanded", String(isOpenAux))
               toggleBtn.setAttribute("aria-label", isOpenAux ? tr("收起 " + ch.name, "Collapse " + ch.name) : tr("展开 " + ch.name, "Expand " + ch.name))
               const tipParts = ch.items.map(w => trPeriod(w.label) + " " + (st.remaining ? tr("剩 ", "left ") : tr("用 ", "used ")) + (Number.isFinite(w?.value) ? pct(display(w.value)) : "--"))
-              toggleBtn.title = ch.name + " · " + tipParts.join(" · ") + tr(isOpenAux ? "（点击收起）" : "（点击展开）", isOpenAux ? " (click to collapse)" : " (click to expand)")
+              const auxHot = ch.items.some(w => Number.isFinite(w?.value) && w.value >= 90)
+              const auxWarn = !auxHot && ch.items.some(w => Number.isFinite(w?.value) && w.value >= 70)
+              const auxStateNote = (!isOpenAux && (auxHot || auxWarn))
+                ? tr(auxHot ? " · 附带池告急" : " · 附带池偏紧", auxHot ? " · aux pool low" : " · aux pool tight")
+                : ""
+              toggleBtn.title = ch.name + " · " + tipParts.join(" · ") + auxStateNote + tr(isOpenAux ? "（点击收起）" : "（点击展开）", isOpenAux ? " (click to collapse)" : " (click to expand)")
               svgPaths(toggleBtn, "aux-toggle-chev", ["m6 9 6 6 6-6"], 11, 2)
+              if (!isOpenAux && (auxHot || auxWarn)) {
+                const aDot = node(toggleBtn, "span", "aux-alert-dot " + (auxHot ? "hot" : "warn"))
+                aDot.setAttribute("aria-hidden", "true")
+              }
               toggleBtn.onclick = () => {
                 if (st.expandedAux.has(auxKey)) {
                   st.expandedAux.delete(auxKey)

@@ -172,6 +172,7 @@ def run_card_and_popover_tests(page, t3x_web_js: str) -> None:
           morePop.querySelector('[data-pref="mode"] [data-value="rem"]').click(); await wait(30);
           morePop.querySelector('[data-act="trends"]').click(); await wait(50);
           const backArrowVisible = !openSR.querySelector('.back-icon').hasAttribute('hidden');
+          const trendHeadTitle = openSR.querySelector('.bar-title')?.textContent || '';
           const trendCaptionRem = openSR.querySelector('.trend-caption')?.textContent || '';
           const defaultBadge = openSR.querySelector('.series .series-head small')?.textContent || '';
           openSR.querySelector('.trend-caption').click(); await wait(40);
@@ -296,7 +297,7 @@ def run_card_and_popover_tests(page, t3x_web_js: str) -> None:
           return {
             headActionButtons, healthyDotHidden, noMenuRole, tiles, auxGapFromName, auxCollapsedInfo,
             u1Pop, popChkLabels, auxExpInfo, alignSpreads,
-            modeUsedPressed, backArrowVisible, trendCaptionRem, trendCaptionUsed, defaultBadge, axisTop, axisBot, scrubActive, scrubHLineVis, scrubClsOn, scrubRestored, kbLeft, kbEsc,
+            modeUsedPressed, backArrowVisible, trendHeadTitle, trendCaptionRem, trendCaptionUsed, defaultBadge, axisTop, axisBot, scrubActive, scrubHLineVis, scrubClsOn, scrubRestored, kbLeft, kbEsc,
             grpAfterHideCodex, restoredGroups, settingsRowKeys, carrierColors, balInfo,
             collapsedChCount, expandedChCount, auxLowTiles, auxLowUrgentCount,
             defSummary, afterRing, truncChecks, syncDelta, fuzzErr,
@@ -317,7 +318,7 @@ def run_card_and_popover_tests(page, t3x_web_js: str) -> None:
     assert res["auxExpInfo"]["expanded"] == "true" and res["auxExpInfo"]["nestedSubAuxCount"] == 0 and res["auxExpInfo"]["directAuxHead"] is True and res["auxExpInfo"]["lines"] == 2 and res["auxExpInfo"]["loudVals"] == 0 and res["auxExpInfo"]["opacity"] == "1", res["auxExpInfo"]
     al = res["alignSpreads"]
     assert al["trackCount"] >= 8 and al["trackLeft"] <= 1.5 and al["trackRight"] <= 1.5 and al["valRight"] <= 1.5, al
-    assert res["modeUsedPressed"] == "true" and res["backArrowVisible"] is True and res["trendCaptionRem"] == "剩余" and res["trendCaptionUsed"] == "已用", res
+    assert res["modeUsedPressed"] == "true" and res["backArrowVisible"] is True and res["trendHeadTitle"] == "趋势分析" and res["trendCaptionRem"] == "剩余" and res["trendCaptionUsed"] == "已用", res
     assert res["axisTop"] == "100%" and res["axisBot"] == "0%" and res["scrubHLineVis"] == "visible" and res["scrubClsOn"] is True, res
     assert res["scrubActive"] != "" and res["scrubRestored"] == res["defaultBadge"] and res["kbLeft"] != "" and res["kbEsc"] == res["defaultBadge"], res
     assert res["grpAfterHideCodex"] == ["Antigravity", "DSH"] and res["restoredGroups"] == ["Codex", "Antigravity", "DSH"], res
@@ -454,8 +455,21 @@ def run_card_and_popover_tests(page, t3x_web_js: str) -> None:
           document.body.appendChild(card);
           const v = jadeMount(m, async () => {}, () => {}, { persist: false, open: true });
           v.update(providers, [], null, { hydrated: true, panelVersion: "2.1.1", history: { serverVersion: pkgVersion } });
+          const auxDotCollapsed = Boolean(m.shadowRoot.querySelector(".aux-toggle-btn .aux-alert-dot.hot"));
+          const pillInit = m.shadowRoot.querySelector(".mode-pill")?.textContent || "";
+          const firstVal = m.shadowRoot.querySelector(".line .val");
+          const valTitleRem = firstVal?.title || "";
+          firstVal.click();
+          await wait(30);
+          const pillAfterValClick = m.shadowRoot.querySelector(".mode-pill")?.textContent || "";
+          const pillFlashKind = m.shadowRoot.querySelector(".mode-pill")?.dataset.flash || "";
+          const valTitleUsed = m.shadowRoot.querySelector(".line .val")?.title || "";
+          m.shadowRoot.querySelector(".mode-pill").click();
+          await wait(30);
+          const pillAfterPillClick = m.shadowRoot.querySelector(".mode-pill")?.textContent || "";
           m.shadowRoot.querySelector(".aux-toggle-btn").click();
           await wait(200);
+          const auxDotExpanded = Boolean(m.shadowRoot.querySelector(".aux-toggle-btn .aux-alert-dot"));
           const auxHead0 = m.shadowRoot.querySelector(".aux-head");
           const auxLines0 = [...m.shadowRoot.querySelectorAll(".line.aux-line")];
           for (let i = 0; i < 10; i++) v.update(providers, [], null, { hydrated: true, panelVersion: "2.1.1", history: { serverVersion: pkgVersion } });
@@ -499,10 +513,13 @@ def run_card_and_popover_tests(page, t3x_web_js: str) -> None:
           const survivingGroups = m.shadowRoot.querySelectorAll("section.group:not(.group-err)").length;
           v.dispose();
           card.remove();
-          return { sameIdentity, opacities, unusedStamp, cappedCls, cappedTitle, mismatchHint, matchedHintCount, zeroClip, renderThrow, groupErrCount, survivingGroups };
+          return { auxDotCollapsed, auxDotExpanded, pillInit, pillAfterValClick, pillFlashKind, pillAfterPillClick, valTitleRem, valTitleUsed, sameIdentity, opacities, unusedStamp, cappedCls, cappedTitle, mismatchHint, matchedHintCount, zeroClip, renderThrow, groupErrCount, survivingGroups };
         }""",
         [pkg_version],
     )
+    assert s13["auxDotCollapsed"] is True and s13["auxDotExpanded"] is False, s13
+    assert s13["pillInit"] == "剩余" and s13["pillAfterValClick"] == "已切为已用" and s13["pillFlashKind"] == "mode" and s13["pillAfterPillClick"] == "已切为剩余", s13
+    assert "剩余" in s13["valTitleRem"] and "已用" in s13["valTitleRem"] and "已用" in s13["valTitleUsed"] and "剩余" in s13["valTitleUsed"], s13
     assert s13["sameIdentity"] is True and s13["opacities"] == ["1", "1", "1"] and s13["unusedStamp"] == "未消耗" and s13["zeroClip"] is True, s13
     assert s13["cappedCls"] is True and "周额已用尽" in s13["cappedTitle"], s13
     assert s13["mismatchHint"] == "新版可用 · 重载生效" and s13["matchedHintCount"] == 0, s13

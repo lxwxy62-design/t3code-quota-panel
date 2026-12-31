@@ -7,13 +7,13 @@
   },
   "metadata": {
     "description": "Cross-platform multi-agent quota & balance panel for T3 Code: 20+ agents (Codex, Claude Code, Antigravity, DSH, Copilot, Cursor, Gemini CLI, Kiro…), OpenCode Go / Coding Plan subscriptions, OpenAI/Anthropic Org, LiteLLM & 26 relay protocols.",
-    "version": "2.3.3"
+    "version": "2.3.4"
   },
   "plugins": [
     {
       "name": "t3-quota",
       "description": "Query T3 Code multi-agent quotas (Codex, Claude Code, Antigravity, DSH, Copilot, Cursor, Gemini CLI, Kiro…), OpenCode Go & Coding Plan subscriptions, OpenAI/Anthropic Org billing, LiteLLM & multi-relay balances, live protocol probes, and sanitized diagnostics.",
-      "version": "2.3.3",
+      "version": "2.3.4",
       "author": {
         "name": "lxwxy62-design",
         "url": "https://github.com/lxwxy62-design"

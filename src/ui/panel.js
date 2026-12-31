@@ -22,13 +22,17 @@ function jadeMount(host, refresh, usage, opts = {}) {
   bar.setAttribute("role", "region")
   bar.setAttribute("aria-label", tr("额度摘要", "Quota summary"))
   const barHead = node(bar, "div", "bar-head")
-  const barToggle = node(barHead, "button", "bar-toggle")
+  const barLead = node(barHead, "div", "bar-lead")
+  const barToggle = node(barLead, "button", "bar-toggle")
   barToggle.type = "button"
   const backIcon = svgPaths(barToggle, "back-icon", ["M19 12H5", "m12 19-7-7 7-7"], 12, 2)
   backIcon.setAttribute("hidden", "")
   const healthDot = node(barToggle, "span", "health-dot")
   healthDot.hidden = true
   const barTitle = node(barToggle, "span", "bar-title", tr("额度", "Quota"))
+  const modePill = node(barLead, "button", "mode-pill", tr("剩余", "Left"))
+  modePill.type = "button"
+  modePill.setAttribute("aria-live", "polite")
   const headActions = node(barHead, "div", "head-actions")
   const menuId = agUid + "_menu"
   const menuBtn = node(headActions, "button", "icon-act menu-btn")
@@ -58,11 +62,14 @@ function jadeMount(host, refresh, usage, opts = {}) {
   health.hidden = true
 
   let refreshingNow = false
+  let refreshingManual = false
   let lastRefreshErr = ""
   const autoRefreshedResets = new Set()
   let autoRefreshTimer = null
   let syncedFlashUntil = 0
   let syncedFlashTimer = null
+  let headFlash = null
+  let headFlashTimer = null
 
   function syncTheme() {
     host.toggleAttribute("night", doc.documentElement.classList.contains("dark") || !!host.closest(".dark"))
@@ -81,9 +88,20 @@ function jadeMount(host, refresh, usage, opts = {}) {
   let adviceMod = null
   let trendsMod = null
 
+  function flashHead(kind, zh, en, ms = 1500) {
+    headFlash = { kind, zh, en }
+    syncHead()
+    win.clearTimeout(headFlashTimer)
+    headFlashTimer = win.setTimeout(() => {
+      headFlashTimer = null
+      headFlash = null
+      syncHead()
+    }, ms)
+  }
+
   function syncHead() {
     const inAnalysis = st.open && st.extra === "分析"
-    barTitle.textContent = tr("额度", "Quota")
+    barTitle.textContent = inAnalysis ? tr("趋势分析", "Trends") : tr("额度", "Quota")
     bar.setAttribute("aria-label", tr("额度摘要", "Quota summary"))
     morePop.setAttribute("aria-label", tr("额度操作与显示项", "Quota actions and visibility"))
     menuBtn.title = tr("更多", "More")
@@ -95,6 +113,26 @@ function jadeMount(host, refresh, usage, opts = {}) {
     barToggle.setAttribute("aria-expanded", String(st.open))
     barToggle.title = inAnalysis ? tr("返回明细", "Back to details") : chevBtn.title
     menuBtn.setAttribute("aria-expanded", String(popover ? popover.isMenuOpen() : false))
+    const hidePill = !st.rows.length && !refreshingManual && !headFlash
+    modePill.hidden = hidePill
+    if (refreshingManual) {
+      modePill.textContent = tr("刷新中…", "Refreshing…")
+      modePill.dataset.flash = "busy"
+      modePill.disabled = true
+    } else if (headFlash) {
+      modePill.textContent = tr(headFlash.zh, headFlash.en)
+      modePill.dataset.flash = headFlash.kind
+      modePill.disabled = false
+    } else {
+      modePill.textContent = st.remaining ? tr("剩余", "Left") : tr("已用", "Used")
+      delete modePill.dataset.flash
+      modePill.disabled = false
+    }
+    const modeTip = st.remaining
+      ? tr("当前按「剩余 %」显示 · 点击切换为「已用 %」", "Showing Remaining % · Click to switch to Used %")
+      : tr("当前按「已用 %」显示 · 点击切换为「剩余 %」", "Showing Used % · Click to switch to Remaining %")
+    modePill.title = modeTip
+    modePill.setAttribute("aria-label", modeTip)
     const hasStaleVisible = visibleRows().some(r => !r.items.length || stale(r))
     if (lastRefreshErr || hasStaleVisible) {
       healthDot.hidden = false
@@ -129,12 +167,15 @@ function jadeMount(host, refresh, usage, opts = {}) {
   function flip() {
     st.remaining = !st.remaining
     savePref("remaining", st.remaining ? "1" : "0", { remaining: st.remaining })
+    flashHead("mode", st.remaining ? "已切为剩余" : "已切为已用", st.remaining ? "Switched to Left" : "Switched to Used", 1500)
     renderer.renderBar()
     if (st.open) renderer.details()
+    if (popover.isMenuOpen()) { popover.renderMenu(); popover.positionMenu() }
   }
   async function runRefresh(silent = false) {
     if (refreshingNow) return
     refreshingNow = true
+    refreshingManual = !silent
     if (!silent) lastRefreshErr = ""
     syncHead()
     if (st.open) renderer.details()
@@ -143,6 +184,7 @@ function jadeMount(host, refresh, usage, opts = {}) {
       health.hidden = true
       lastRefreshErr = ""
       if (!silent) {
+        flashHead("synced", "已刷新", "Refreshed", 1400)
         syncedFlashUntil = Date.now() + 2200
         win.clearTimeout(syncedFlashTimer)
         syncedFlashTimer = win.setTimeout(() => {
@@ -159,6 +201,7 @@ function jadeMount(host, refresh, usage, opts = {}) {
       }
     } finally {
       refreshingNow = false
+      refreshingManual = false
       syncHead()
       if (st.open) renderer.details()
       if (popover.isMenuOpen()) { popover.renderMenu(); popover.positionMenu() }
@@ -190,7 +233,7 @@ function jadeMount(host, refresh, usage, opts = {}) {
     i18n, state,
     latestStamp,
     isRefreshing: () => refreshingNow,
-    runRefresh, usage, setOpen, syncHead,
+    runRefresh, usage, setOpen, syncHead, flip,
     renderBar: () => renderer.renderBar(),
     details: () => renderer.details(),
   })
@@ -252,6 +295,7 @@ function jadeMount(host, refresh, usage, opts = {}) {
     if (st.open && st.extra === "分析") { st.extra = ""; syncHead(); renderer.details(); return }
     setOpen(!st.open)
   }
+  modePill.onclick = () => flip()
   chevBtn.onclick = () => setOpen(!st.open)
 
   let lastHostLang = String(doc.documentElement.lang || "")
@@ -302,6 +346,8 @@ function jadeMount(host, refresh, usage, opts = {}) {
       autoRefreshTimer = null
       win.clearTimeout(syncedFlashTimer)
       syncedFlashTimer = null
+      win.clearTimeout(headFlashTimer)
+      headFlashTimer = null
       win.clearInterval(timer)
       root.replaceChildren()
     },

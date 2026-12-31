@@ -3,7 +3,7 @@ function jadeCreatePopover(ctx) {
     doc, win, host, bar, menuBtn, morePop, hasPopoverApi,
     node, svgPaths, jadeIcon,
     i18n, state,
-    latestStamp, isRefreshing, runRefresh, usage, setOpen, syncHead, renderBar, details,
+    latestStamp, isRefreshing, runRefresh, usage, setOpen, syncHead, flip, renderBar, details,
   } = ctx
   const { tr, trPlan, stripOfficial, rowLabel, bjTime } = i18n
   const { st, savePref, chFilterKey, isRowHidden, isChHidden } = state
@@ -98,10 +98,7 @@ function jadeCreatePopover(ctx) {
       [["rem", tr("剩余", "Left")], ["used", tr("已用", "Used")]],
       st.remaining ? "rem" : "used",
       val => {
-        st.remaining = val === "rem"
-        savePref("remaining", st.remaining ? "1" : "0", { remaining: st.remaining })
-        renderBar()
-        if (st.open) details()
+        if ((val === "rem") !== st.remaining) flip()
       }
     )
     addPrefStrip(
