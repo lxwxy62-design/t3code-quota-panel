@@ -5,21 +5,21 @@
     {
       "id": "t3-quota-panel",
       "name": "T3 额度面板",
-      "version": "2.2.0",
-      "description": "T3 Code 跨平台企业级额度面板：扁平零闪隐附属池与零截断自适应列宽、三向零遮挡菜单；常驻零掉线 Codex / Antigravity / DSH 与官方账单、LiteLLM 及多中转余额；退避熔断与原子备份恢复、单源隔离、一键体检 doctor、可选低额度提醒、Ctrl+K 命令、横条/圆环切换与双语 Skill。",
+      "version": "2.2.1",
+      "description": "在 T3 Code 右侧边栏一屏查看 Codex、Antigravity、DSH（OpenCode Go / WorkBuddy）及 OpenAI/Anthropic 官方账单、LiteLLM 与多中转余额。支持细横条/圆环切换、趋势分析、预算账本、低额度提醒、Ctrl+K 快捷命令、跨平台加密凭据与双语 Agent Skill。",
       "author": "lxwxy62-design",
       "locales": {
         "en": {
           "name": "T3 Quota Panel",
-          "description": "Cross-platform T3 Code quota panel: flat zero-flicker aux rows, adaptive grid, 3-way menu, always-on DSH, OpenAI/Anthropic Org, LiteLLM & relays. Backoff circuit breaker, .bak recovery, doctor CLI/command, optional alerts, Ctrl+K actions, bar/ring toggle & bilingual Skill."
+          "description": "Clean, cross-platform quota & balance panel in T3 Code's sidebar: track Codex, Antigravity, DSH (OpenCode Go / WorkBuddy), OpenAI/Anthropic Org billing, LiteLLM & relays—with bar/ring toggle, trends, budget ledgers, alerts, Ctrl+K actions & bilingual Skill."
         }
       },
       "manifest": "../plugin.json",
       "sha256": {
-        "plugin.json": "c5db45dd3930d02326fcc425263059ede8e11390d8c4033ca916f0bb894da95a",
+        "plugin.json": "323133dcfb7c64b072d97384f2ec9c4e754b9c11abb2665d5a9376ce9c2aad7c",
         "quota.js": "95d9986009c50a66d77fb5dff804aeee0511a2fb8967a081d3186ebfb95c0a27",
-        "t3x-web.js": "1ee63e06fe47b38e4eab3a1d423faf2640892dd75f5d7f269c11b76171b099e5",
-        "t3x-server.mjs": "4b902ed4adec27f7a0c2a1b38491aabb3c5782ee63fb05d9aac42efe08ed02bb"
+        "t3x-web.js": "26b8dc555d7c5e3325db85684986d121a93d7127d10f4663c32aeae420b18d96",
+        "t3x-server.mjs": "de7fa1caaecb6e2568ad745b96420df862f9e8292079f0d8ff205485e1249f2c"
       }
     }
   ]

@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "t3code-quota-panel",
+  "owner": {
+    "name": "lxwxy62-design",
+    "url": "https://github.com/lxwxy62-design"
+  },
+  "metadata": {
+    "description": "Cross-platform T3 Code quota & multi-relay balance panel with bilingual Agent Skill (Codex, Antigravity, DSH, OpenAI/Anthropic Org, LiteLLM & relays).",
+    "version": "2.2.1"
+  },
+  "plugins": [
+    {
+      "name": "t3-quota",
+      "description": "Query T3 Code Agent quotas, remaining percentages, reset times, trends, multi-relay & official org API balances, live protocol probes, and sanitized diagnostics.",
+      "version": "2.2.1",
+      "author": {
+        "name": "lxwxy62-design",
+        "url": "https://github.com/lxwxy62-design"
+      },
+      "source": "./skills/t3-quota",
+      "homepage": "https://lxwxy62-design.github.io/t3code-quota-panel/docs/demo.html",
+      "repository": "https://github.com/lxwxy62-design/t3code-quota-panel",
+      "license": "MIT",
+      "category": "productivity",
+      "keywords": [
+        "t3code",
+        "quota",
+        "usage",
+        "codex",
+        "antigravity",
+        "litellm",
+        "openrouter",
+        "deepseek",
+        "agent-skill"
+      ]
+    }
+  ]
+}

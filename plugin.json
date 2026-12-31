@@ -2,14 +2,15 @@
   "id": "t3-quota-panel",
   "apiVersion": 11,
   "name": "T3 额度面板",
-  "version": "2.2.0",
-  "description": "T3 Code 跨平台企业级额度面板：扁平零闪隐附属池与零截断自适应列宽、三向零遮挡菜单；常驻零掉线 Codex / Antigravity / DSH 与官方账单、LiteLLM 及多中转余额；退避熔断与原子备份恢复、单源隔离、一键体检 doctor、可选低额度提醒、Ctrl+K 命令、横条/圆环切换与双语 Skill。",
+  "version": "2.2.1",
+  "description": "在 T3 Code 右侧边栏一屏查看 Codex、Antigravity、DSH（OpenCode Go / WorkBuddy）及 OpenAI/Anthropic 官方账单、LiteLLM 与多中转余额。支持细横条/圆环切换、趋势分析、预算账本、低额度提醒、Ctrl+K 快捷命令、跨平台加密凭据与双语 Agent Skill。",
   "author": "lxwxy62-design",
   "repository": "https://github.com/lxwxy62-design/t3code-quota-panel",
+  "repositoryId": 1516310950,
   "locales": {
     "en": {
       "name": "T3 Quota Panel",
-      "description": "Cross-platform T3 Code quota panel: flat zero-flicker aux rows, adaptive grid, 3-way menu, always-on DSH, OpenAI/Anthropic Org, LiteLLM & relays. Backoff circuit breaker, .bak recovery, doctor CLI/command, optional alerts, Ctrl+K actions, bar/ring toggle & bilingual Skill."
+      "description": "Clean, cross-platform quota & balance panel in T3 Code's sidebar: track Codex, Antigravity, DSH (OpenCode Go / WorkBuddy), OpenAI/Anthropic Org billing, LiteLLM & relays—with bar/ring toggle, trends, budget ledgers, alerts, Ctrl+K actions & bilingual Skill."
     }
   },
   "permissions": ["ui", "agent", "server", "system"],

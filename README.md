@@ -4,7 +4,7 @@
 
 简体中文 | [English](README.en.md) | [在线演示](https://lxwxy62-design.github.io/t3code-quota-panel/docs/demo.html)（[源码](docs/demo.html)） | [安全策略](SECURITY.md)
 
-一个嵌在 [T3 Code](https://t3.codes) 会话详情卡最底部的企业级极简跨平台额度面板（**`v2.2.0`**）：**单源版本注入 + 全仓零依赖 `checkJs` 静态类型门禁 + 模块化架构**、**扁平零闪隐附属池（根治 `Claude / GPT` 展开空白）+ DOM 签名防抖**、**零截断自适应列宽与三向零遮挡菜单**、**后台退避熔断（并发 ≤ 4）与 `.bak` 原子备份自愈**、**单源渲染隔离**、**前后端一键体检 `doctor`（`Ctrl+K` + CLI）**、**`scripts/ship_release.py` 单命令发版与热更**；**DSH（OpenCode Go / WorkBuddy）与全部中转原生常驻在 `t3x-server` 后端，零 `spawnSync` / 零热路径同步阻塞 I/O**；打通官方组织账单、LiteLLM 及主流中转生态，支持可选低额度提醒、细横条/圆环切换、本机时区与双语 Skill。
+在 [T3 Code](https://t3.codes) 右侧边栏一屏查看 **Codex、Antigravity、DSH（OpenCode Go / WorkBuddy）** 及 **OpenAI / Anthropic 官方账单、LiteLLM 与多中转余额**（**`v2.2.1`**）。支持细横条/圆环切换、趋势分析、预算账本、低额度提醒、`Ctrl+K` 快捷命令、跨平台原生加密凭据与双语 Agent Skill；DSH 与全部中转原生常驻在 `t3x-server` 后端，零 `spawnSync` 阻塞。
 
 ![收起与展开卡片（浅色）](screenshots/card-light.png)
 ![收起与展开卡片（深色）](screenshots/card-dark.png)
@@ -46,8 +46,10 @@
    `https://raw.githubusercontent.com/lxwxy62-design/t3code-quota-panel/main/registry/index.json`
 3. **Agent Skill（`skills.sh` / `npx skills`）**：
    `npx skills add lxwxy62-design/t3code-quota-panel`
-4. 面板固定在右侧会话详情卡最底部；在 **Settings → Extensions → T3 额度面板** 管理来源、探测协议、导入导出模板或开启低余额优先排序。
-5. **可选：安装本地汇总采集服务**（仅监听 `127.0.0.1:48673` 随机路由）：
+4. **Claude Code 插件市场 / SkillsMP / LobeHub（`.claude-plugin/marketplace.json`）**：
+   `claude plugin marketplace add github:lxwxy62-design/t3code-quota-panel`
+5. 面板固定在右侧会话详情卡最底部；在 **Settings → Extensions → T3 额度面板** 管理来源、探测协议、导入导出模板或开启低余额优先排序。
+6. **可选：安装本地汇总采集服务**（仅监听 `127.0.0.1:48673` 随机路由）：
    - **Windows**：`powershell -ExecutionPolicy Bypass -File scripts\setup-quota-source.ps1`（卸载加 `-Uninstall`）
    - **macOS / Linux**：`bash scripts/setup-quota-source.sh`（卸载加 `--uninstall`）
    - 将输出地址填入 **Settings → Usage limit sources → Add an HTTP quota source**（标签填 `DSH · OpenCode Go`）。

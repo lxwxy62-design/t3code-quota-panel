@@ -4,7 +4,7 @@
 
 [简体中文](README.md) | English | [Live Demo](https://lxwxy62-design.github.io/t3code-quota-panel/docs/demo.html) ([source](docs/demo.html)) | [Security Policy](SECURITY.md)
 
-An enterprise-grade, minimal cross-platform quota panel docked at the bottom of the [T3 Code](https://t3.codes) thread details card (**`v2.2.0`**). **Single-source `VERSION` injection, zero-dependency `tsc --checkJs` type checking & modular architecture**, **flat zero-flicker auxiliary rows + DOM diff skip**, **zero-clipping adaptive columns & 3-way non-overlapping popover**, **per-source backoff circuit breaker (≤ 4 concurrent probes), atomic `.bak` backups & recovery**, **visibility-aware polling & per-carrier render isolation**, **unified `doctor` check (`Ctrl+K` + CLI)**, and **single-command `scripts/ship_release.py`**. **DSH (`OpenCode Go` / `WorkBuddy`) and all relays poll natively inside `t3x-server` (zero `spawnSync` / blocking hot-path I/O)** with optional low-quota alerts, bar/ring toggle, local timezone, official billing + LiteLLM + relay ecosystem, OS-native secret vaults, JSON Schemas, and a bilingual Agent Skill.
+Clean, cross-platform quota & balance panel docked at the bottom of the [T3 Code](https://t3.codes) sidebar (**`v2.2.1`**): track **Codex, Antigravity, DSH (`OpenCode Go` / `WorkBuddy`)**, **OpenAI / Anthropic Org billing, LiteLLM & multi-relay balances** with bar/ring toggle, trends, budget ledgers, optional low-quota alerts, `Ctrl+K` actions, OS-native secret vaults, and a bilingual Agent Skill. DSH & relays poll natively inside `t3x-server` (zero `spawnSync`).
 
 ![Collapsed and expanded card (light)](screenshots/card-light.png)
 ![Collapsed and expanded card (dark)](screenshots/card-dark.png)
@@ -46,8 +46,10 @@ More screenshots: [EN Showcase](screenshots/showcase-en.png) · [Popover (Light)
    `https://raw.githubusercontent.com/lxwxy62-design/t3code-quota-panel/main/registry/index.json`
 3. **Agent Skill (`skills.sh` / `npx skills`)**:
    `npx skills add lxwxy62-design/t3code-quota-panel`
-4. Manage sources, auto-detect protocols, import/export templates, or toggle low-balance sorting under **Settings → Extensions → T3 Quota Panel**.
-5. **Optional local collector** (loopback-only `127.0.0.1:48673` with secret random route):
+4. **Claude Code Marketplace / SkillsMP / LobeHub (`.claude-plugin/marketplace.json`)**:
+   `claude plugin marketplace add github:lxwxy62-design/t3code-quota-panel`
+5. Manage sources, auto-detect protocols, import/export templates, or toggle low-balance sorting under **Settings → Extensions → T3 Quota Panel**.
+6. **Optional local collector** (loopback-only `127.0.0.1:48673` with secret random route):
    - **Windows**: `powershell -ExecutionPolicy Bypass -File scripts\setup-quota-source.ps1` (`-Uninstall` to remove)
    - **macOS / Linux**: `bash scripts/setup-quota-source.sh` (`--uninstall` to remove)
 

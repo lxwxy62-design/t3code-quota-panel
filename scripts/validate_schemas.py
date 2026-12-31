@@ -64,6 +64,17 @@ def _validate_registry() -> None:
     print(f"SCHEMA_OK: registry/index.json ({len(expected_keys)} verified sha256)")
 
 
+def _validate_claude_marketplace() -> None:
+    mp = _load(".claude-plugin/marketplace.json")
+    version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    assert isinstance(mp.get("name"), str) and mp["name"], "marketplace.json missing name"
+    assert (mp.get("metadata") or {}).get("version") == version, f"marketplace metadata.version != {version}"
+    plugins = mp.get("plugins")
+    assert isinstance(plugins, list) and len(plugins) >= 1, "marketplace.json missing plugins"
+    assert plugins[0].get("version") == version, f"marketplace plugins[0].version != {version}"
+    print(f"SCHEMA_OK: .claude-plugin/marketplace.json ({len(plugins)} plugin)")
+
+
 def main() -> int:
     _validate(_load("src/shared/protocol_specs.json"), _load("schemas/protocol_specs.schema.json"), "protocol_specs.json")
     _validate(_load("relays.json.example"), _load("schemas/relays.schema.json"), "relays.json.example")
@@ -88,6 +99,7 @@ def main() -> int:
     sample_cli = {"schemaVersion": 1, "version": (ROOT / "VERSION").read_text(encoding="utf-8").strip()}
     _validate(sample_cli, _load("schemas/cli_output.schema.json"), "cli_output.sample")
     _validate_registry()
+    _validate_claude_marketplace()
     return 0
 
 

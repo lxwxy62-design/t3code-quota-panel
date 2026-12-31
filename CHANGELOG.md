@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.2.1 - 2026-12-31
+
+精简产品中英双语描述、补齐 T3X `repositoryId` 校验字段、新增 `.claude-plugin/marketplace.json` 市场索引清单，并同步分发至 `skills.sh`、GitHub 社区市场与精选列表。
+
+- **用户视角双语描述升级**：精简 `plugin.json`、`registry/index.json`、GitHub About 与双语 README 简介，直接突出跨平台侧边栏多源额度与余额总览价值。
+- **扩展市场与 Skill 索引增强**：`plugin.json` 补齐 `repositoryId: 1516310950`；新增 `.claude-plugin/marketplace.json` 并纳入发布包与 `scripts/validate_schemas.py` 版本一致性校验，兼容 Claude Code 插件市场、SkillsMP 与 LobeHub 发现机制。
+- **社区发布文案刷新**：[docs/COMMUNITY_POSTS.md](docs/COMMUNITY_POSTS.md) 同步更新至 `v2.2.1`，新增 V2EX、Linux.do 与 ClawHub 一键复制发布稿。
+
 ## 2.2.0 - 2026-12-31
 
 完成 `A1 + A2 + A3 + A4` 架构精修：单源版本注入与动态发版说明、全仓零依赖 `tsc --checkJs` 静态类型门禁、三大核心模块拆解、本地 Git 仓直连发版，并根治 macOS `ENOTEMPTY` 测试竞态。

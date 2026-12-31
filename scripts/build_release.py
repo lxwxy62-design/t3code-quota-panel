@@ -15,7 +15,7 @@ INCLUDE_FILES = [
     "update.py", "all_quota_source.py",
     "quota_cli.py", "quota.js", "test_service.py",
 ]
-INCLUDE_DIRS = ["src", "scripts", "skills", "tests", "docs", "screenshots", "schemas", "types", "registry", "legacy"]
+INCLUDE_DIRS = [".claude-plugin", "src", "scripts", "skills", "tests", "docs", "screenshots", "schemas", "types", "registry", "legacy"]
 
 
 def collect():

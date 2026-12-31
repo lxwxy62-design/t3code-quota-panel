@@ -1,72 +1,70 @@
-# 发布文案（`v2.2.0`）
+# 发布文案（`v2.2.1`）
 
 仓库：<https://github.com/lxwxy62-design/t3code-quota-panel>
 最新版本：<https://github.com/lxwxy62-design/t3code-quota-panel/releases/latest>
+在线演示：<https://lxwxy62-design.github.io/t3code-quota-panel/docs/demo.html>
 T3X 签名注册表：`https://raw.githubusercontent.com/lxwxy62-design/t3code-quota-panel/main/registry/index.json`
+Claude 插件市场：`.claude-plugin/marketplace.json`
 
 ## 一、GitHub 仓库简介
 
-**名称**：`t3code-quota-panel`
+**About**：
 
-**简介（About）**：
-
-> T3 Code 跨平台企业级额度面板：一屏总览 Codex / Antigravity / DSH（原生常驻零掉线）与官方组织账单、LiteLLM 及多中转余额；默认细横条可切圆环、左展零遮挡菜单、智能探测/重试/模板导入导出、预算账本 2.0、全球本地时区与中英自适应、三端原生加密库、JSON Schema 与双语 Agent Skill。
+> T3 Code 跨平台额度与余额面板｜Track Codex, Antigravity, DSH, OpenAI/Anthropic Org, LiteLLM & multi-relay balances in T3 Code's sidebar — bar/ring gauges, trends, budget ledgers, OS secret vaults & bilingual Agent Skill.
 
 **Topics**：
 
 `t3code` `t3code-extension` `t3-code-extension` `t3x` `t3code-plugin` `quota` `usage-tracker` `codex` `antigravity` `opencode` `litellm` `openrouter` `deepseek` `anthropic` `agent-skill` `electron` `windows` `macos` `linux` `cross-platform`
 
-**Website**：
+## 二、V2EX / Linux.do 中文发帖稿
 
-`https://lxwxy62-design.github.io/t3code-quota-panel/docs/demo.html`
-
-## 二、GitHub Release `v2.2.0` 文案
-
-**标题**：
-
-> v2.2.0 — 单源版本注入、全仓 checkJs 静态类型门禁、模块拆解与直连发版
+**标题**：`开源了一个 T3 Code 跨平台额度与多中转余额面板（支持 Codex / Antigravity / DSH / 官方账单 / LiteLLM）`
 
 **正文**：
 
+用 T3 Code 多 Agent 协作时经常要切网页查余额，所以顺手做了一个嵌在右侧边栏底部的开源插件 **`t3code-quota-panel`（v2.2.1，MIT）**：
+
+- **一屏总览多源额度**：Codex、Antigravity（含 `Claude / GPT` 附带池）、DSH（`OpenCode Go` / `WorkBuddy`）以及 **OpenAI / Anthropic 官方组织账单、LiteLLM、New-API / One-API、OpenRouter、DeepSeek、GLM、Kimi、Qwen、MiniMax** 和按月自动重置的预算账本。
+- **克制极简、中英自适应**：默认 `3px` 细横条摘要（可切矢量圆环 / 紧凑胶囊），`⋯` 菜单贴卡左侧展开不遮挡文字，自动跟随宿主机本地时区与 T3 语言。
+- **安全与跨平台**：Windows DPAPI / macOS Keychain / Linux Secret Service（回退 `0600`）加密存储凭据，零遥测、拦截重定向；自带双语 Agent Skill（`t3-quota`）和 `quota_cli.py`。
+- **一键安装**：
+  - T3X 扩展市场搜索 `t3code-quota-panel` 或添加签名注册表：`https://raw.githubusercontent.com/lxwxy62-design/t3code-quota-panel/main/registry/index.json`
+  - Agent Skill：`npx skills add lxwxy62-design/t3code-quota-panel`
+  - Claude Code 市场：`claude plugin marketplace add github:lxwxy62-design/t3code-quota-panel`
+
+仓库：<https://github.com/lxwxy62-design/t3code-quota-panel>
+在线演示：<https://lxwxy62-design.github.io/t3code-quota-panel/docs/demo.html>
+
+## 三、T3 Code GitHub Discussions（Ideas）英文展示稿
+
+**Title**：`Community Extension & Skill: T3 Quota Panel (cross-platform sidebar quota & multi-relay balance tracker)`
+
+**Body**：
+
 ```markdown
-T3 额度面板 `v2.2.0` 正式发布：完成 `A1 + A2 + A3 + A4` 架构精修（`VERSION` 单源注入与动态 Changelog 发版说明、全仓零依赖 `tsc --checkJs` 静态类型门禁、三大核心模块拆解、本地 Git 仓直连发版），并根治 macOS `ENOTEMPTY` 测试竞态。
+Sharing an open-source community extension and Agent Skill for T3 Code: **T3 Quota Panel (`v2.2.1`, MIT)**.
 
-![收起与展开卡片（浅色）](https://raw.githubusercontent.com/lxwxy62-design/t3code-quota-panel/main/screenshots/card-light.png)
-![收起与展开卡片（深色）](https://raw.githubusercontent.com/lxwxy62-design/t3code-quota-panel/main/screenshots/card-dark.png)
+It docks cleanly at the bottom of the right thread details card and tracks subscription windows plus API/relay balances in one place:
 
-### 核心亮点
-- **四层零掉线常驻 DSH 与中转（`t3x-server` 原生直采）**：OpenCode Go、WorkBuddy 与全部中转直接内置进随 T3 在线的 `t3x-server`，即使不跑外部 Python 采集器也永不掉线；叠加前端 `mergeBuiltinGroups` 去重合并、采集器 `last_payload.json` 零 503 预热与缺失载体 30 分钟兜底。
-- **官方组织账单 + 企业网关 + 主流中转全覆盖**：原生支持 `openai_org`、`anthropic_org`、`litellm`、`oneapi`/`newapi`/`onehub`/`donehub`/`workbuddy`、`newapi-user`、`openrouter`/`veloera`/`sub2api`、`deepseek`/`siliconflow`/`kimi`/`glm`/`qwen`/`minimax`、`custom` 与 **预算账本 2.0**（按月自动重置 + 实余校准）。
-- **克制极简阅读与全球本地时区**：收起态默认 `3px` 细横条（一键切矢量圆环）；`⋯` 菜单贴卡左侧零遮挡展开，集成三行胶囊切换条（`剩余/已用` · `横条/圆环` · `自动/中/EN`）；全栈跟随宿主机本地时区与 T3 语言，首次未配置提供双按钮引导，多币种分组诚实分币种小计。
-- **设置页 2.0 与三端原生凭据库**：一键 **`探测`** 自动识别协议/单位、单源 **`重试`** 清熔断探活、响应耗时（`ms`）、脱敏模板 **`导出` / `导入`** 与自定义请求头；凭据走 Windows DPAPI / macOS Keychain / Linux Secret Service（回退 `0600`）。
-- **签名注册表、静态契约与双语 Skill**：`registry/index.json`（`apiVersion: 1`）由 `scripts/build_bundle.py` 自动生成并由 CI 强制校验 SHA-256；附 4 份 `schemas/*.json`、`types/contracts.d.ts`、`quota_cli.py`（`schemaVersion: 1`）与 `skills/t3-quota/SKILL.md`。
+- **Built-in & native agents**: Codex, Antigravity (with collapsible Claude / GPT aux pools), DSH (`OpenCode Go` / `WorkBuddy`), and optional GitHub Copilot probe
+- **Official billing, gateways & relays**: OpenAI / Anthropic Org billing, LiteLLM, New-API / One-API / OneHub / DoneHub, OpenRouter, DeepSeek, SiliconFlow, GLM, Kimi, Qwen, MiniMax, custom JSON paths, and monthly calibrated budget ledgers
+- **Calm UX**: default slim `3px` summary bars (toggleable vector rings / compact pill mode), side-left non-overlapping `⋯` menu, trend chart with crosshair scrub, optional low-quota alerts, `Ctrl+K` quick actions (`Refresh`, `Left/Used`, `Bar/Ring`, `Diagnostics`, `Doctor`), auto language & local timezone
+- **Security & reliability**: DSH and relay polling run natively inside `t3x-server` (zero `spawnSync` calls), credentials stay in OS-native vaults (DPAPI / Keychain / Secret Service or `0600`), zero telemetry, and strict redirect blocking
 
-### 安装方式
-- **T3X 社区扩展市场（推荐）**：在 **Settings → Extensions → Browse** 搜索 `t3code-quota-panel` / `T3 Quota Panel` 一键安装。
-- **T3X 签名注册表市场（SHA-256 校验）**：添加市场地址 `https://raw.githubusercontent.com/lxwxy62-design/t3code-quota-panel/main/registry/index.json`。
-- **Agent Skill（`skills.sh`）**：`npx skills add lxwxy62-design/t3code-quota-panel`
-- **可选本地采集服务**：
-  - Windows：`powershell -ExecutionPolicy Bypass -File scripts\setup-quota-source.ps1`（卸载加 `-Uninstall`）
-  - macOS / Linux：`bash scripts/setup-quota-source.sh`（卸载加 `--uninstall`）
+### Links & Install
+- Repo: https://github.com/lxwxy62-design/t3code-quota-panel
+- Live Demo: https://lxwxy62-design.github.io/t3code-quota-panel/docs/demo.html
+- Signed T3X Registry (SHA-256 verified): `https://raw.githubusercontent.com/lxwxy62-design/t3code-quota-panel/main/registry/index.json`
+- Agent Skill: `npx skills add lxwxy62-design/t3code-quota-panel`
+- Claude Code Marketplace: `claude plugin marketplace add github:lxwxy62-design/t3code-quota-panel`
 
-### 安全与验证
-零遥测、回环监听、拦截重定向与非本机明文 HTTP；通过三端 CI（`ubuntu` / `windows` / `macos`）、Chromium Playwright UI E2E、JSON Schema 与 TypeScript 契约检查，Release 附件附带 GitHub 构建溯源签名（Build Provenance）。
+Feedback and protocol requests are welcome!
 ```
 
-## 三、T3 Code GitHub Discussions（Ideas）可选发帖草稿
+## 四、ClawHub 发布命令（需本机 `clawhub login` 后执行）
 
-发布地址：<https://github.com/pingdotgg/t3code/discussions/new?category=ideas>
-
-```markdown
-Sharing a community cross-platform quota panel for T3 Code: **T3 Quota Panel (`v2.2.0`)** — docks cleanly at the bottom of the right thread details card and ships both as a T3X extension (`apiVersion: 11`, modular `checkJs`-verified codebase, flat zero-flicker aux rows, backoff circuit breaker, `.bak` recovery, `doctor` command/CLI, zero blocking `spawnSync` / `existsSync` in `t3x-server`) and a bilingual Agent Skill (`skills/t3-quota/SKILL.md`).
-
-- Always-on zero-vanish DSH (`OpenCode Go` / `WorkBuddy`) and relay polling directly inside `t3x-server`
-- Official org billing & enterprise gateways (`openai_org`, `anthropic_org`, `litellm`), New-API/One-API/Veloera/Sub2API, OpenRouter, DeepSeek, GLM, Kimi, Qwen, MiniMax, plus monthly calibrated Budget Ledgers
-- Calm default slim `3px` summary bars (toggleable vector rings), side-left zero-overlap `⋯` menu, auto-follow T3 language & host local timezone, multi-currency honest subtotals
-- Smart protocol **Detect**, per-relay **Retry**, sanitized template **Export / Import**, OS-native secret vaults (DPAPI / Keychain / Secret Service), and SHA-256 signed T3X registry (`registry/index.json`)
-
-Repo: https://github.com/lxwxy62-design/t3code-quota-panel
-Live Demo: https://lxwxy62-design.github.io/t3code-quota-panel/docs/demo.html
-Registry URL: https://raw.githubusercontent.com/lxwxy62-design/t3code-quota-panel/main/registry/index.json
-Latest Release: https://github.com/lxwxy62-design/t3code-quota-panel/releases/latest
+```bash
+clawhub login
+cd skills/t3-quota
+clawhub skill publish
 ```
