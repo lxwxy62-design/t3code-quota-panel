@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.3.1 - 2026-12-31
+
+在全部描述、清单、文档、`SKILL.md`（`skills.sh`）、演示页与社区帖子中完整补齐 **20+ 多 Agent 工具、`OpenCode Go` / Coding Plan 订阅套餐、本机配置一键扫描及 26 种官方/中转协议支持矩阵**。
+
+- **多 Agent 与订阅支持矩阵**：[README.md](README.md)、[README.en.md](README.en.md) 与 [skills/t3-quota/SKILL.md](skills/t3-quota/SKILL.md) 新增完整支持表（主力深度接入：`Codex` / `Antigravity` / `Claude Code` / `DSH` / `GitHub Copilot`；全生态识别与专属图标：`OpenCode` / `Cursor` / `Grok` / `Gemini CLI` / `Kiro` / `Muse Code` / `CodeBuddy` / `Qoder` / `Cline` / `Amp` / `Auggie` / `Goose` / `Devin` / `Junie` / `Pi`；订阅：`OpenCode Go`、`GLM/MiniMax Coding Plan`）。
+- **市场与检索描述刷新**：同步更新 `plugin.json`、`registry/index.json`、`.claude-plugin/marketplace.json`、`docs/demo.html`、`docs/COMMUNITY_POSTS.md` 与 GitHub About。
+
 ## 2.3.0 - 2026-12-31
 
 补齐全链路 GitHub 链接与演示导流页、新增 `1280×640` 社交分享封面图与 Issue 模板，并上线可选系统托盘常驻摘要（`host.tray`）与跨平台加密 Webhook 告警推送（`G1 + G2 + G4`）。

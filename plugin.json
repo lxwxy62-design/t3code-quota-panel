@@ -2,15 +2,15 @@
   "id": "t3-quota-panel",
   "apiVersion": 11,
   "name": "T3 额度面板",
-  "version": "2.3.0",
-  "description": "在 T3 Code 右侧边栏一屏查看 Codex、Antigravity、DSH（OpenCode Go / WorkBuddy）及 OpenAI/Anthropic 官方账单、LiteLLM 与多中转余额。支持横条/圆环、趋势、预算账本、可选托盘摘要与 Webhook 告警、Ctrl+K 命令及双语 Agent Skill。",
+  "version": "2.3.1",
+  "description": "T3 Code 跨平台多 Agent 额度与余额面板：支持 Codex、Claude Code、Antigravity、DSH、Copilot、Cursor、Gemini CLI、Kiro 等 20+ Agent，OpenCode Go / GLM / MiniMax 订阅套餐，以及 OpenAI/Anthropic 官方账单、LiteLLM、New-API、OpenRouter、DeepSeek 等多中转；支持横条/圆环、托盘摘要、Webhook 告警与双语 Skill。",
   "author": "lxwxy62-design",
   "repository": "https://github.com/lxwxy62-design/t3code-quota-panel",
   "repositoryId": 1516310950,
   "locales": {
     "en": {
       "name": "T3 Quota Panel",
-      "description": "Clean cross-platform quota & balance panel in T3 Code: Codex, Antigravity, DSH, OpenAI/Anthropic Org, LiteLLM & relays—with bar/ring toggle, trends, budget ledgers, optional tray & Webhook alerts, Ctrl+K actions & bilingual Skill."
+      "description": "Cross-platform multi-agent quota & balance panel for T3 Code: 20+ agents (Codex, Claude Code, Antigravity, DSH, Copilot, Cursor, Gemini CLI, Kiro…), OpenCode Go & Coding Plan subscriptions, OpenAI/Anthropic Org, LiteLLM & relays—bar/ring, tray, Webhook & bilingual Skill."
     }
   },
   "permissions": ["ui", "agent", "server", "system", "tray"],

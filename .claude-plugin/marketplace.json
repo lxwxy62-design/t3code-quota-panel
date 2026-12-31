@@ -6,14 +6,14 @@
     "url": "https://github.com/lxwxy62-design"
   },
   "metadata": {
-    "description": "Cross-platform T3 Code quota & multi-relay balance panel with bilingual Agent Skill (Codex, Antigravity, DSH, OpenAI/Anthropic Org, LiteLLM & relays).",
-    "version": "2.3.0"
+    "description": "Cross-platform multi-agent quota & balance panel for T3 Code: 20+ agents (Codex, Claude Code, Antigravity, DSH, Copilot, Cursor, Gemini CLI, Kiro…), OpenCode Go / Coding Plan subscriptions, OpenAI/Anthropic Org, LiteLLM & 26 relay protocols.",
+    "version": "2.3.1"
   },
   "plugins": [
     {
       "name": "t3-quota",
-      "description": "Query T3 Code Agent quotas, remaining percentages, reset times, trends, multi-relay & official org API balances, live protocol probes, and sanitized diagnostics.",
-      "version": "2.3.0",
+      "description": "Query T3 Code multi-agent quotas (Codex, Claude Code, Antigravity, DSH, Copilot, Cursor, Gemini CLI, Kiro…), OpenCode Go & Coding Plan subscriptions, OpenAI/Anthropic Org billing, LiteLLM & multi-relay balances, live protocol probes, and sanitized diagnostics.",
+      "version": "2.3.1",
       "author": {
         "name": "lxwxy62-design",
         "url": "https://github.com/lxwxy62-design"
@@ -28,10 +28,18 @@
         "quota",
         "usage",
         "codex",
+        "claude-code",
         "antigravity",
+        "opencode",
+        "cursor",
+        "copilot",
+        "gemini-cli",
         "litellm",
+        "new-api",
         "openrouter",
         "deepseek",
+        "workbuddy",
+        "webhook",
         "agent-skill"
       ]
     }

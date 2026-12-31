@@ -4,7 +4,7 @@
 
 [简体中文](README.md) | English | [Live Demo](https://lxwxy62-design.github.io/t3code-quota-panel/docs/demo.html) ([source](docs/demo.html)) | [Security Policy](SECURITY.md)
 
-Clean, cross-platform quota & balance panel docked at the bottom of the [T3 Code](https://t3.codes) sidebar (**`v2.3.0`**): track **Codex, Antigravity, DSH (`OpenCode Go` / `WorkBuddy`)**, **OpenAI / Anthropic Org billing, LiteLLM & multi-relay balances** with bar/ring toggle, trends, budget ledgers, **optional system tray summary (`host.tray`) & encrypted Webhook alerts (Feishu / WeCom / Discord / Slack / JSON)**, `Ctrl+K` actions, OS-native secret vaults, and a bilingual Agent Skill. DSH & relays poll natively inside `t3x-server` (zero `spawnSync`).
+Clean, cross-platform multi-agent quota & balance panel docked at the bottom of the [T3 Code](https://t3.codes) sidebar (**`v2.3.1`**): tracks **20+ agents** (`Codex`, `Claude Code`, `Antigravity`, `DSH`, `Copilot`, `Cursor`, `Gemini CLI`, `Kiro`, etc.), **`OpenCode Go` & Coding Plan subscriptions**, plus **OpenAI / Anthropic Org billing, LiteLLM & 26 relay protocols**—with bar/ring toggle, trends, budget ledgers, **optional system tray summary (`host.tray`) & encrypted Webhook alerts (Feishu / WeCom / Discord / Slack / JSON)**, `Ctrl+K` actions, OS-native secret vaults, and a bilingual Agent Skill. DSH & relays poll natively inside `t3x-server` (zero `spawnSync`).
 
 ![Collapsed and expanded card (light)](screenshots/card-light.png)
 ![Collapsed and expanded card (dark)](screenshots/card-dark.png)
@@ -18,6 +18,15 @@ Clean, cross-platform quota & balance panel docked at the bottom of the [T3 Code
 - **Schemas, Static Contracts & Bilingual Skill**: Single-source [src/shared/protocol_specs.json](src/shared/protocol_specs.json), 4 `schemas/*.json` validators, `types/contracts.d.ts`, 24 cross-language contract fixtures, and [skills/t3-quota/SKILL.md](skills/t3-quota/SKILL.md) paired with versioned `quota_cli.py` (`schemaVersion: 1`, `relay-probe`, `export-diagnostics`).
 
 More screenshots: [EN Showcase](screenshots/showcase-en.png) · [Popover (Light)](screenshots/popover-light.png) · [Popover (Dark)](screenshots/popover-dark.png) · [Analysis (Light)](screenshots/analysis-light.png) · [Analysis (Dark)](screenshots/analysis-dark.png)
+
+## Supported Agents & Subscriptions
+
+| Category | Supported Tools / Plans | How It Integrates |
+|---|---|---|
+| **Core Native Agents** | `Codex` · `Antigravity` (Gemini primary + collapsible `Claude / GPT` aux pools) · `Claude Code` · `DSH` (`OpenCode Go` sub + `WorkBuddy` points) · `GitHub Copilot` | Native `useLimits` + always-on `t3x-server` polling (zero-vanish DSH & relays); optional read-only `gh CLI` probe for Copilot Premium Requests |
+| **Ecosystem Agent Icons & Identity (20+)** | `OpenCode` · `Cursor / Grok Build` · `Grok` · `Gemini CLI` · `Kiro` · `Muse Code` · `CodeBuddy` · `Qoder` · `Cline` · `Amp` · `Auggie (Augment)` · `Goose` · `Devin` · `JetBrains Junie` · `Pi` | Normalized identity, custom brand vector SVG glyphs & per-brand palette tokens, independent visibility toggles |
+| **Subscription Windows** | `OpenCode Go` (5h / weekly / monthly) · `GLM Coding Plan` · `MiniMax Coding Plan` · Official agent subscriptions | Tracks rolling/weekly/monthly windows, remaining %, reset timers & inactive 5h states |
+| **One-Click Local Config Scan** | `DSH` (`cordis.patch.yml`) · `Codex` (`config.toml`) · `Claude Code` (`settings.json`) · `OpenCode` (`opencode.json`) & standard API env vars | Read-only discovery from Settings → **Scan** without ever echoing secret values |
 
 ## Supported Protocols & Official APIs
 

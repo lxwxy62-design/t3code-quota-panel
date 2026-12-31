@@ -4,7 +4,7 @@
 
 简体中文 | [English](README.en.md) | [在线演示](https://lxwxy62-design.github.io/t3code-quota-panel/docs/demo.html)（[源码](docs/demo.html)） | [安全策略](SECURITY.md)
 
-在 [T3 Code](https://t3.codes) 右侧边栏一屏查看 **Codex、Antigravity、DSH（OpenCode Go / WorkBuddy）** 及 **OpenAI / Anthropic 官方账单、LiteLLM 与多中转余额**（**`v2.3.0`**）。支持细横条/圆环切换、趋势分析、预算账本、**可选系统托盘常驻摘要（`host.tray`）与加密 Webhook 告警（飞书/企微/Discord/Slack/通用 JSON）**、`Ctrl+K` 快捷命令、跨平台原生加密凭据与双语 Agent Skill；DSH 与全部中转原生常驻在 `t3x-server` 后端，零 `spawnSync` 阻塞。
+在 [T3 Code](https://t3.codes) 右侧边栏一屏查看 **20+ 多 Agent 工具**（`Codex` / `Claude Code` / `Antigravity` / `DSH` / `Copilot` / `Cursor` / `Gemini CLI` / `Kiro` 等）、**`OpenCode Go` / `GLM` / `MiniMax` 订阅套餐**，以及 **OpenAI / Anthropic 官方账单、LiteLLM、New-API、OpenRouter、DeepSeek 等 26 种中转协议**（**`v2.3.1`**）。支持细横条/圆环切换、趋势分析、预算账本、**可选系统托盘常驻摘要（`host.tray`）与加密 Webhook 告警（飞书/企微/Discord/Slack/通用 JSON）**、`Ctrl+K` 快捷命令、跨平台原生加密凭据与双语 Agent Skill；DSH 与全部中转原生常驻在 `t3x-server` 后端，零 `spawnSync` 阻塞。
 
 ![收起与展开卡片（浅色）](screenshots/card-light.png)
 ![收起与展开卡片（深色）](screenshots/card-dark.png)
@@ -18,6 +18,15 @@
 - **工程契约与企业级 Agent Skill**：单源协议定义 [src/shared/protocol_specs.json](src/shared/protocol_specs.json) + 4 份 `schemas/*.json` 校验 + `types/contracts.d.ts` + 跨语言 24 例契约测试；[skills/t3-quota/SKILL.md](skills/t3-quota/SKILL.md) 提供渐进式双语 Skill，`quota_cli.py` 输出带 `schemaVersion: 1` 的版本化 JSON 并支持 `relay-probe` 与 `export-diagnostics`。
 
 更多截图：[英文双模总览](screenshots/showcase-en.png) · [菜单（浅色）](screenshots/popover-light.png) · [菜单（深色）](screenshots/popover-dark.png) · [分析（浅色）](screenshots/analysis-light.png) · [分析（深色）](screenshots/analysis-dark.png)
+
+## 支持的 Agent 工具与订阅套餐
+
+| 类别 | 支持对象 | 接入与展示方式 |
+|---|---|---|
+| **主力深度接入 Agent** | `Codex` · `Antigravity`（Gemini 主池 + 折叠 `Claude / GPT` 附带池）· `Claude Code` · `DSH`（聚合 `OpenCode Go` 订阅 + `WorkBuddy` 积分）· `GitHub Copilot` | 原生 `useLimits` + `t3x-server` 常驻直采（DSH / 中转零掉线）；Copilot 可选 `gh CLI` 只读探测月度 Premium Requests |
+| **全生态 Agent 识别与专属矢量图标（20+）** | `OpenCode` · `Cursor / Grok Build` · `Grok` · `Gemini CLI` · `Kiro` · `Muse Code` · `CodeBuddy` · `Qoder` · `Cline` · `Amp` · `Auggie (Augment)` · `Goose` · `Devin` · `JetBrains Junie` · `Pi` | 独立身份归一化、品牌矢量图标与专属配色变量，支持分组折叠与独立显隐 |
+| **订阅套餐时间窗** | `OpenCode Go`（5 小时 / 每周 / 每月）· `GLM Coding Plan` · `MiniMax Coding Plan` · 各 Agent 官方订阅配额 | 自动识别滚动/周/月周期、剩余百分比、重置时间与未消耗状态（周额归零时联动降灰提示） |
+| **本机配置一键扫描** | `DSH`（`cordis.patch.yml`）· `Codex`（`config.toml`）· `Claude Code`（`settings.json`）· `OpenCode`（`opencode.json`）及常用环境变量 | 设置页点击「扫描」即可只读发现候选来源并导入（不读取/不回显密钥） |
 
 ## 协议与官方 API 支持矩阵
 

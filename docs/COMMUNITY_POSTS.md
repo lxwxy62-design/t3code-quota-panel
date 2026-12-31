@@ -1,4 +1,4 @@
-# 发布文案（`v2.3.0`）
+# 发布文案（`v2.3.1`）
 
 - GitHub 仓库：<https://github.com/lxwxy62-design/t3code-quota-panel>
 - 最新版本：<https://github.com/lxwxy62-design/t3code-quota-panel/releases/latest>
@@ -12,20 +12,20 @@
 
 **About**：
 
-> T3 Code 跨平台额度与余额面板｜Track Codex, Antigravity, DSH, OpenAI/Anthropic Org, LiteLLM & multi-relay balances in T3 Code's sidebar — bar/ring gauges, trends, budget ledgers, OS secret vaults & bilingual Agent Skill.
+> T3 Code 多 Agent 额度与余额面板｜Track 20+ agents (Codex, Claude Code, Antigravity, DSH, Copilot, Cursor, Gemini CLI, Kiro…), OpenCode Go & Coding Plan subscriptions, OpenAI/Anthropic Org, LiteLLM, New-API, OpenRouter & relays — tray, Webhook & bilingual Skill.
 
 ## 二、V2EX / Linux.do 中文发帖稿
 
-**标题**：`开源了一个 T3 Code 跨平台额度与多中转余额面板（Codex / Antigravity / DSH / 官方账单 / 托盘摘要 / Webhook）`
+**标题**：`开源 T3 Code 多 Agent 额度与余额面板（支持 20+ Agent / OpenCode Go 订阅 / 官方账单 / 26 种中转协议）`
 
 **正文**：
 
-用 T3 Code 多 Agent 协作时经常要切网页查余额，做了一个嵌在右侧边栏底部的开源插件 **`t3code-quota-panel`（v2.3.0，MIT）**：
+用 T3 Code 多 Agent 协作时经常要切网页查额度和余额，做了一个嵌在右侧边栏底部的开源插件 **`t3code-quota-panel`（v2.3.1，MIT）**：
 
-- **一屏总览多源额度**：Codex、Antigravity（含 `Claude / GPT` 附带池）、DSH（`OpenCode Go` / `WorkBuddy`）以及 **OpenAI / Anthropic 官方组织账单、LiteLLM、New-API / One-API、OpenRouter、DeepSeek、GLM、Kimi、Qwen、MiniMax** 和按月自动重置预算账本。
-- **克制极简、中英自适应**：默认 `3px` 细横条摘要（可切矢量圆环 / 紧凑胶囊），`⋯` 菜单贴卡左侧展开不遮挡，自动跟随本机时区与 T3 语言。
-- **新增常驻与推送能力**：可选**系统托盘环形余量摘要**（最小化窗口也能看最低剩余额度）和**加密 Webhook 告警推送**（自动适配飞书 / 企微 / Discord / Slack / 通用 JSON）。
-- **安全与跨平台**：Windows DPAPI / macOS Keychain / Linux Secret Service（回退 `0600`），零遥测、拦截重定向；附双语 Agent Skill（`t3-quota`）和 `quota_cli.py`。
+- **20+ 多 Agent 工具一屏总览**：主力深度接入 `Codex`、`Antigravity`（Gemini 主池 + 折叠 `Claude / GPT` 附带池）、`Claude Code`、`DSH`（聚合 `OpenCode Go` 订阅 + `WorkBuddy` 积分）、`GitHub Copilot`（可选 `gh CLI` 只读探测）；同时内置 `OpenCode`、`Cursor / Grok Build`、`Grok`、`Gemini CLI`、`Kiro`、`Muse Code`、`CodeBuddy`、`Qoder`、`Cline`、`Amp`、`Auggie (Augment)`、`Goose`、`Devin`、`JetBrains Junie`、`Pi` 等身份识别与专属矢量图标。
+- **订阅套餐时间窗**：`OpenCode Go`（5 小时 / 每周 / 每月，原生常驻 `t3x-server` 零掉线）、`GLM Coding Plan`、`MiniMax Coding Plan` 与各 Agent 官方订阅配额。
+- **官方账单、企业网关与 26 种中转协议**：`OpenAI / Anthropic Org` 组织账单、`LiteLLM`、`New-API / One-API / OneHub / DoneHub / WorkBuddy`、`New-API 账户`、`OpenRouter / Veloera / Sub2API`、`DeepSeek`、`硅基流动`、`Kimi`、`GLM`、`Qwen`、`MiniMax`、自定义 JSON 路径与按月校准预算账本；支持一键扫描本机 `DSH` / `Codex` / `Claude Code` / `OpenCode` 配置。
+- **克制极简与常驻推送**：默认 `3px` 细横条摘要（可切矢量圆环 / 紧凑胶囊），`⋯` 菜单贴卡左侧展开不遮挡，自动跟随本机时区与 T3 语言；可选**系统托盘环形余量摘要**与**加密 Webhook 告警**（飞书 / 企微 / Discord / Slack / 通用 JSON）。
 - **快速链接与安装**：
   - GitHub：<https://github.com/lxwxy62-design/t3code-quota-panel>
   - 在线演示：<https://lxwxy62-design.github.io/t3code-quota-panel/docs/demo.html>
@@ -39,7 +39,7 @@
 自动门禁要求仓库 `>= 20 stars` 且创建满 `14` 天；达标后在 `README.md` 的 `Community Skills` 追加一行即可提交 PR：
 
 ```markdown
-- [lxwxy62-design/t3code-quota-panel](https://github.com/lxwxy62-design/t3code-quota-panel) - Cross-platform T3 Code quota, relay balances & diagnostics Skill
+- [lxwxy62-design/t3code-quota-panel](https://github.com/lxwxy62-design/t3code-quota-panel) - Track 20+ agents, OpenCode Go, org billing & 26 relay protocols
 ```
 
 ## 四、ClawHub 发布命令（需本机 `clawhub login` 后执行）
