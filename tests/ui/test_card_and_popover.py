@@ -456,11 +456,12 @@ def run_card_and_popover_tests(page, t3x_web_js: str) -> None:
           const v = jadeMount(m, async () => {}, () => {}, { persist: false, open: true });
           v.update(providers, [], null, { hydrated: true, panelVersion: "2.1.1", history: { serverVersion: pkgVersion } });
           const auxDotCollapsed = m.shadowRoot.querySelectorAll(".health-dot, .stale-dot, .aux-alert-dot").length === 0;
-          const pillInit = m.shadowRoot.querySelector(".mode-pill")?.textContent || "";
+          const pillHiddenInit = m.shadowRoot.querySelector(".mode-pill")?.hidden === true;
           const firstVal = m.shadowRoot.querySelector(".line .val");
           const valTitleRem = firstVal?.title || "";
           firstVal.click();
           await wait(30);
+          const pillVisibleAfterClick = m.shadowRoot.querySelector(".mode-pill")?.hidden === false;
           const pillAfterValClick = m.shadowRoot.querySelector(".mode-pill")?.textContent || "";
           const pillFlashKind = m.shadowRoot.querySelector(".mode-pill")?.dataset.flash || "";
           const valTitleUsed = m.shadowRoot.querySelector(".line .val")?.title || "";
@@ -513,12 +514,12 @@ def run_card_and_popover_tests(page, t3x_web_js: str) -> None:
           const survivingGroups = m.shadowRoot.querySelectorAll("section.group:not(.group-err)").length;
           v.dispose();
           card.remove();
-          return { auxDotCollapsed, auxDotExpanded, pillInit, pillAfterValClick, pillFlashKind, pillAfterPillClick, valTitleRem, valTitleUsed, sameIdentity, opacities, unusedStamp, cappedCls, cappedTitle, mismatchHint, matchedHintCount, zeroClip, renderThrow, groupErrCount, survivingGroups };
+          return { auxDotCollapsed, auxDotExpanded, pillHiddenInit, pillVisibleAfterClick, pillAfterValClick, pillFlashKind, pillAfterPillClick, valTitleRem, valTitleUsed, sameIdentity, opacities, unusedStamp, cappedCls, cappedTitle, mismatchHint, matchedHintCount, zeroClip, renderThrow, groupErrCount, survivingGroups };
         }""",
         [pkg_version],
     )
     assert s13["auxDotCollapsed"] is True and s13["auxDotExpanded"] is True, s13
-    assert s13["pillInit"] == "剩余" and s13["pillAfterValClick"] == "已切为已用" and s13["pillFlashKind"] == "mode" and s13["pillAfterPillClick"] == "已切为剩余", s13
+    assert s13["pillHiddenInit"] is True and s13["pillVisibleAfterClick"] is True and s13["pillAfterValClick"] == "已切为已用" and s13["pillFlashKind"] == "mode" and s13["pillAfterPillClick"] == "已切为剩余", s13
     assert "剩余" in s13["valTitleRem"] and "已用" in s13["valTitleRem"] and "已用" in s13["valTitleUsed"] and "剩余" in s13["valTitleUsed"], s13
     assert s13["sameIdentity"] is True and s13["opacities"] == ["1", "1", "1"] and s13["unusedStamp"] == "未消耗" and s13["zeroClip"] is True, s13
     assert s13["cappedCls"] is True and "周额已用尽" in s13["cappedTitle"], s13

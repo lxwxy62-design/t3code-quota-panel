@@ -1,7 +1,7 @@
-// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v2.3.5.
+// T3 Code Extensions (T3X) wrapper for T3 Quota Panel v2.3.6.
 // Generated deterministically by scripts/build_bundle.py from src/t3x/web/{identity,settings_helpers,settings_form,settings,alerts,commands,tray,host}.js.
 return (function () {
-const JADE_PANEL_VERSION = "2.3.5";
+const JADE_PANEL_VERSION = "2.3.6";
   function normalizeRelayToken(raw) {
     const t = String(raw || "").trim();
     if (!t) return "";

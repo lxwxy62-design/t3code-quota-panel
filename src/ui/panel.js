@@ -28,8 +28,9 @@ function jadeMount(host, refresh, usage, opts = {}) {
   const backIcon = svgPaths(barToggle, "back-icon", ["M19 12H5", "m12 19-7-7 7-7"], 12, 2)
   backIcon.setAttribute("hidden", "")
   const barTitle = node(barToggle, "span", "bar-title", tr("额度", "Quota"))
-  const modePill = node(barLead, "button", "mode-pill", tr("剩余", "Left"))
+  const modePill = node(barLead, "button", "mode-pill")
   modePill.type = "button"
+  modePill.hidden = true
   modePill.setAttribute("aria-live", "polite")
   const headActions = node(barHead, "div", "head-actions")
   const menuId = agUid + "_menu"
@@ -115,8 +116,8 @@ function jadeMount(host, refresh, usage, opts = {}) {
       ? baseToggleTitle + " · " + (lastRefreshErr || tr("部分显示来源数据偏旧，可点击刷新", "Some visible sources are stale — refresh"))
       : baseToggleTitle
     menuBtn.setAttribute("aria-expanded", String(popover ? popover.isMenuOpen() : false))
-    const hidePill = !st.rows.length && !refreshingManual && !headFlash
-    modePill.hidden = hidePill
+    const showPill = refreshingManual || Boolean(headFlash)
+    modePill.hidden = !showPill
     if (refreshingManual) {
       modePill.textContent = tr("刷新中…", "Refreshing…")
       modePill.dataset.flash = "busy"
@@ -126,7 +127,7 @@ function jadeMount(host, refresh, usage, opts = {}) {
       modePill.dataset.flash = headFlash.kind
       modePill.disabled = false
     } else {
-      modePill.textContent = st.remaining ? tr("剩余", "Left") : tr("已用", "Used")
+      modePill.textContent = ""
       delete modePill.dataset.flash
       modePill.disabled = false
     }

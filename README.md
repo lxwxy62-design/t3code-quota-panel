@@ -4,7 +4,7 @@
 
 简体中文 | [English](README.en.md) | [在线演示](https://lxwxy62-design.github.io/t3code-quota-panel/docs/demo.html)（[源码](docs/demo.html)） | [安全策略](SECURITY.md)
 
-在 [T3 Code](https://t3.codes) 右侧边栏一屏查看 **20+ 多 Agent 工具**（`Codex` / `Claude Code` / `Antigravity` / `DSH` / `Copilot` / `Cursor` / `Gemini CLI` / `Kiro` 等）、**`OpenCode Go` / `GLM` / `MiniMax` 订阅套餐**，以及 **OpenAI / Anthropic 官方账单、LiteLLM、New-API、OpenRouter、DeepSeek 等 26 种中转协议**（**`v2.3.5`**）。支持细横条/圆环切换、趋势分析、预算账本、**可选系统托盘常驻摘要（`host.tray`）与加密 Webhook 告警（飞书/企微/Discord/Slack/通用 JSON）**、`Ctrl+K` 快捷命令、跨平台原生加密凭据与双语 Agent Skill；DSH 与全部中转原生常驻在 `t3x-server` 后端，零 `spawnSync` / `readFileSync` 同步阻塞。
+在 [T3 Code](https://t3.codes) 右侧边栏一屏查看 **20+ 多 Agent 工具**（`Codex` / `Claude Code` / `Antigravity` / `DSH` / `Copilot` / `Cursor` / `Gemini CLI` / `Kiro` 等）、**`OpenCode Go` / `GLM` / `MiniMax` 订阅套餐**，以及 **OpenAI / Anthropic 官方账单、LiteLLM、New-API、OpenRouter、DeepSeek 等 26 种中转协议**（**`v2.3.6`**）。支持细横条/圆环切换、趋势分析、预算账本、**可选系统托盘常驻摘要（`host.tray`）与加密 Webhook 告警（飞书/企微/Discord/Slack/通用 JSON）**、`Ctrl+K` 快捷命令、跨平台原生加密凭据与双语 Agent Skill；DSH 与全部中转原生常驻在 `t3x-server` 后端，零 `spawnSync` / `readFileSync` 同步阻塞。
 
 ![T3 Quota Panel Walkthrough](screenshots/demo-walkthrough.gif)
 
@@ -58,7 +58,7 @@
    `https://raw.githubusercontent.com/lxwxy62-design/t3code-quota-panel/main/registry/index.json`
 3. **Agent Skill（`skills.sh` / `npx skills`，自带独立 CLI 开箱即用）**：
    `npx skills add lxwxy62-design/t3code-quota-panel`（`skills/t3-quota/scripts/` 已内嵌零依赖 `quota_cli.py` 与 `all_quota_source.py`，无需克隆主仓库即可直接运行）
-4. **轻量 T3X 离线运行包（`< 180 KB`）**：在 [Releases](https://github.com/lxwxy62-design/t3code-quota-panel/releases/latest) 可直接下载 `t3code-quota-panel-plugin-v2.3.5.zip`（仅含必需运行文件）或完整源码包。
+4. **轻量 T3X 离线运行包（`< 180 KB`）**：在 [Releases](https://github.com/lxwxy62-design/t3code-quota-panel/releases/latest) 可直接下载 `t3code-quota-panel-plugin-v2.3.6.zip`（仅含必需运行文件）或完整源码包。
 5. **Claude Code 插件市场 / SkillsMP / LobeHub（`.claude-plugin/marketplace.json`）**：
    `claude plugin marketplace add github:lxwxy62-design/t3code-quota-panel`
 6. 面板固定在右侧会话详情卡最底部；在 **Settings → Extensions → T3 额度面板** 管理来源、探测协议、导入导出模板或开启低余额优先排序。

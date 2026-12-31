@@ -37,7 +37,7 @@ try:
 except ImportError:
     _legacy_install = None
 
-_BUNDLED_VERSION = "2.3.5"
+_BUNDLED_VERSION = "2.3.6"
 
 
 def _read_cli_version() -> str:

@@ -4,7 +4,7 @@
 
 [简体中文](README.md) | English | [Live Demo](https://lxwxy62-design.github.io/t3code-quota-panel/docs/demo.html) ([source](docs/demo.html)) | [Security Policy](SECURITY.md)
 
-Clean, cross-platform multi-agent quota & balance panel docked at the bottom of the [T3 Code](https://t3.codes) sidebar (**`v2.3.5`**): tracks **20+ agents** (`Codex`, `Claude Code`, `Antigravity`, `DSH`, `Copilot`, `Cursor`, `Gemini CLI`, `Kiro`, etc.), **`OpenCode Go` & Coding Plan subscriptions**, plus **OpenAI / Anthropic Org billing, LiteLLM & 26 relay protocols**—with bar/ring toggle, trends, budget ledgers, **optional system tray summary (`host.tray`) & encrypted Webhook alerts (Feishu / WeCom / Discord / Slack / JSON)**, `Ctrl+K` actions, OS-native secret vaults, and a bilingual Agent Skill. DSH & relays poll natively inside `t3x-server` (zero sync subprocess/fs calls).
+Clean, cross-platform multi-agent quota & balance panel docked at the bottom of the [T3 Code](https://t3.codes) sidebar (**`v2.3.6`**): tracks **20+ agents** (`Codex`, `Claude Code`, `Antigravity`, `DSH`, `Copilot`, `Cursor`, `Gemini CLI`, `Kiro`, etc.), **`OpenCode Go` & Coding Plan subscriptions**, plus **OpenAI / Anthropic Org billing, LiteLLM & 26 relay protocols**—with bar/ring toggle, trends, budget ledgers, **optional system tray summary (`host.tray`) & encrypted Webhook alerts (Feishu / WeCom / Discord / Slack / JSON)**, `Ctrl+K` actions, OS-native secret vaults, and a bilingual Agent Skill. DSH & relays poll natively inside `t3x-server` (zero sync subprocess/fs calls).
 
 ![Collapsed and expanded card (light)](screenshots/card-light.png)
 ![T3 Quota Panel Walkthrough](screenshots/demo-walkthrough.gif)
@@ -59,7 +59,7 @@ More screenshots: [EN Showcase](screenshots/showcase-en.png) · [Popover (Light)
    `https://raw.githubusercontent.com/lxwxy62-design/t3code-quota-panel/main/registry/index.json`
 3. **Agent Skill (`skills.sh` / `npx skills`, standalone CLI included)**:
    `npx skills add lxwxy62-design/t3code-quota-panel` (`skills/t3-quota/scripts/` bundles `quota_cli.py` and `all_quota_source.py`, so it works immediately without cloning the main repo)
-4. **Slim T3X Plugin Zip (`< 180 KB`)**: Grab `t3code-quota-panel-plugin-v2.3.5.zip` (runtime-only essentials) or the full source archive from [Releases](https://github.com/lxwxy62-design/t3code-quota-panel/releases/latest).
+4. **Slim T3X Plugin Zip (`< 180 KB`)**: Grab `t3code-quota-panel-plugin-v2.3.6.zip` (runtime-only essentials) or the full source archive from [Releases](https://github.com/lxwxy62-design/t3code-quota-panel/releases/latest).
 5. **Claude Code Marketplace / SkillsMP / LobeHub (`.claude-plugin/marketplace.json`)**:
    `claude plugin marketplace add github:lxwxy62-design/t3code-quota-panel`
 6. Manage sources, auto-detect protocols, import/export templates, or toggle low-balance sorting under **Settings → Extensions → T3 Quota Panel**.
