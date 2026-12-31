@@ -286,3 +286,108 @@ def run_balances_and_settings_tests(page, t3x_web_js: str) -> None:
     assert "DSH" in v201["beforeNames"] and "DSH" in v201["afterDropNames"] and v201["emptyCount"] == 0, v201
     assert "DSH" in v201["mgTiles"] and v201["mgTiles"].count("DSH") == 1, v201
     print("V201_ALL_BALANCES_LANG_SETTINGS_ZEROVANISH_OK:", json.dumps(out, ensure_ascii=False))
+
+    # O3 (low-quota one-time desktop alerts) + O4 (Ctrl+K command palette registration & execution)
+    o34 = page.evaluate(
+        r"""async ([t3xWebSrc]) => {
+          const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+          const store = new Map();
+          const subs = new Map();
+          const alerts = [];
+          const copied = [];
+          const toasts = [];
+          const cmds = new Map();
+          let refreshCalls = 0;
+          const now = new Date().toISOString();
+          const resetFuture = new Date(Date.now() + 3600000).toISOString();
+          let curLimits = {
+            loaded: true,
+            groups: [
+              { id: "codex", name: "Codex", driver: "codex", checkedAt: now, windows: [{ id: "weekly", kind: "weekly", label: "Weekly", usedPercent: 95, refill: { at: resetFuture } }] },
+              { id: "bal-relay-openrouter", name: "余额 · OpenRouter", driver: "", checkedAt: now, windows: [{ id: "or", kind: "other", label: "余额 $0.50", usedPercent: 0, resetsAt: null }] },
+            ],
+          };
+          const states = []; let hi = 0; let fx = []; let comp = null; let settingsComp = null; let run = null;
+          const React = {
+            useState(i) { const idx = hi++; if (!(idx in states)) states[idx] = typeof i === "function" ? i() : i; return [states[idx], (v) => { const n = typeof v === "function" ? v(states[idx]) : v; if (n !== states[idx]) { states[idx] = n; queueMicrotask(run); } }]; },
+            useReducer(r, i) { const idx = hi++; if (!(idx in states)) states[idx] = i; return [states[idx], (a) => { states[idx] = r(states[idx], a); queueMicrotask(run); }]; },
+            useRef(i) { const idx = hi++; if (!(idx in states)) states[idx] = { current: i }; return states[idx]; },
+            useMemo(fn, d) { const idx = hi++; const p = states[idx]; if (!p || !d || !p.d || d.length !== p.d.length || d.some((x, k) => !Object.is(x, p.d[k]))) states[idx] = { v: fn(), d }; return states[idx].v; },
+            useCallback(fn, d) { return React.useMemo(() => fn, d); },
+            useEffect(fn, d) { const idx = hi++; const p = states[idx]; if (!p || !d || !p.d || d.length !== p.d.length || d.some((x, k) => !Object.is(x, p.d[k]))) { states[idx] = { d, c: p && p.c }; fx.push(() => { if (typeof states[idx].c === "function") try { states[idx].c(); } catch {} states[idx].c = fn(); }); } },
+          };
+          const h = (tag, props, ...children) => ({ tag, props: props || {}, children: children.flat() });
+          const host = {
+            React, h,
+            t: (zh, en) => zh,
+            agent: { useLimits: () => curLimits, useUsage: () => null },
+            server: { call: async (n) => {
+              if (n === "refresh") { refreshCalls++; return { ok: true, history: { health: { ok: true, statusAt: Date.now() }, relayMeta: {} } }; }
+              if (n === "exportDiagnostics") return { schemaVersion: 1, version: "2.1.0", ok: true };
+              if (n === "history") return { health: { ok: true, statusAt: Date.now() }, relayMeta: {} };
+              return null;
+            } },
+            storage: {
+              get: (k, fb) => store.has(k) ? store.get(k) : fb,
+              set: (k, v) => { store.set(k, v); const s = subs.get(k); if (s) for (const fn of s) fn(v); },
+              subscribe: (k, fn) => { let s = subs.get(k); if (!s) { s = new Set(); subs.set(k, s); } s.add(fn); return () => s.delete(fn); },
+            },
+            system: {
+              notify: async (n) => { alerts.push(n); },
+              copy: async (txt) => { copied.push(txt); },
+            },
+            toast: (msg) => { toasts.push(msg); },
+            commands: {
+              register: (c) => { cmds.set(c.id, c); return () => { cmds.delete(c.id); }; },
+            },
+            register: (slot, fn) => { if (slot === "app") comp = fn; return () => {}; },
+            settings: (fn) => { settingsComp = fn; },
+          };
+          const dispose = new Function("host", '"use strict";\n' + t3xWebSrc)(host);
+          run = () => { hi = 0; fx = []; const v = comp(); if (v && typeof v.tag === "function") v.tag(v.props); for (const f of fx) f(); };
+          // Check Settings row exists and default OFF
+          const rows = [];
+          const ui = { Section: ({ children }) => children, Row: (p) => p, Switch: (p) => p };
+          const oldUS = React.useState, oldUE = React.useEffect;
+          const ss = []; let si = 0;
+          React.useState = (i) => { const idx = si++; if (!(idx in ss)) ss[idx] = typeof i === "function" ? i() : i; return [ss[idx], () => {}]; };
+          React.useEffect = () => {};
+          try {
+            const outS = settingsComp({ ui });
+            const collect = (n) => { if (!n) return; if (Array.isArray(n)) return n.forEach(collect); if (n.tag === ui.Row) rows.push(n.props.key || n.props.title); else if (Array.isArray(n.children)) n.children.forEach(collect); };
+            collect(outS);
+          } finally { React.useState = oldUS; React.useEffect = oldUE; }
+          const hasNotifySetting = rows.some((x) => x === "notifyLowQuota");
+          run(); await wait(60);
+          const alertsWhenOff = alerts.length;
+          // Turn ON notifyLowQuota -> expects 1 pct alert + 1 bal alert; rerun -> still 2 (deduped!)
+          host.storage.set("notifyLowQuota", true);
+          await wait(80);
+          const alertsFirstOn = alerts.length;
+          run(); await wait(60);
+          const alertsDedup = alerts.length;
+          // O4 commands
+          const cmdIds = [...cmds.keys()].sort();
+          await cmds.get("quota-refresh").run();
+          cmds.get("quota-toggle-mode").run();
+          const remAfterToggle = store.get("remaining");
+          cmds.get("quota-toggle-summary").run();
+          const sumAfterToggle = store.get("summaryStyle");
+          await cmds.get("quota-export-diagnostics").run();
+          dispose();
+          const cmdCountAfterDispose = cmds.size;
+          return {
+            hasNotifySetting, alertsWhenOff, alertsFirstOn, alertsDedup,
+            cmdIds, refreshCalls, remAfterToggle, sumAfterToggle,
+            copiedDiag: copied.length ? JSON.parse(copied[0]).version : null,
+            toastCount: toasts.length, cmdCountAfterDispose,
+          };
+        }""",
+        [t3x_web_js],
+    )
+    assert o34["hasNotifySetting"] is True, o34
+    assert o34["alertsWhenOff"] == 0 and o34["alertsFirstOn"] == 2 and o34["alertsDedup"] == 2, o34
+    assert o34["cmdIds"] == ["quota-export-diagnostics", "quota-refresh", "quota-toggle-mode", "quota-toggle-summary"], o34
+    assert o34["refreshCalls"] == 1 and o34["remAfterToggle"] is False and o34["sumAfterToggle"] == "ring", o34
+    assert o34["copiedDiag"] == "2.1.0" and o34["toastCount"] == 4 and o34["cmdCountAfterDispose"] == 0, o34
+    print("O3_O4_ALERTS_AND_COMMANDS_OK:", json.dumps(o34, ensure_ascii=False))

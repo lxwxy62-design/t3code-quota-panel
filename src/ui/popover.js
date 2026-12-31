@@ -43,13 +43,24 @@ function jadeCreatePopover(ctx) {
       left = Math.round(cardRect.left - pw - 8)
       top = Math.round(Math.max(8, Math.min(vh - ph - 8, btnRect.top - 4)))
       morePop.dataset.side = "left"
+    } else if (vw - cardRect.right >= pw + 14) {
+      left = Math.round(cardRect.right + 8)
+      top = Math.round(Math.max(8, Math.min(vh - ph - 8, btnRect.top - 4)))
+      morePop.dataset.side = "right"
     } else {
       left = Math.round(Math.max(8, Math.min(vw - pw - 8, cardRect.right - pw)))
+      const spaceAbove = cardRect.top - 12
       const spaceBelow = vh - btnRect.bottom - 10
-      top = spaceBelow >= Math.min(ph, 180)
-        ? Math.round(btnRect.bottom + 4)
-        : Math.round(Math.max(8, btnRect.top - ph - 4))
-      morePop.dataset.side = "below"
+      if (spaceAbove >= Math.min(ph, 180)) {
+        top = Math.round(Math.max(8, cardRect.top - ph - 6))
+        morePop.dataset.side = "above"
+      } else if (spaceBelow >= Math.min(ph, 180)) {
+        top = Math.round(btnRect.bottom + 4)
+        morePop.dataset.side = "below"
+      } else {
+        top = Math.round(Math.max(8, btnRect.top - ph - 4))
+        morePop.dataset.side = "above"
+      }
     }
     morePop.style.left = left + "px"
     morePop.style.top = top + "px"
@@ -88,7 +99,7 @@ function jadeCreatePopover(ctx) {
       st.remaining ? "rem" : "used",
       val => {
         st.remaining = val === "rem"
-        savePref("remaining", st.remaining ? "1" : "0")
+        savePref("remaining", st.remaining ? "1" : "0", { remaining: st.remaining })
         renderBar()
         if (st.open) details()
       }
@@ -258,12 +269,18 @@ function jadeCreatePopover(ctx) {
   win.addEventListener("resize", onReposition)
   win.addEventListener("scroll", onReposition, true)
 
+  const scheduleReposition = () => {
+    positionMenu()
+    if (typeof win.requestAnimationFrame === "function") {
+      win.requestAnimationFrame(() => { if (isMenuOpen()) positionMenu() })
+    }
+  }
   morePop.addEventListener("toggle", ev => {
     const isNowOpen = ev && ev.newState === "open"
     menuBtn.setAttribute("aria-expanded", String(isNowOpen))
     if (isNowOpen) {
       renderMenu()
-      positionMenu()
+      scheduleReposition()
     }
   })
 
@@ -275,7 +292,7 @@ function jadeCreatePopover(ctx) {
       menuBtn.setAttribute("aria-expanded", String(next))
       if (next) {
         renderMenu()
-        positionMenu()
+        scheduleReposition()
       }
     })
     onDocPointerDown = ev => {

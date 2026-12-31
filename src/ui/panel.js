@@ -126,7 +126,7 @@ function jadeMount(host, refresh, usage, opts = {}) {
   }
   function flip() {
     st.remaining = !st.remaining
-    savePref("remaining", st.remaining ? "1" : "0")
+    savePref("remaining", st.remaining ? "1" : "0", { remaining: st.remaining })
     renderer.renderBar()
     if (st.open) renderer.details()
   }

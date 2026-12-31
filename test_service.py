@@ -676,7 +676,7 @@ class Service(unittest.TestCase):
         # CLI v2 schemaVersion + export-diagnostics scrubbing + relay-probe SSRF guard
         doc = cli.doctor()
         self.assertEqual(doc["schemaVersion"], 1)
-        self.assertEqual(doc["version"], "2.0.4")
+        self.assertEqual(doc["version"], "2.1.0")
         (q.ROOT / "failures.log").write_text("Bearer secret123 sk-1234567890 /quota/abcdefghijkl user@example.com\n", encoding="utf-8")
         diag = cli.export_diagnostics()
         self.assertEqual(diag["schemaVersion"], 1)

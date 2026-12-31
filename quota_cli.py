@@ -33,7 +33,7 @@ from all_quota_source import (
 )
 from legacy import install
 
-CLI_VERSION = "2.0.4"
+CLI_VERSION = "2.1.0"
 SCHEMA_VERSION = 1
 LOCAL_TZ = datetime.now().astimezone().tzinfo
 

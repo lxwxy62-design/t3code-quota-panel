@@ -4,7 +4,7 @@
 
 简体中文 | [English](README.en.md) | [在线演示](https://lxwxy62-design.github.io/t3code-quota-panel/docs/demo.html)（[源码](docs/demo.html)） | [安全策略](SECURITY.md)
 
-一个嵌在 [T3 Code](https://t3.codes) 会话详情卡最底部的企业级极简跨平台额度面板（**`v2.0.4`**）：**DSH（OpenCode Go / WorkBuddy）与全部中转原生常驻在 `t3x-server` 后端，无需外部 Python 采集器也永不掉线（零 `spawnSync` / 零热路径同步阻塞 I/O）**；**默认细横条摘要（可切圆环）**、**默认跟随 T3 Code 语言与本机时区**、`⋯` 菜单贴卡左侧零遮挡展开、`Antigravity ⌄` 附带箭头紧贴名称左侧、彻底移除常驻选中竖条；**打通官方组织账单、主流中转与企业网关生态**（OpenAI / Anthropic Org、LiteLLM、New-API、Veloera、Sub2API、One-Hub 等），配**智能协议探测、一键清熔断重试、脱敏模板导入导出、预算账本按月重置与实余校准、三端原生加密凭据库、JSON Schema 与静态类型门禁、以及跨 Agent 双语 Skill**。
+一个嵌在 [T3 Code](https://t3.codes) 会话详情卡最底部的企业级极简跨平台额度面板（**`v2.1.0`**）：**零截断自适应列宽与三向零遮挡菜单**、**DSH（OpenCode Go / WorkBuddy）与全部中转原生常驻在 `t3x-server` 后端，无需外部 Python 采集器也永不掉线（零 `spawnSync` / 零热路径同步阻塞 I/O）**；**可选低额度桌面提醒（默认关）**、**`Ctrl+K` 命令面板快捷指令**、**默认细横条摘要（可切圆环）**、**默认跟随 T3 Code 语言与本机时区**；**打通官方组织账单、主流中转与企业网关生态**（OpenAI / Anthropic Org、LiteLLM、New-API、Veloera、Sub2API、One-Hub 等），配**智能协议探测、一键清熔断重试、脱敏模板导入导出、预算账本按月重置与实余校准、三端原生加密凭据库、JSON Schema 与静态类型门禁、以及跨 Agent 双语 Skill**。
 
 ![收起与展开卡片（浅色）](screenshots/card-light.png)
 ![收起与展开卡片（深色）](screenshots/card-dark.png)

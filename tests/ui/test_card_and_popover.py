@@ -336,3 +336,77 @@ def run_card_and_popover_tests(page, t3x_web_js: str) -> None:
     }""")
     assert hm["mainOp"] <= 0.05 and hm["altOp"] >= 0.9, hm
     print("HOVER_H1_OK:", json.dumps(hm))
+
+    # O1: adaptive column non-clipping across narrow widths (205..280px) & 3-way right-side popover fallback
+    o1 = page.evaluate(
+        r"""async () => {
+          const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+          const now = new Date().toISOString();
+          const t = (h) => new Date(Date.now() + h * 3600000).toISOString();
+          const providers = [
+            { instanceId: "antigravity", driver: "antigravity", enabled: true, displayName: "Antigravity", official: true,
+              usageLimits: { checkedAt: now, windows: [
+                { id: "gemini-5h", kind: "session", label: "Gemini 5h", usedPercent: 46.2, resetsAt: t(4) },
+                { id: "gemini-weekly", kind: "weekly", label: "Gemini 周", usedPercent: 0, resetsAt: t(140) },
+                { id: "3p-5h", kind: "session", label: "Claude and GPT session", usedPercent: 0, resetsAt: null },
+                { id: "3p-weekly", kind: "weekly", label: "Claude and GPT weekly", usedPercent: 0, resetsAt: t(140) },
+              ] } },
+            { instanceId: "balances", driver: "balances", enabled: true, displayName: "余额", channels: [
+              { id: "bal:lt", brand: "relay", name: "LiteLLM", tag: "中转", windows: [
+                { id: "lt", kind: "other", label: "额度 $74.5/$100", usedPercent: 25.5, resetsAt: null }
+              ] }
+            ], usageLimits: { checkedAt: now, windows: [] } },
+          ];
+          const checks = [];
+          for (const w of [205, 220, 240, 280]) {
+            const card = document.createElement("div");
+            card.style.cssText = `width:${w}px;box-sizing:border-box;padding:0 10px 8px;border:1px solid #ddd;border-radius:12px;position:relative;`;
+            const m = document.createElement("div");
+            card.appendChild(m);
+            document.body.appendChild(card);
+            const v = jadeMount(m, async () => {}, () => {}, { persist: false, open: true });
+            v.update(providers, [], null, { hydrated: true });
+            m.shadowRoot.querySelector(".aux-toggle-btn").click();
+            await wait(40);
+            const cr = card.getBoundingClientRect();
+            const lines = [...m.shadowRoot.querySelectorAll(".line")];
+            const bad = [];
+            for (const l of lines) {
+              const val = l.querySelector(".val");
+              const st = l.querySelector(".stamp");
+              const tr = l.querySelector(".track");
+              const vr = val.getBoundingClientRect(), sr = st.getBoundingClientRect(), trr = tr.getBoundingClientRect(), lr = l.getBoundingClientRect();
+              if (val.scrollWidth > val.clientWidth + 1) bad.push({ w, type: "val_clip", txt: val.textContent, sw: val.scrollWidth, cw: val.clientWidth });
+              if (st.scrollWidth > st.clientWidth + 1) bad.push({ w, type: "stamp_clip", txt: st.textContent, sw: st.scrollWidth, cw: st.clientWidth });
+              if (vr.left < trr.right - 0.5) bad.push({ w, type: "track_val_overlap", gap: vr.left - trr.right });
+              if (sr.left < vr.right - 0.5) bad.push({ w, type: "val_stamp_overlap", gap: sr.left - vr.right });
+              if (lr.right > cr.right + 1.5) bad.push({ w, type: "line_overflow_card", over: lr.right - cr.right });
+            }
+            checks.push({ w, lineCount: lines.length, bad });
+            v.dispose();
+            card.remove();
+          }
+          // Left-edge card -> popover MUST flip to right side with zero overlap
+          const lCard = document.createElement("div");
+          lCard.setAttribute("data-thread-details-card", "left-edge");
+          lCard.style.cssText = "position:fixed;left:12px;top:40px;width:280px;padding:0 10px 8px;background:#fff;border:1px solid #ddd;z-index:20;";
+          const lm = document.createElement("div");
+          lCard.appendChild(lm);
+          document.body.appendChild(lCard);
+          const lv = jadeMount(lm, async () => {}, () => {}, { persist: false, open: true });
+          lv.update(providers, [], null, { hydrated: true });
+          lm.shadowRoot.querySelector(".menu-btn").click();
+          await wait(60);
+          const pop = lm.shadowRoot.querySelector(".more-pop");
+          const cRect = lCard.getBoundingClientRect();
+          const pRect = pop.getBoundingClientRect();
+          const rightSide = pop.dataset.side;
+          const zeroOverlapRight = pRect.left >= cRect.right - 1;
+          lv.dispose();
+          lCard.remove();
+          return { checks, rightSide, zeroOverlapRight };
+        }"""
+    )
+    assert all(len(c["bad"]) == 0 and c["lineCount"] >= 5 for c in o1["checks"]), o1
+    assert o1["rightSide"] == "right" and o1["zeroOverlapRight"] is True, o1
+    print("O1_ADAPTIVE_GRID_AND_RIGHT_POPOVER_OK:", json.dumps(o1, ensure_ascii=False))

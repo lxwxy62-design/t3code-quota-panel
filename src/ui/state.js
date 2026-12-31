@@ -220,6 +220,10 @@ function jadeCreateState(win, opts, resetGraceMs) {
     if (typeof st.extraData.lowBalanceFirst === "boolean") {
       st.lowBalanceFirst = st.extraData.lowBalanceFirst
     }
+    if (typeof st.extraData.remaining === "boolean") {
+      st.remaining = st.extraData.remaining
+      store.set(keys.remaining, st.remaining ? "1" : "0")
+    }
   }
   return { st, keys, store, prefStore, savePref, emitPrefs, chFilterKey, isRowHidden, isChHidden, visibleRows, groupStale, pastResetOverGrace, stale, peak, readSamples, rememberRows, restoreRows, sample, applyExtraData }
 }

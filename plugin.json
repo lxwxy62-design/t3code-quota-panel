@@ -2,17 +2,17 @@
   "id": "t3-quota-panel",
   "apiVersion": 11,
   "name": "T3 额度面板",
-  "version": "2.0.4",
-  "description": "T3 Code 跨平台企业级额度面板：一屏总览 Codex / Antigravity / DSH（OpenCode Go & WorkBuddy 原生常驻零掉线）及官方组织账单、LiteLLM 与多中转余额；默认细横条可切圆环、左展零遮挡菜单、智能探测/预算账本 2.0、中英跟随与本机时区、三端加密凭据库及双语 Skill。",
+  "version": "2.1.0",
+  "description": "T3 Code 跨平台企业级额度面板：零截断自适应列宽与三向零遮挡菜单；常驻零掉线 Codex / Antigravity / DSH 与官方账单、LiteLLM 及多中转余额；可选低额度桌面提醒、Ctrl+K 快捷命令、细横条/圆环切换、智能探测/预算账本 2.0、中英跟随与本机时区及双语 Skill。",
   "author": "lxwxy62-design",
   "repository": "https://github.com/lxwxy62-design/t3code-quota-panel",
   "locales": {
     "en": {
       "name": "T3 Quota Panel",
-      "description": "Cross-platform quota panel for T3 Code: Codex, Antigravity, always-on zero-vanish DSH (OpenCode Go / WorkBuddy), OpenAI/Anthropic Org, LiteLLM & relays. Bar/ring toggle, zero-overlap menu, smart detect, Budget 2.0, local TZ, OS secret vaults & bilingual Skill."
+      "description": "Cross-platform quota panel for T3 Code: zero-clip adaptive grid, 3-way non-overlapping menu, always-on DSH, OpenAI/Anthropic Org, LiteLLM & relays. Optional low-quota alerts, Ctrl+K commands, bar/ring toggle, smart detect, Budget 2.0, local TZ & bilingual Skill."
     }
   },
-  "permissions": ["ui", "agent", "server"],
+  "permissions": ["ui", "agent", "server", "system"],
   "entries": {
     "web": ["quota.js", "t3x-web.js"],
     "server": "t3x-server.mjs"

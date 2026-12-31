@@ -101,6 +101,7 @@
     const hiddenChannels = useHiddenChannelsPref();
     const relayOrder = useRelayOrderPref();
     const lowBalanceFirst = useBoolPref("lowBalanceFirst", false);
+    const notifyLowQuota = useBoolPref("notifyLowQuota", false);
     const catalog = useKnownCatalog();
     const sharedHist = useSharedHistory();
     const [directHealth, setDirectHealth] = React.useState(null);
@@ -390,6 +391,12 @@
           title: t("低余额优先排序", "Sort Low Balance First"),
           description: t("开启后余额分组自动将告急或最低余额来源排在最前。", "Automatically float empty or lowest-balance sources to the top of Balances."),
           control: makeSwitch(lowBalanceFirst, (v) => writeRawPref("lowBalanceFirst", v)),
+        }),
+        h(ui.Row, {
+          key: "notifyLowQuota",
+          title: t("低额度桌面提醒", "Low-Quota Alerts"),
+          description: t("主力池剩余 ≤ 10% 或余额触及红线时，每重置周期仅发一次桌面通知（默认关闭）。", "Send at most one desktop alert per reset cycle when a main pool drops ≤ 10% or a balance hits critical (default off)."),
+          control: makeSwitch(notifyLowQuota, (v) => writeRawPref("notifyLowQuota", v)),
         }),
         h(ui.Row, {
           key: "copilotProbe",
