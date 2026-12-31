@@ -251,7 +251,7 @@ def run_card_and_popover_tests(page, t3x_web_js: str) -> None:
               { instanceId: "codex", driver: "codex", enabled: true, displayName: "Codex", plan: "Pro 200", usageLimits: { checkedAt: now, windows: [{ id: "primary", kind: "weekly", label: "Weekly", usedPercent: 2, resetsAt: new Date(Date.now() + 192 * 3600000).toISOString() }] } },
               { instanceId: "antigravity", driver: "antigravity", enabled: true, displayName: "Antigravity", usageLimits: { checkedAt: now, windows: [{ id: "gemini-5h", kind: "session", label: "Session", usedPercent: 26, windowDurationMins: 300, resetsAt: new Date(Date.now() + 180 * 60000).toISOString() }, { id: "3p-5h", kind: "session", label: "Claude and GPT session", usedPercent: 10, windowDurationMins: 300, resetsAt: new Date(Date.now() + 180 * 60000).toISOString() }] } },
             ], [], null, {});
-            const clipped = Array.from(box.shadowRoot.querySelectorAll('.stamp, .val, .label')).filter((el) => el.scrollWidth > el.clientWidth + 0.5 || el.getBoundingClientRect().height > 24).length;
+            const clipped = Array.from(box.shadowRoot.querySelectorAll('.stamp, .val, .label')).filter((el) => el.scrollWidth > el.clientWidth + 0.5 || el.scrollHeight > el.clientHeight + 0.5 || el.getBoundingClientRect().height > 26).length;
             v.dispose(); box.remove();
             return { w, clipped };
           });
@@ -389,6 +389,11 @@ def run_card_and_popover_tests(page, t3x_web_js: str) -> None:
               const vr = val.getBoundingClientRect(), sr = st.getBoundingClientRect(), trr = tr.getBoundingClientRect(), lr = l.getBoundingClientRect();
               if (val.scrollWidth > val.clientWidth + 1) bad.push({ w, type: "val_clip", txt: val.textContent, sw: val.scrollWidth, cw: val.clientWidth });
               if (st.scrollWidth > st.clientWidth + 1) bad.push({ w, type: "stamp_clip", txt: st.textContent, sw: st.scrollWidth, cw: st.clientWidth });
+              for (const te of [l.querySelector(".label"), st, st.querySelector(".stamp-main")].filter(Boolean)) {
+                const cs = getComputedStyle(te);
+                const fs = parseFloat(cs.fontSize) || 0, lh = parseFloat(cs.lineHeight) || 0;
+                if (te.scrollHeight > te.clientHeight + 0.5 || lh < fs * 1.35) bad.push({ w, type: "vertical_clip", txt: te.textContent, sh: te.scrollHeight, ch: te.clientHeight, fs, lh });
+              }
               if (vr.left < trr.right - 0.5) bad.push({ w, type: "track_val_overlap", gap: vr.left - trr.right });
               if (sr.left < vr.right - 0.5) bad.push({ w, type: "val_stamp_overlap", gap: sr.left - vr.right });
               if (lr.right > cr.right + 1.5) bad.push({ w, type: "line_overflow_card", over: lr.right - cr.right });
@@ -435,7 +440,7 @@ def run_card_and_popover_tests(page, t3x_web_js: str) -> None:
               { id: "gemini-5h", kind: "session", label: "Gemini 5h", usedPercent: 15, resetsAt: t(1) },
               { id: "gemini-weekly", kind: "weekly", label: "Gemini 周", usedPercent: 44, resetsAt: t(120) },
               { id: "3p-5h", kind: "session", label: "Claude and GPT session", usedPercent: 0, resetsAt: null },
-              { id: "3p-weekly", kind: "weekly", label: "Claude and GPT weekly", usedPercent: 0, resetsAt: t(124) },
+              { id: "3p-weekly", kind: "weekly", label: "Claude and GPT weekly", usedPercent: 100, resetsAt: t(124) },
             ] } },
           ];
           const card = document.createElement("div");
@@ -444,21 +449,33 @@ def run_card_and_popover_tests(page, t3x_web_js: str) -> None:
           card.appendChild(m);
           document.body.appendChild(card);
           const v = jadeMount(m, async () => {}, () => {}, { persist: false, open: true });
-          v.update(providers, [], null, { hydrated: true });
+          v.update(providers, [], null, { hydrated: true, panelVersion: "2.1.1", history: { serverVersion: "2.1.2" } });
           m.shadowRoot.querySelector(".aux-toggle-btn").click();
           await wait(200);
           const auxHead0 = m.shadowRoot.querySelector(".aux-head");
           const auxLines0 = [...m.shadowRoot.querySelectorAll(".line.aux-line")];
-          for (let i = 0; i < 10; i++) v.update(providers, [], null, { hydrated: true });
+          for (let i = 0; i < 10; i++) v.update(providers, [], null, { hydrated: true, panelVersion: "2.1.1", history: { serverVersion: "2.1.2" } });
           const auxHead1 = m.shadowRoot.querySelector(".aux-head");
           const auxLines1 = [...m.shadowRoot.querySelectorAll(".line.aux-line")];
           const sameIdentity = auxHead0 === auxHead1 && auxLines0.length === 2 && auxLines0[0] === auxLines1[0] && auxLines0[1] === auxLines1[1];
           const opacities = [auxHead1, ...auxLines1].map((el) => getComputedStyle(el).opacity);
           const unusedStamp = auxLines1[0]?.querySelector(".stamp")?.textContent || "";
+          const cappedCls = auxLines1[0]?.classList.contains("capped-by-weekly") === true;
+          const cappedTitle = auxLines1[0]?.title || "";
           const zeroClip = auxLines1.every((l) => {
-            const st = l.querySelector(".stamp"), val = l.querySelector(".val");
-            return st.scrollWidth <= st.clientWidth + 0.5 && val.scrollWidth <= val.clientWidth + 0.5 && l.getBoundingClientRect().height >= 16;
+            const st = l.querySelector(".stamp"), val = l.querySelector(".val"), lbl = l.querySelector(".label");
+            return st.scrollWidth <= st.clientWidth + 0.5 && st.scrollHeight <= st.clientHeight + 0.5 && lbl.scrollHeight <= lbl.clientHeight + 0.5 && val.scrollWidth <= val.clientWidth + 0.5 && l.getBoundingClientRect().height >= 16;
           });
+          // F3: version mismatch badge appears in popover footer, hides when matched
+          m.shadowRoot.querySelector(".menu-btn").click();
+          await wait(40);
+          const mismatchHint = m.shadowRoot.querySelector(".pop-ver-hint")?.textContent || "";
+          m.shadowRoot.querySelector(".more-pop").hidePopover?.();
+          v.update(providers, [], null, { hydrated: true, panelVersion: "2.1.2", history: { serverVersion: "2.1.2" } });
+          m.shadowRoot.querySelector(".menu-btn").click();
+          await wait(40);
+          const matchedHintCount = m.shadowRoot.querySelectorAll(".pop-ver-hint").length;
+          m.shadowRoot.querySelector(".more-pop").hidePopover?.();
           // S3: inject a malformed provider that throws only during details() rendering of its unique reset timestamp
           const throwingAfterNorm = [
             ...providers,
@@ -478,9 +495,11 @@ def run_card_and_popover_tests(page, t3x_web_js: str) -> None:
           const survivingGroups = m.shadowRoot.querySelectorAll("section.group:not(.group-err)").length;
           v.dispose();
           card.remove();
-          return { sameIdentity, opacities, unusedStamp, zeroClip, renderThrow, groupErrCount, survivingGroups };
+          return { sameIdentity, opacities, unusedStamp, cappedCls, cappedTitle, mismatchHint, matchedHintCount, zeroClip, renderThrow, groupErrCount, survivingGroups };
         }"""
     )
     assert s13["sameIdentity"] is True and s13["opacities"] == ["1", "1", "1"] and s13["unusedStamp"] == "未消耗" and s13["zeroClip"] is True, s13
+    assert s13["cappedCls"] is True and "周额已用尽" in s13["cappedTitle"], s13
+    assert s13["mismatchHint"] == "新版可用 · 重载生效" and s13["matchedHintCount"] == 0, s13
     assert s13["renderThrow"] is False and s13["groupErrCount"] == 1 and s13["survivingGroups"] == 2, s13
     print("S1_S3_FLATTEN_DIFF_ISOLATION_OK:", json.dumps(s13, ensure_ascii=False))

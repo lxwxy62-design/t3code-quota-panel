@@ -5,7 +5,7 @@
     {
       "id": "t3-quota-panel",
       "name": "T3 额度面板",
-      "version": "2.1.1",
+      "version": "2.1.2",
       "description": "T3 Code 跨平台企业级额度面板：扁平零闪隐附属池与零截断自适应列宽、三向零遮挡菜单；常驻零掉线 Codex / Antigravity / DSH 与官方账单、LiteLLM 及多中转余额；退避熔断与原子备份恢复、单源隔离、一键体检 doctor、可选低额度提醒、Ctrl+K 命令、横条/圆环切换与双语 Skill。",
       "author": "lxwxy62-design",
       "locales": {
@@ -16,10 +16,10 @@
       },
       "manifest": "../plugin.json",
       "sha256": {
-        "plugin.json": "cfdb448fa3e21c7d45843155e902899cff3e3b236bdc05c64c88a02ea78749a1",
-        "quota.js": "522b940c0ebe0564f86eeac98f9ce2bee37cbdf1d313b2560b79a3cc777a9818",
-        "t3x-web.js": "ea9ac22bbbff93a50fe4ab8e2e2f265cac52e143df61bbba02e734a6088a8f4c",
-        "t3x-server.mjs": "671bf24f56adf091556afa05bad2f37c42ff6d711415f7c8842f18c041c18c07"
+        "plugin.json": "1850e99d07b394eb412f914cc122396e03912e3386e3f24510a1d2542c550279",
+        "quota.js": "6d7a3283c788176ac139205c7accb9de97321eb2ccbb4152976e39f728d8fdda",
+        "t3x-web.js": "f461c1c35b5b4f4d2a1d503c256446134de1901c97241b94b6b89306b105f681",
+        "t3x-server.mjs": "eb72aa03ed2829fd25d38594a925b609ab7a760233916ca48dabf0cfcff1d1d5"
       }
     }
   ]

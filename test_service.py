@@ -676,7 +676,7 @@ class Service(unittest.TestCase):
         # CLI v2 schemaVersion + export-diagnostics scrubbing + relay-probe SSRF guard
         doc = cli.doctor()
         self.assertEqual(doc["schemaVersion"], 1)
-        self.assertEqual(doc["version"], "2.1.1")
+        self.assertEqual(doc["version"], "2.1.2")
         self.assertIn("storageIntegrity", doc)
         self.assertIn("versionSync", doc)
         self.assertIn("vaultBackend", doc)
@@ -690,6 +690,20 @@ class Service(unittest.TestCase):
         bad_probe = cli.relay_probe("http://evil.example.com/v1", env_name="NOPE")
         self.assertFalse(bad_probe["ok"])
         self.assertEqual(bad_probe["code"], "unsafe_url")
+
+    def test_v212_watch_frame_zh_and_en(self):
+        sample = {
+            "accounts": [{"provider": "antigravity", "windows": [{"period": "3p-5h", "used": 0, "left": 100, "reset": None}, {"period": "3p-weekly", "used": 100, "left": 0, "reset": "2027-01-05T23:18:00+08:00"}]}],
+            "relays": [{"label": "WorkBuddy", "balance": 6053, "unit": "积分", "todayBurn": 12}],
+            "dualPoolHint": "hint-ok",
+        }
+        zh = cli.format_watch_frame(sample, lang="zh")
+        en = cli.format_watch_frame(sample, lang="en")
+        self.assertIn("未消耗", zh)
+        self.assertIn("6053 积分", zh)
+        self.assertIn("Ctrl+C", zh)
+        self.assertIn("Unused", en)
+        self.assertIn("today -", en)
 
     def test_v211_atomic_bak_recovery_and_doctor_integrity(self):
         state_file = q.ROOT / "samples.json"

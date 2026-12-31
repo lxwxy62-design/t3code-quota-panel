@@ -34,7 +34,7 @@ from all_quota_source import (
 )
 from legacy import install
 
-CLI_VERSION = "2.1.1"
+CLI_VERSION = "2.1.2"
 SCHEMA_VERSION = 1
 LOCAL_TZ = datetime.now().astimezone().tzinfo
 
@@ -527,6 +527,53 @@ def summary(period):
     return _with_meta(dict(period=period, coverage="observed_only", windows=result))
 
 
+def format_watch_frame(doc: dict, lang: str = "zh", mode: str = "now") -> str:
+    ts = datetime.now(LOCAL_TZ).strftime("%Y-%m-%d %H:%M:%S")
+    title = f"T3 Quota Watch (v{CLI_VERSION}) · {ts}" if lang == "en" else f"T3 额度看板 (v{CLI_VERSION}) · {ts}"
+    lines = [title, "-" * max(40, len(title))]
+    for a in doc.get("accounts") or []:
+        prov = str(a.get("provider") or "?")
+        wins = a.get("windows") or []
+        if not wins:
+            lines.append(f"  {prov:<14} " + ("unavailable" if lang == "en" else "暂不可用"))
+            continue
+        parts = []
+        for w in wins:
+            period = str(w.get("period") or w.get("label") or "")
+            left = w.get("left")
+            used = w.get("used")
+            rst = w.get("reset")
+            if left is None:
+                parts.append(f"{period}: --")
+            elif not rst and (used == 0 or used == 0.0):
+                tag = "Unused" if lang == "en" else "未消耗"
+                parts.append(f"{period}: {left:g}% ({tag})")
+            else:
+                short_rst = str(rst)[5:16].replace("T", " ") if rst else ""
+                parts.append(f"{period}: {left:g}%" + (f" @ {short_rst}" if short_rst else ""))
+        lines.append(f"  {prov:<14} " + " | ".join(parts))
+    relays = doc.get("relays") or []
+    if relays:
+        lines.append(("Relays / Balances:" if lang == "en" else "中转 / 余额:"))
+        for r in relays:
+            lbl = str(r.get("label") or r.get("slug") or "?")
+            bal = r.get("balance")
+            unit = str(r.get("unit") or "")
+            if bal is not None:
+                bal_str = f"{unit}{bal:g}" if unit in ("$", "¥") else (f"{bal:g} {unit}".strip())
+            else:
+                wins = r.get("windows") or []
+                bal_str = str(wins[0].get("label") or "-") if wins else "-"
+            burn = float(r.get("todayBurn") or 0)
+            burn_txt = (f"  today -{unit}{burn:g}" if lang == "en" else f"  今日 -{unit}{burn:g}") if burn > 0 else ""
+            lines.append(f"  {lbl:<16} {bal_str}{burn_txt}")
+    if doc.get("dualPoolHint"):
+        lines.append(str(doc["dualPoolHint"]))
+    lines.append("-" * 40)
+    lines.append("Press Ctrl+C to exit." if lang == "en" else "按 Ctrl+C 退出实时看板。")
+    return "\n".join(lines)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("command", choices=["now", "doctor", "relays", "relay-probe", "export-diagnostics", "today", "24h", "7d"])
@@ -536,8 +583,20 @@ if __name__ == "__main__":
     parser.add_argument("--protocol", default="auto", help="Protocol hint for relay-probe.")
     parser.add_argument("--env", default="", help="Environment variable name holding the key for relay-probe.")
     parser.add_argument("--user-id", default="", help="Optional New-Api-User ID for relay-probe.")
+    parser.add_argument("--watch", action="store_true", help="Continuously refresh a compact terminal dashboard (now/relays).")
+    parser.add_argument("--interval", type=int, default=30, help="Refresh interval in seconds for --watch (min 5).")
     args = parser.parse_args()
     cmd = args.command
+    if args.watch and cmd in ("now", "relays"):
+        interval = max(5, int(args.interval or 30))
+        try:
+            while True:
+                doc = report(lang=args.lang) if cmd == "now" else relays_report(lang=args.lang)
+                sys.stdout.write("\033[2J\033[H" + format_watch_frame(doc, lang=args.lang, mode=cmd) + "\n")
+                sys.stdout.flush()
+                time.sleep(interval)
+        except KeyboardInterrupt:
+            raise SystemExit(0)
     if cmd == "doctor":
         data = doctor(lang=args.lang)
     elif cmd == "relays":

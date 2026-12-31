@@ -173,9 +173,19 @@ function jadeCreatePopover(ctx) {
     )
 
     const appendMenuFoot = () => {
-      if (!Number.isFinite(lastTs)) return
+      const srvVer = String(st.extraData?.history?.serverVersion || "").trim()
+      const webVer = String(st.extraData?.panelVersion || "").trim()
+      const hasVerMismatch = Boolean(srvVer && webVer && srvVer !== webVer)
+      if (!Number.isFinite(lastTs) && !hasVerMismatch) return
       const foot = node(morePop, "div", "pop-foot")
-      node(foot, "span", "", tr("更新于 " + bjTime(lastTs), "Updated " + bjTime(lastTs)))
+      node(foot, "span", "", Number.isFinite(lastTs) ? tr("更新于 " + bjTime(lastTs), "Updated " + bjTime(lastTs)) : "")
+      if (hasVerMismatch) {
+        const hint = node(foot, "span", "pop-ver-hint", tr("新版可用 · 重载生效", "Update ready · Reload"))
+        hint.title = tr(
+          "后台已更新至 v" + srvVer + "，当前前端为 v" + webVer + "；在扩展页重载即可生效",
+          "Server is v" + srvVer + ", web UI is v" + webVer + "; reload extension to apply"
+        )
+      }
     }
     if (!st.rows.length) { appendMenuFoot(); return }
 

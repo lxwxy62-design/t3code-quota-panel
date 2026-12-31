@@ -346,7 +346,7 @@ function jadeCreateRenderer(ctx) {
         return true
       }
 
-      function renderWindowLine(container, w, barBrandKey, barDriver, barName, relayStatHint, isAux = false, relaySlugHint = null) {
+      function renderWindowLine(container, w, barBrandKey, barDriver, barName, relayStatHint, isAux = false, relaySlugHint = null, weeklyCap = null) {
         if (balanceAmount(w) || spentAmount(w) || isUnlimited(w)) {
           renderBalanceRow(container, w, barBrandKey, barDriver, barName, "", relayStatHint, relaySlugHint)
           return null
@@ -406,7 +406,16 @@ function jadeCreateRenderer(ctx) {
             : full + " · " + countdown(w.reset)
           line.title = trFullLabel(w) + tr(" · 已用 ", " · Used ") + (safeVal != null ? pct(safeVal) : "--") + " · " + full + " · " + countdown(w.reset)
         } else if (isUnusedPool) {
-          stamp.title = trFullLabel(w) + tr(" · 已用 0% · 尚未触发周期计时（100% 可用）", " · 0% used · cycle timer inactive (100% left)")
+          if (isAux && weeklyCap) {
+            line.classList.add("capped-by-weekly")
+            const capWhen = Number.isFinite(weeklyCap.reset) ? compactReset(weeklyCap.reset) : ""
+            const capNote = capWhen
+              ? tr(" · 周额已用尽，" + capWhen + " 后恢复", " · Weekly pool depleted; resumes " + capWhen)
+              : tr(" · 周额已用尽，待周周期重置后恢复", " · Weekly pool depleted until weekly reset")
+            stamp.title = trFullLabel(w) + tr(" · 5 小时窗口未触发（100%）", " · 5h window inactive (100%)") + capNote
+          } else {
+            stamp.title = trFullLabel(w) + tr(" · 已用 0% · 尚未触发周期计时（100% 可用）", " · 0% used · cycle timer inactive (100% left)")
+          }
           line.title = stamp.title
         } else if (cap) {
           stamp.title = tr("剩余 / 总额：", "Left / Total: ") + cap
@@ -454,9 +463,10 @@ function jadeCreateRenderer(ctx) {
             jadeIcon(auxHead, ch.brand || "claude", ch.name, ch.brand || "claude", 10.5)
             node(auxHead, "span", "sub-name", ch.name)
             const chBarBrand = ch.brand === "gemini" ? "antigravity" : ch.brand
+            const auxWeeklyCap = ch.items.find(x => (x.kind === "weekly" || /weekly|周/i.test(String(x.wid || x.label || ""))) && Number.isFinite(x.value) && x.value >= 100) || null
             const auxLines = []
             for (const w of ch.items) {
-              const ln = renderWindowLine(group, w, chBarBrand, chBarBrand, ch.name, null, true)
+              const ln = renderWindowLine(group, w, chBarBrand, chBarBrand, ch.name, null, true, null, auxWeeklyCap)
               if (ln) auxLines.push(ln)
             }
             if (auxJustOpenedKey === auxKey && !reduced.matches) {

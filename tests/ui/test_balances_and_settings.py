@@ -323,8 +323,8 @@ def run_balances_and_settings_tests(page, t3x_web_js: str) -> None:
             agent: { useLimits: () => curLimits, useUsage: () => null },
             server: { call: async (n) => {
               if (n === "refresh") { refreshCalls++; return { ok: true, history: { health: { ok: true, statusAt: Date.now() }, relayMeta: {} } }; }
-              if (n === "exportDiagnostics") return { schemaVersion: 1, version: "2.1.1", ok: true };
-              if (n === "doctor") return { schemaVersion: 1, version: "2.1.1", ok: true, passed: 6, total: 6, hints: [] };
+              if (n === "exportDiagnostics") return { schemaVersion: 1, version: "2.1.2", ok: true };
+              if (n === "doctor") return { schemaVersion: 1, version: "2.1.2", ok: true, passed: 6, total: 6, hints: [] };
               if (n === "history") return { health: { ok: true, statusAt: Date.now() }, relayMeta: {} };
               return null;
             } },
@@ -392,5 +392,5 @@ def run_balances_and_settings_tests(page, t3x_web_js: str) -> None:
     assert o34["alertsWhenOff"] == 0 and o34["alertsFirstOn"] == 2 and o34["alertsDedup"] == 2, o34
     assert o34["cmdIds"] == ["quota-doctor", "quota-export-diagnostics", "quota-refresh", "quota-toggle-mode", "quota-toggle-summary"], o34
     assert o34["refreshCalls"] == 1 and o34["remAfterToggle"] is False and o34["sumAfterToggle"] == "ring", o34
-    assert o34["copiedDiag"] == "2.1.1" and o34["copiedDoctor"] == 6 and o34["toastCount"] == 5 and o34["cmdCountAfterDispose"] == 0, o34
+    assert o34["copiedDiag"] == "2.1.2" and o34["copiedDoctor"] == 6 and o34["toastCount"] == 5 and o34["cmdCountAfterDispose"] == 0, o34
     print("O3_O4_ALERTS_AND_COMMANDS_OK:", json.dumps(o34, ensure_ascii=False))

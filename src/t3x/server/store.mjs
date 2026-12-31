@@ -499,7 +499,7 @@ export async function exportDiagnostics(dir = quotaDir()) {
   } catch {}
   return {
     schemaVersion: 1,
-    version: "2.1.1",
+    version: "2.1.2",
     generatedAt: new Date().toISOString(),
     platform: process.platform,
     arch: process.arch,
@@ -521,7 +521,7 @@ export async function exportDiagnostics(dir = quotaDir()) {
 }
 
 export async function runDoctorCheck(dir = quotaDir(), opts = {}) {
-  const serverVersion = "2.1.1";
+  const serverVersion = "2.1.2";
   const webVersion = opts && typeof opts.webVersion === "string" ? opts.webVersion.trim() : "";
   const poller = opts && opts.poller ? opts.poller : null;
   const nowSec = Math.floor(Date.now() / 1000);

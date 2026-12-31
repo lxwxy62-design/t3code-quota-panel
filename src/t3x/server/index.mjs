@@ -1,4 +1,4 @@
-// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.1.1 (apiVersion 11, entries.server).
+// Read-only + safe relay management T3X background bridge for T3 Quota Panel v2.1.2 (apiVersion 11, entries.server).
 // Never prints, logs, or returns route tokens, plaintext API keys, or secret values. Cross-platform (Windows/macOS/Linux).
 import http from "node:http";
 import fsp from "node:fs/promises";
@@ -47,6 +47,7 @@ import {
 } from "./store.mjs";
 
 const PORT = 48673;
+const SERVER_VERSION = "2.1.2";
 
 function triggerLoopbackRefresh() {
   return fsp
@@ -84,18 +85,18 @@ export async function activate(t3x) {
     await poller.hydrated;
     if (!poller.getGroups().length) await poller.refreshNow();
     const hist = await loadHistory(params && params.hours);
-    return { ...hist, builtinGroups: poller.getGroups() };
+    return { ...hist, serverVersion: SERVER_VERSION, builtinGroups: poller.getGroups() };
   });
   t3x.handle("liveGroups", async () => {
     await poller.hydrated;
     if (!poller.getGroups().length) await poller.refreshNow();
-    return { groups: poller.getGroups(), updatedAt: Date.now() };
+    return { groups: poller.getGroups(), serverVersion: SERVER_VERSION, updatedAt: Date.now() };
   });
   t3x.handle("health", async () => loadHealth());
   t3x.handle("refresh", async () => {
     const [refreshedLocalSource] = await Promise.all([triggerLoopbackRefresh(), poller.refreshNow({ force: true })]);
     const history = await loadHistory(168);
-    return { ok: true, refreshedLocalSource, at: Date.now(), health: history.health, history: { ...history, builtinGroups: poller.getGroups() } };
+    return { ok: true, refreshedLocalSource, at: Date.now(), health: history.health, history: { ...history, serverVersion: SERVER_VERSION, builtinGroups: poller.getGroups() } };
   });
   t3x.handle("relaysList", async () => {
     const dir = quotaDir();

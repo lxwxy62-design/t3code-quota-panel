@@ -4,7 +4,7 @@
   const SLOT_ATTR = "data-t3x-quota-slot";
   const ITEMS_SELECTOR = ".group\\/details-items";
   const HISTORY_POLL_MS = 60000;
-  const PANEL_VERSION = "2.1.1";
+  const PANEL_VERSION = "2.1.2";
   const EMPTY_ARR = [];
   const SERVER_CALL_TIMEOUT_MS = 8000;
 
@@ -293,7 +293,7 @@
     const lastSyncAt = Math.max(lastSyncAtRef.current || 0, lastManualRefreshAt);
     const hydrated = Boolean(state && (Array.isArray(state.groups) || state.loaded));
     const extraBundle = React.useMemo(
-      () => ({ history, health: (history && history.health) || null, lastSyncAt, hydrated, notices: nextData.notices || [], hideZero, showAux, hidden: hiddenNames, hiddenChannels, relayOrder, lowBalanceFirst, compactBar, summaryStyle, langPref, remaining: remainingPref }),
+      () => ({ history, health: (history && history.health) || null, lastSyncAt, hydrated, notices: nextData.notices || [], hideZero, showAux, hidden: hiddenNames, hiddenChannels, relayOrder, lowBalanceFirst, compactBar, summaryStyle, langPref, remaining: remainingPref, panelVersion: PANEL_VERSION }),
       [history, lastSyncAt, hydrated, hideZero, showAux, hiddenNames, hiddenChannels, relayOrder, lowBalanceFirst, compactBar, summaryStyle, langPref, remainingPref, JSON.stringify(nextData.notices || [])]
     );
     const mountsRef = React.useRef(null);
