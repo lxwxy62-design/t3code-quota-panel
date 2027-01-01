@@ -205,17 +205,38 @@ Interactive demo: https://lxwxy62-design.github.io/t3code-quota-panel/docs/demo.
 
 ---
 
-## 9. 星标与建仓天数里程碑清单（避免踩门禁被自动关单）
+## 9. 星标、投稿台账与建仓天数里程碑清单（避免踩门禁被自动关单）
 
-| 渠道 / 目录 | 硬性门禁 / 状态 | 行动时机 |
+| 渠道 / 目录 | 状态 / 硬性门禁 | 行动时机 |
 | :--- | :--- | :--- |
 | **`ZiHao256/t3code-extensions`** | 无 PR 流程（`topic:t3code-extension` + 根 `plugin.json` 自动收录，前 30 按 star 排序） | **已收录**，随 star 增长自动上浮 |
-| **`skills.sh`** | 自动索引（Gen Safe / Socket 0 alerts） | **已上线** |
-| **`libukai/awesome-agent-skills`** | PR [#465](https://github.com/libukai/awesome-agent-skills/pull/465) | **审核中** |
-| **`karanb192/awesome-claude-skills`** | 无 star/天数门禁，150 字符内单行表格 PR | **本轮提交 PR** |
-| **`pingdotgg/t3code` Discussions** | `#68432`（ZH）/ `#69396`（EN） | **已更新至 `v2.3.6`** |
-| **ClawHub** | 需本机安装并 `clawhub login` | 登录后执行：`cd skills/t3-quota && clawhub skill publish` |
+| **`skills.sh`** | 自动索引（HTTP `200`，Gen Safe / Socket 0 alerts） | **已上线** |
+| **`sickn33/agentic-awesome-skills`** | PR [#3868](https://github.com/sickn33/agentic-awesome-skills/pull/3868)（56.2k★，`Additional Sources`，安全扫描全绿，CodeRabbit 评审线程已解决） | **审核中** |
+| **`jamesmurdza/awesome-ai-devtools`** | PR [#2111](https://github.com/jamesmurdza/awesome-ai-devtools/pull/2111)（4.0k★，`Usage Analytics & Cost Tracking`） | **审核中** |
+| **`karanb192/awesome-claude-skills`** | PR [#1420](https://github.com/karanb192/awesome-claude-skills/pull/1420)（651★，`Collaboration & Workflow`） | **审核中** |
+| **`ruanyf/weekly`** | 自荐 Issue [#16790](https://github.com/ruanyf/weekly/issues/16790)（阮一峰科技爱好者周刊） | **已提交（`OPEN`）** |
+| **`521xueweihan/HelloGitHub`** | 自荐 Issue [#5663](https://github.com/521xueweihan/HelloGitHub/issues/5663)（HelloGitHub 月刊） | **已提交（`OPEN`）** |
+| **`GitHubDaily/GitHubDaily`** | 自荐 Issue [#1943](https://github.com/GitHubDaily/GitHubDaily/issues/1943)（GitHubDaily） | **已提交（`OPEN`）** |
+| **`pingdotgg/t3code` Discussions** | [#68432](https://github.com/pingdotgg/t3code/discussions/68432)（ZH）/ [#69396](https://github.com/pingdotgg/t3code/discussions/69396)（EN） | **已更新至 `v2.3.6`** |
+| **`rohitg00/awesome-claude-code-toolkit`** / **`taskade/awesome-vibe-coding`** | 上轮触发 GitHub 二级 fork 冷却暂缓 | 冷却结束后按需单次补提 |
+| **`ClawHub`** | 需本机安装并 `clawhub login` | 登录后执行：`cd skills/t3-quota && clawhub skill publish` |
 | **`heilcheng/awesome-agent-skills`** | 自动门禁：`>= 20 stars` 且建仓满 `14` 天 | 达标后提交单行 PR |
 | **`awesome-opencode/awesome-opencode`** | 硬门禁：`>= 25 stars` 且建仓满 `30` 天，YAML 至 `data/projects/` | 达标后提交 YAML（勿改 README） |
 | **`hesreallyhim/awesome-claude-code`** | 硬门禁：建仓满 `14` 天且持续活跃，或 `>= 100 stars` | 达标后按 Issue 模板推荐 |
 | **`VoltAgent/claude-code-skills`** | 要求真实社区采用度（不收刚建新仓） | 积累一批真实用户/star 后提交 |
+
+---
+
+## 10. 外部论坛与开源网站一键发文入口
+
+| 平台 | 直达发布 / 投递入口 | 对应文案章节 |
+| :--- | :--- | :--- |
+| **Linux.do（开发调优）** | <https://linux.do/c/develop/4> | 第 3 节 |
+| **V2EX（分享创造）** | <https://www.v2ex.com/write?node=create> | 第 2 节 |
+| **开源中国 OSChina（软件投递）** | <https://www.oschina.net/p/add> | 第 4 节 |
+| **HelloGitHub 官网补充提交** | <https://hellogithub.com/> | Issue `#5663` 已提交，官网可同步补充 |
+| **掘金 / 知乎** | <https://juejin.cn/editor/drafts/new> / <https://zhuanlan.zhihu.com/write> | 第 4 节 |
+| **Hacker News（Show HN）** | <https://news.ycombinator.com/submit> | 第 7 节 |
+| **Reddit（3 个板块）** | <https://www.reddit.com/r/ClaudeAI/submit> / <https://www.reddit.com/r/LocalLLaMA/submit> / <https://www.reddit.com/r/vibecoding/submit> | 第 6 节 |
+| **DEV.to / DevHunt** | <https://dev.to/new> / <https://devhunt.org/> | 第 6 / 7 节英文素材 |
+| **X / Twitter** | <https://x.com/compose/post> | 第 8 节（粘贴仓库地址自动出 `1280×640` 封面） |
