@@ -218,7 +218,8 @@ Interactive demo: https://lxwxy62-design.github.io/t3code-quota-panel/docs/demo.
 | **`521xueweihan/HelloGitHub`** | 自荐 Issue [#5663](https://github.com/521xueweihan/HelloGitHub/issues/5663)（HelloGitHub 月刊） | **已提交（`OPEN`）** |
 | **`GitHubDaily/GitHubDaily`** | 自荐 Issue [#1943](https://github.com/GitHubDaily/GitHubDaily/issues/1943)（GitHubDaily） | **已提交（`OPEN`）** |
 | **`pingdotgg/t3code` Discussions** | [#68432](https://github.com/pingdotgg/t3code/discussions/68432)（ZH）/ [#69396](https://github.com/pingdotgg/t3code/discussions/69396)（EN） | **已更新至 `v2.3.6`** |
-| **`rohitg00/awesome-claude-code-toolkit`** / **`taskade/awesome-vibe-coding`** | 上轮触发 GitHub 二级 fork 冷却暂缓 | 冷却结束后按需单次补提 |
+| **`rohitg00/awesome-claude-code-toolkit`** | PR [#1842](https://github.com/rohitg00/awesome-claude-code-toolkit/pull/1842)（2.9k★，`Companion Apps & GUIs`） | **审核中** |
+| **`taskade/awesome-vibe-coding`** | PR [#346](https://github.com/taskade/awesome-vibe-coding/pull/346)（155★，`Specialized CLI Tools`） | **审核中** |
 | **`ClawHub`** | 需本机安装并 `clawhub login` | 登录后执行：`cd skills/t3-quota && clawhub skill publish` |
 | **`heilcheng/awesome-agent-skills`** | 自动门禁：`>= 20 stars` 且建仓满 `14` 天 | 达标后提交单行 PR |
 | **`awesome-opencode/awesome-opencode`** | 硬门禁：`>= 25 stars` 且建仓满 `30` 天，YAML 至 `data/projects/` | 达标后提交 YAML（勿改 README） |
