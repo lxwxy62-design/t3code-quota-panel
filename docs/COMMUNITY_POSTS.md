@@ -211,7 +211,6 @@ Interactive demo: https://lxwxy62-design.github.io/t3code-quota-panel/docs/demo.
 | :--- | :--- | :--- |
 | **`ZiHao256/t3code-extensions`** | 无 PR 流程（`topic:t3code-extension` + 根 `plugin.json` 自动收录，前 30 按 star 排序） | **已收录**，随 star 增长自动上浮 |
 | **`skills.sh`** | 自动索引（HTTP `200`，Gen Safe / Socket 0 alerts） | **已上线** |
-| **`sickn33/agentic-awesome-skills`** | PR [#3868](https://github.com/sickn33/agentic-awesome-skills/pull/3868)（56.2k★，`Additional Sources`，安全扫描全绿，CodeRabbit 评审线程已解决） | **审核中** |
 | **`jamesmurdza/awesome-ai-devtools`** | PR [#2111](https://github.com/jamesmurdza/awesome-ai-devtools/pull/2111)（4.0k★，`Usage Analytics & Cost Tracking`） | **审核中** |
 | **`karanb192/awesome-claude-skills`** | PR [#1420](https://github.com/karanb192/awesome-claude-skills/pull/1420)（651★，`Collaboration & Workflow`） | **审核中** |
 | **`ruanyf/weekly`** | 自荐 Issue [#16790](https://github.com/ruanyf/weekly/issues/16790)（阮一峰科技爱好者周刊） | **已提交（`OPEN`）** |
